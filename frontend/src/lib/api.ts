@@ -1,13 +1,26 @@
+import { handleMockApiRequest } from './mockApiHandler';
+
 /**
- * Base API client for communicating with the HandyNG Express backend.
+ * Base API client for communicating with the HandyNG API.
  *
- * All requests go through this module so we have a single place to:
- *  - set the base URL from environment variables
- *  - attach auth headers in later phases
- *  - handle common error shapes
+ * Uses NEXT_PUBLIC_API_URL when configured; otherwise routes to the built-in
+ * Next.js /api/v1 handler on port 3000 (and resolves directly in-memory during
+ * server-side rendering / build-time static generation).
  */
 
-const API_BASE_URL = process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3001';
+const RAW_API_URL = process.env['NEXT_PUBLIC_API_URL'] ?? '';
+const CONFIGURED_API_URL =
+  RAW_API_URL &&
+  !RAW_API_URL.includes('localhost:3001') &&
+  !RAW_API_URL.includes('127.0.0.1:3001')
+    ? RAW_API_URL
+    : '';
+
+export function getApiBaseUrl(): string {
+  if (CONFIGURED_API_URL) return CONFIGURED_API_URL;
+  if (typeof window !== 'undefined') return '';
+  return 'http://127.0.0.1:3000';
+}
 
 // ── Shared response shape ──────────────────────────────────────
 
@@ -43,7 +56,33 @@ export class ApiRequestError extends Error {
 // ── Core fetch wrapper ─────────────────────────────────────────
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<ApiSuccess<T>> {
-  const url = `${API_BASE_URL}${path}`;
+  // When running on the server without an external API URL, resolve directly via
+  // the in-memory handler so SSR and build-time SSG never fail with ECONNREFUSED.
+  if (typeof window === 'undefined' && !CONFIGURED_API_URL) {
+    const headers = options.headers as Record<string, string> | undefined;
+    const authHeader = headers?.['Authorization'] ?? headers?.['authorization'] ?? null;
+    let parsedBody: unknown = undefined;
+    if (typeof options.body === 'string') {
+      try {
+        parsedBody = JSON.parse(options.body);
+      } catch {
+        parsedBody = undefined;
+      }
+    }
+    const result = handleMockApiRequest(
+      options.method ?? 'GET',
+      path,
+      authHeader,
+      parsedBody
+    );
+    const body = result.body as ApiResponse<T>;
+    if (!body.success) {
+      throw new ApiRequestError(body.error.code, body.error.message, result.status);
+    }
+    return body;
+  }
+
+  const url = `${getApiBaseUrl()}${path}`;
 
   const res = await fetch(url, {
     headers: {

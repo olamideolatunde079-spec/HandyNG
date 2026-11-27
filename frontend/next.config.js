@@ -1,5 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  output: 'standalone',
+  images: {
+    unoptimized: true,
+  },
   typescript: {
     // Type checking is done separately via `npm run typecheck` (tsc --noEmit).
     ignoreBuildErrors: true,

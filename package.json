@@ -8,6 +8,8 @@
     "supabase"
   ],
   "scripts": {
+    "dev": "npm run dev --workspace=frontend",
+    "start": "npm run start --workspace=frontend",
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",

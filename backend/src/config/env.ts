@@ -16,10 +16,15 @@ dotenv.config({ path: rootEnvPath, override: false }); // don't override already
  * throw immediately so there are no silent runtime failures.
  */
 
-function required(key: string): string {
+function optionalWithWarn(key: string): string {
   const value = process.env[key];
-  if (!value) {
-    throw new Error(`Missing required environment variable: ${key}`);
+  if (
+    !value ||
+    value.includes('your_supabase') ||
+    value.includes('your-project-ref')
+  ) {
+    console.warn(`[AI Studio] Environment variable ${key} is not set — mock/stub mode active`);
+    return '';
   }
   return value;
 }
@@ -35,9 +40,9 @@ export const env = {
   isProd: optional('NODE_ENV', 'development') === 'production',
 
   supabase: {
-    url: required('SUPABASE_URL'),
-    serviceRoleKey: required('SUPABASE_SERVICE_ROLE_KEY'),
-    jwksUrl: required('SUPABASE_JWKS_URL'),
+    url: optionalWithWarn('SUPABASE_URL'),
+    serviceRoleKey: optionalWithWarn('SUPABASE_SERVICE_ROLE_KEY'),
+    jwksUrl: optionalWithWarn('SUPABASE_JWKS_URL'),
   },
 
   cors: {

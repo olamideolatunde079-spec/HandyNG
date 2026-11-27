@@ -1,4 +1,4 @@
-import { api } from '@/lib/api';
+import { api, getApiBaseUrl } from '@/lib/api';
 import { Profile, ArtisanProfile } from '@/types/database';
 
 // ── Customer profile ───────────────────────────────────────────
@@ -58,7 +58,7 @@ export async function updateMyArtisanProfile(
 // ── Avatar upload ──────────────────────────────────────────────
 
 export async function uploadAvatar(token: string, file: File): Promise<{ avatar_url: string }> {
-  const apiUrl = process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3001';
+  const apiUrl = getApiBaseUrl();
   const form = new FormData();
   form.append('avatar', file);
 

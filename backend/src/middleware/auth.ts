@@ -9,7 +9,7 @@ import { AuthUser } from '../types/express';
 export type { AuthUser };
 
 // ── JWKS remote key set (cached after first fetch) ─────────────
-const JWKS = createRemoteJWKSet(new URL(env.supabase.jwksUrl));
+const JWKS = env.supabase.jwksUrl ? createRemoteJWKSet(new URL(env.supabase.jwksUrl)) : null;
 
 // ── JWT payload shape from Supabase v2 ────────────────────────
 interface SupabaseJwtPayload extends JWTPayload {
@@ -34,6 +34,10 @@ export async function verifyJwt(req: Request, _res: Response, next: NextFunction
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return next(new ApiError(401, 'UNAUTHORIZED', 'Missing or invalid Authorization header'));
+  }
+
+  if (!JWKS) {
+    return next(new ApiError(503, 'AUTH_UNAVAILABLE', 'JWT verification not configured'));
   }
 
   const token = authHeader.slice(7);
