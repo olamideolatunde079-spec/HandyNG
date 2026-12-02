@@ -1,34 +1,52 @@
 import { ButtonHTMLAttributes, ReactNode } from 'react';
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
-type Size = 'sm' | 'md' | 'lg';
+export type ButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'outline'
+  | 'ghost'
+  | 'danger'
+  | 'destructive';
+export type ButtonSize = 'sm' | 'md' | 'lg';
 
-interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: Variant;
-  size?: Size;
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
   loading?: boolean;
+  fullWidth?: boolean;
+  leftIcon?: ReactNode;
+  rightIcon?: ReactNode;
   children: ReactNode;
 }
 
-const variantClasses: Record<Variant, string> = {
+const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    'bg-emerald-600 text-white hover:bg-emerald-700 focus:ring-emerald-300 disabled:bg-emerald-300',
+    'bg-brand text-white border border-transparent hover:bg-brand-hover active:bg-brand-active focus-visible:ring-brand/30 disabled:bg-brand/45',
   secondary:
-    'bg-white text-emerald-700 border border-emerald-300 hover:bg-emerald-50 focus:ring-emerald-200',
-  ghost: 'bg-transparent text-gray-600 hover:bg-gray-100 focus:ring-gray-200',
-  danger: 'bg-red-600 text-white hover:bg-red-700 focus:ring-red-300 disabled:bg-red-300',
+    'bg-brand-light text-brand border border-brand-border hover:bg-brand-subtle active:bg-brand-light focus-visible:ring-brand/25 disabled:opacity-55',
+  outline:
+    'bg-surface text-ink border border-line-strong hover:bg-canvas hover:border-ink-muted active:bg-line/40 focus-visible:ring-brand/25 disabled:opacity-55',
+  ghost:
+    'bg-transparent text-ink-secondary border border-transparent hover:bg-canvas hover:text-ink active:bg-line/60 focus-visible:ring-brand/20 disabled:opacity-50',
+  danger:
+    'bg-status-error text-white border border-transparent hover:bg-red-700 active:bg-red-800 focus-visible:ring-status-error/30 disabled:bg-status-error/45',
+  destructive:
+    'bg-status-error text-white border border-transparent hover:bg-red-700 active:bg-red-800 focus-visible:ring-status-error/30 disabled:bg-status-error/45',
 };
 
-const sizeClasses: Record<Size, string> = {
-  sm: 'px-3 py-2 text-xs',
-  md: 'px-5 py-3 text-sm',
-  lg: 'px-8 py-3.5 text-sm',
+const sizeClasses: Record<ButtonSize, string> = {
+  sm: 'min-h-[36px] px-3.5 py-2 text-xs rounded-lg',
+  md: 'min-h-[44px] px-5 py-2.5 text-sm rounded-xl',
+  lg: 'min-h-[48px] px-7 py-3 text-sm rounded-xl',
 };
 
 export default function Button({
   variant = 'primary',
   size = 'md',
   loading = false,
+  fullWidth = false,
+  leftIcon,
+  rightIcon,
   disabled,
   children,
   className = '',
@@ -38,18 +56,22 @@ export default function Button({
     <button
       disabled={disabled || loading}
       aria-busy={loading}
-      className={`inline-flex items-center justify-center gap-2 rounded-xl font-semibold
-        focus:outline-none focus:ring-2 transition disabled:cursor-not-allowed
-        ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 font-semibold whitespace-nowrap
+        transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2
+        disabled:cursor-not-allowed select-none
+        ${variantClasses[variant]} ${sizeClasses[size]} ${fullWidth ? 'w-full' : ''} ${className}`}
       {...props}
     >
-      {loading && (
+      {loading ? (
         <span
-          className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+          className="h-4 w-4 animate-spin motion-reduce:animate-none rounded-full border-2 border-current border-t-transparent shrink-0"
           aria-hidden="true"
         />
+      ) : (
+        leftIcon && <span className="shrink-0 flex items-center">{leftIcon}</span>
       )}
-      {children}
+      <span>{children}</span>
+      {!loading && rightIcon && <span className="shrink-0 flex items-center">{rightIcon}</span>}
     </button>
   );
 }

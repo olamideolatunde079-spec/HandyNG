@@ -1,3 +1,44 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  --hng-primary: #245C43;
+  --hng-primary-hover: #1D4B36;
+  --hng-primary-light: #EBF2EE;
+  --hng-bg: #F5F6F3;
+  --hng-surface: #FFFFFF;
+  --hng-text: #252B28;
+  --hng-text-muted: #858B86;
+  --hng-border: #E5E9E5;
+  --hng-success: #27834A;
+  --hng-warning: #D99024;
+  --hng-error: #D64545;
+  --hng-info: #3478C5;
+}
+
+@layer base {
+  html {
+    color: var(--hng-text);
+    background-color: var(--hng-bg);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    color: var(--hng-text);
+    background-color: var(--hng-bg);
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    overflow-x: hidden;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--hng-primary);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

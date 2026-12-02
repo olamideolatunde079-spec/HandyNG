@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import { Inter } from 'next/font/google';
 import '../styles/globals.css';
 import { AuthProvider } from '@/contexts/AuthContext';
+import { ToastProvider } from '@/components/ui/Toast';
 import { config } from '@fortawesome/fontawesome-svg-core';
 import '@fortawesome/fontawesome-svg-core/styles.css';
 
@@ -8,23 +10,31 @@ import '@fortawesome/fontawesome-svg-core/styles.css';
 // (since we're importing the CSS file above for SSR)
 config.autoAddCss = false;
 
+const inter = Inter({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-inter',
+});
+
 export const metadata: Metadata = {
   title: { default: 'HandyNG', template: '%s | HandyNG' },
   description:
-    'HandyNG — find trusted local artisans near you. Plumbers, electricians, cleaners, tailors and more across Nigeria.',
-  keywords: ['artisan', 'Nigeria', 'local services', 'handyman', 'plumber', 'electrician'],
+    'HandyNG — Connecting You to Trusted Hands. Find trusted local artisans in Jalingo, Taraba State and across Nigeria.',
+  keywords: ['artisan', 'Taraba', 'Jalingo', 'Nigeria', 'local services', 'handyman', 'plumber', 'electrician'],
   openGraph: {
     title: 'HandyNG',
-    description: 'Find trusted local artisans near you in Nigeria',
+    description: 'Connecting You to Trusted Hands in Taraba State and across Nigeria',
     type: 'website',
   },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className="antialiased text-gray-900 bg-gray-50">
-        <AuthProvider>{children}</AuthProvider>
+    <html lang="en" className={inter.variable}>
+      <body className="font-sans antialiased text-ink bg-canvas">
+        <AuthProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </AuthProvider>
       </body>
     </html>
   );

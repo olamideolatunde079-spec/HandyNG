@@ -1,8 +1,15 @@
 import { ReactNode } from 'react';
+import {
+  AlertCircleIcon,
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  CloseIcon,
+  InfoIcon,
+} from './Icons';
 
 type AlertVariant = 'error' | 'success' | 'info' | 'warning';
 
-// Support both 'variant' (new) and 'type' (legacy alias) patterns
+// Support both 'variant' (preferred) and 'type' (legacy alias) patterns
 interface AlertProps {
   /** Preferred prop — use 'variant' */
   variant?: AlertVariant;
@@ -12,24 +19,24 @@ interface AlertProps {
   children?: ReactNode;
   /** Legacy alias — renders as children if children not provided */
   message?: string;
-  /** Optional close handler — renders an ✕ button */
+  /** Optional close handler — renders a close button */
   onClose?: () => void;
   className?: string;
 }
 
 const styles: Record<AlertVariant, string> = {
-  error: 'bg-red-50 border-red-200 text-red-700',
-  success: 'bg-green-50 border-green-200 text-green-700',
-  info: 'bg-blue-50 border-blue-200 text-blue-700',
-  warning: 'bg-amber-50 border-amber-200 text-amber-700',
+  error: 'bg-status-error-bg border-status-error-border text-status-error',
+  success: 'bg-status-success-bg border-status-success-border text-status-success',
+  info: 'bg-status-info-bg border-status-info-border text-status-info',
+  warning: 'bg-status-warning-bg border-status-warning-border text-amber-800',
 };
 
-const icons: Record<AlertVariant, string> = {
-  error: '✕',
-  success: '✓',
-  info: 'ℹ',
-  warning: '⚠',
-};
+function AlertIcon({ variant }: { variant: AlertVariant }) {
+  if (variant === 'error') return <AlertCircleIcon size={18} className="mt-0.5 text-status-error" />;
+  if (variant === 'success') return <CheckCircleIcon size={18} className="mt-0.5 text-status-success" />;
+  if (variant === 'warning') return <AlertTriangleIcon size={18} className="mt-0.5 text-status-warning" />;
+  return <InfoIcon size={18} className="mt-0.5 text-status-info" />;
+}
 
 export default function Alert({
   variant,
@@ -47,17 +54,16 @@ export default function Alert({
       role="alert"
       className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-sm ${styles[resolvedVariant]} ${className}`}
     >
-      <span className="mt-0.5 font-bold shrink-0" aria-hidden="true">
-        {icons[resolvedVariant]}
-      </span>
-      <span className="flex-1">{content}</span>
+      <AlertIcon variant={resolvedVariant} />
+      <span className="flex-1 leading-relaxed text-ink">{content}</span>
       {onClose && (
         <button
+          type="button"
           onClick={onClose}
-          aria-label="Dismiss"
-          className="ml-auto shrink-0 opacity-60 hover:opacity-100 transition font-bold"
+          aria-label="Dismiss alert"
+          className="ml-auto shrink-0 rounded-md p-1 text-ink-muted hover:text-ink transition-colors"
         >
-          ×
+          <CloseIcon size={15} />
         </button>
       )}
     </div>
