@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, FormEvent } from 'react';
@@ -61,6 +62,7 @@ export default function RegisterPage() {
   const { signUp } = useAuth();
 
   const [role, setRole] = useState<UserRole>('customer');
+
   const [fields, setFields] = useState<FormFields>({
     first_name: '',
     last_name: '',
@@ -68,6 +70,7 @@ export default function RegisterPage() {
     password: '',
     confirm_password: '',
   });
+
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -76,7 +79,10 @@ export default function RegisterPage() {
   function set(key: keyof FormFields) {
     return (e: React.ChangeEvent<HTMLInputElement>) => {
       setFields((prev) => ({ ...prev, [key]: e.target.value }));
-      if (errors[key]) setErrors((prev) => ({ ...prev, [key]: undefined }));
+
+      if (errors[key]) {
+        setErrors((prev) => ({ ...prev, [key]: undefined }));
+      }
     };
   }
 
@@ -85,70 +91,117 @@ export default function RegisterPage() {
     setApiError('');
 
     const fieldErrors = validate(fields);
+
     if (Object.keys(fieldErrors).length > 0) {
       setErrors(fieldErrors);
       return;
     }
 
     setSubmitting(true);
+
     try {
-      const { error } = await signUp(fields.email, fields.password, {
-        first_name: fields.first_name,
-        last_name: fields.last_name,
-        role,
-      });
+      const { error, requiresEmailConfirmation } = await signUp(
+        fields.email.trim(),
+        fields.password,
+        {
+          first_name: fields.first_name.trim(),
+          last_name: fields.last_name.trim(),
+          role,
+        }
+      );
 
       if (error) {
         setApiError(error.message);
         return;
       }
 
+      // Supabase must create a session immediately.
+      // If there is no session, email confirmation may still be enabled.
+      if (requiresEmailConfirmation) {
+        setApiError(
+          'Email confirmation is still enabled in Supabase. Please disable Confirm email in your Supabase Email settings and try again.'
+        );
+        return;
+      }
+
       setSuccess(true);
-      // Redirect after a moment so user sees confirmation message
-      setTimeout(() => router.push('/login?registered=1'), 3000);
+
+      // Send the user to login after successful registration.
+      setTimeout(() => {
+        router.push('/login?registered=1');
+      }, 2500);
+    } catch {
+      setApiError('Something went wrong. Please try again.');
     } finally {
       setSubmitting(false);
     }
   }
 
+  // ── Registration Success ────────────────────────────────────
+
   if (success) {
     return (
       <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-8 text-center">
-        <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-2xl">
+        <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-2xl text-emerald-600">
           ✓
         </span>
-        <h1 className="text-xl font-bold text-gray-900">Check your email</h1>
+
+        <h1 className="text-xl font-bold text-gray-900">
+          Account created successfully!
+        </h1>
+
         <p className="mt-3 text-sm text-gray-500 leading-relaxed">
-          We sent a confirmation link to{' '}
-          <span className="font-medium text-gray-700">{fields.email}</span>. Click it to activate
-          your account.
+          Your {role} account is ready. You can now log in using your registered
+          email address and password.
         </p>
-        <p className="mt-4 text-xs text-gray-400">Redirecting to login…</p>
+
+        <p className="mt-4 text-xs text-gray-400">
+          Redirecting to login…
+        </p>
       </div>
     );
   }
+
+  // ── Registration Form ───────────────────────────────────────
 
   return (
     <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-8">
       {/* Header */}
       <div className="mb-8 text-center">
-        <h1 className="text-2xl font-bold text-gray-900">Create your account</h1>
+        <h1 className="text-2xl font-bold text-gray-900">
+          Create your account
+        </h1>
+
         <p className="mt-1 text-sm text-gray-500">
           Already have one?{' '}
-          <Link href="/login" className="font-medium text-emerald-600 hover:underline">
+          <Link
+            href="/login"
+            className="font-medium text-emerald-600 hover:underline"
+          >
             Log in
           </Link>
         </p>
       </div>
 
-      {/* Role selector */}
+      {/* Role Selector */}
       <div className="mb-6">
-        <p className="mb-3 text-sm font-medium text-gray-700">I want to…</p>
+        <p className="mb-3 text-sm font-medium text-gray-700">
+          I want to…
+        </p>
+
         <div className="grid grid-cols-2 gap-3">
           {(
             [
-              { value: 'customer', label: 'Find artisans', desc: 'Book skilled services' },
-              { value: 'artisan', label: 'Offer services', desc: 'Grow my business' },
+              {
+                value: 'customer',
+                label: 'Find artisans',
+                desc: 'Book skilled services',
+              },
+              {
+                value: 'artisan',
+                label: 'Offer services',
+                desc: 'Grow my business',
+              },
             ] as { value: UserRole; label: string; desc: string }[]
           ).map((opt) => (
             <button
@@ -162,8 +215,13 @@ export default function RegisterPage() {
                   : 'border-gray-200 bg-white hover:border-emerald-200'
               }`}
             >
-              <span className="block text-sm font-semibold text-gray-900">{opt.label}</span>
-              <span className="block text-xs text-gray-500 mt-0.5">{opt.desc}</span>
+              <span className="block text-sm font-semibold text-gray-900">
+                {opt.label}
+              </span>
+
+              <span className="block text-xs text-gray-500 mt-0.5">
+                {opt.desc}
+              </span>
             </button>
           ))}
         </div>
@@ -183,6 +241,7 @@ export default function RegisterPage() {
             onChange={set('first_name')}
             error={errors.first_name}
           />
+
           <Input
             label="Last name"
             type="text"
@@ -225,11 +284,17 @@ export default function RegisterPage() {
           error={errors.confirm_password}
         />
 
-        <Button type="submit" loading={submitting} size="lg" className="mt-2 w-full">
+        <Button
+          type="submit"
+          loading={submitting}
+          size="lg"
+          className="mt-2 w-full"
+        >
           {role === 'artisan' ? 'Create artisan account' : 'Create account'}
         </Button>
       </form>
 
+      {/* Terms and Privacy */}
       <p className="mt-6 text-center text-xs text-gray-400">
         By signing up you agree to our{' '}
         <Link href="/terms" className="underline hover:text-gray-600">

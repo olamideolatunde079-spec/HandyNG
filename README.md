@@ -95,17 +95,17 @@ cd backend && npm run dev
 
 | Phase | Name                              | Status     |
 | ----- | --------------------------------- | ---------- |
-| **0** | **Project Planning & Foundation** | ✅ Current |
-| 1     | Basic Application Setup           | Pending    |
-| 2     | Supabase Setup                    | Pending    |
-| 3     | Authentication                    | Pending    |
-| 4     | User Profiles                     | Pending    |
-| 5     | Service Categories                | Pending    |
-| 6     | Artisan Services                  | Pending    |
-| 7     | Artisan Discovery                 | Pending    |
-| 8     | Service Requests                  | Pending    |
-| 9     | Reviews                           | Pending    |
-| 10    | Verification                      | Pending    |
+| 0     | Project Planning & Foundation     | Complete   |
+| 1     | Basic Application Setup           | Complete   |
+| 2     | Supabase Setup                    | Complete   |
+| 3     | Authentication                    | Complete   |
+| 4     | User Profiles                     | Complete   |
+| 5     | Service Categories                | Complete   |
+| 6     | Artisan Services                  | Complete   |
+| 7     | Artisan Discovery                 | Complete   |
+| 8     | Service Requests                  | Complete   |
+| 9     | Reviews                           | Complete   |
+| **10**| **Verification**                  | **In progress** |
 | 11    | Admin Dashboard                   | Pending    |
 | 12    | Notifications                     | Pending    |
 | 13    | Messaging                         | Pending    |

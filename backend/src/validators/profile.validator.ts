@@ -1,4 +1,5 @@
-import { z } from 'zod';
+import { Request, Response, NextFunction } from 'express';
+import { z, ZodSchema } from 'zod';
 
 // ── Reusable field schemas ─────────────────────────────────────
 
@@ -26,7 +27,7 @@ export const updateProfileSchema = z.object({
   city: textField(100),
   state: textField(100),
   address: textField(255),
-});
+}).strict();
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 
@@ -43,30 +44,35 @@ export const updateArtisanProfileSchema = z.object({
     .max(500, 'Must be 500 km or less')
     .optional()
     .nullable(),
-});
+}).strict();
 
 export type UpdateArtisanProfileInput = z.infer<typeof updateArtisanProfileSchema>;
 
 // ── Validation middleware factory ──────────────────────────────
 
-import { Request, Response, NextFunction } from 'express';
-import { ZodSchema } from 'zod';
-
 /**
- * Returns an Express middleware that validates req.body against a Zod schema.
- * Passes a 422 error to next() if validation fails.
+ * Validates request data using the supplied Zod schema.
+ * Returns HTTP 422 when validation fails.
  */
 export function validate(schema: ZodSchema) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     const result = schema.safeParse(req.body);
+
     if (!result.success) {
       const messages = result.error.issues
-        .map((i) => `${i.path.join('.')}: ${i.message}`)
+        .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
         .join('; ');
-      next({ statusCode: 422, code: 'VALIDATION_ERROR', message: messages } as unknown as Error);
+
+      next({
+        statusCode: 422,
+        code: 'VALIDATION_ERROR',
+        message: messages,
+      } as unknown as Error);
+
       return;
     }
-    // Replace body with the parsed (and coerced) data
+
+    // Only validated data reaches the controller.
     req.body = result.data;
     next();
   };

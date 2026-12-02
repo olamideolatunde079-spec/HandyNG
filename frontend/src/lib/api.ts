@@ -85,11 +85,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<ApiS
   const url = `${getApiBaseUrl()}${path}`;
 
   const res = await fetch(url, {
+    ...options,
     headers: {
       'Content-Type': 'application/json',
       ...options.headers,
     },
-    ...options,
   });
 
   const body: ApiResponse<T> = await res.json();

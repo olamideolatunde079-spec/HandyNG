@@ -18,6 +18,28 @@ function fileFilter(_req: Request, file: Express.Multer.File, cb: multer.FileFil
   }
 }
 
+const DOCUMENT_MIME_EXTENSIONS: Record<string, string[]> = {
+  'image/jpeg': ['.jpg', '.jpeg'],
+  'image/png': ['.png'],
+  'image/webp': ['.webp'],
+  'application/pdf': ['.pdf'],
+};
+
+function documentFileFilter(
+  _req: Request,
+  file: Express.Multer.File,
+  cb: multer.FileFilterCallback
+): void {
+  const extensions = DOCUMENT_MIME_EXTENSIONS[file.mimetype];
+  const extension = file.originalname.slice(file.originalname.lastIndexOf('.')).toLowerCase();
+
+  if (extensions?.includes(extension)) {
+    cb(null, true);
+  } else {
+    cb(new ApiError(400, 'INVALID_FILE_TYPE', 'Upload a JPEG, PNG, WEBP or PDF document'));
+  }
+}
+
 /**
  * Avatar upload — 2 MB limit, memory storage (passed directly to Supabase Storage).
  */
@@ -42,5 +64,5 @@ export const portfolioUpload = multer({
 export const documentUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_DOCUMENT_SIZE },
-  fileFilter,
+  fileFilter: documentFileFilter,
 });

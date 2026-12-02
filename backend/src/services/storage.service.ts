@@ -84,7 +84,19 @@ export async function uploadVerificationDocument(
   await ensureBucket(BUCKET_DOCUMENTS, false);
 
   const ext = getExtension(mimetype);
-  const path = `${artisanId}/${documentType}-${uuidv4()}.${ext}`;
+
+  // Keep user-provided document types out of raw storage paths.
+  const safeDocumentType = documentType
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 40);
+
+  if (!safeDocumentType) {
+    throw new ApiError(422, "INVALID_DOCUMENT_TYPE", "Invalid document type");
+  }
+
+  const path = `${artisanId}/${safeDocumentType}-${uuidv4()}.${ext}`;
 
   const { error } = await supabaseAdmin.storage
     .from(BUCKET_DOCUMENTS)
@@ -127,5 +139,23 @@ async function ensureBucket(name: string, isPublic: boolean): Promise<void> {
 
   if (error && !error.message.includes('already exists')) {
     throw new ApiError(500, 'STORAGE_ERROR', `Failed to create bucket: ${error.message}`);
+  }
+}
+
+/**
+ * Delete a verification document from private storage.
+ * Used to clean up uploads when database submission fails.
+ */
+export async function deleteVerificationDocument(path: string): Promise<void> {
+  const { error } = await supabaseAdmin.storage
+    .from(BUCKET_DOCUMENTS)
+    .remove([path]);
+
+  if (error) {
+    throw new ApiError(
+      500,
+      'STORAGE_ERROR',
+      `Failed to delete verification document: ${error.message}`
+    );
   }
 }

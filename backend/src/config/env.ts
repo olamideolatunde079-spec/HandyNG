@@ -1,6 +1,5 @@
-import 'dotenv/config';
-import path from 'path';
 import dotenv from 'dotenv';
+import path from 'path';
 
 // Load .env from the backend directory first, then fall back to workspace root.
 // This means `backend/.env` takes priority over the root `.env`.

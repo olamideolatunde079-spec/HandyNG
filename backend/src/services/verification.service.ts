@@ -1,7 +1,11 @@
 import { supabaseAdmin } from '../config/supabase';
 import { ApiError } from '../middleware/errorHandler';
 import { VerificationRequest } from '../types/database';
-import { uploadVerificationDocument, getSignedDocumentUrl } from './storage.service';
+import {
+  uploadVerificationDocument,
+  getSignedDocumentUrl,
+  deleteVerificationDocument,
+} from './storage.service';
 import { SubmitVerificationInput, ReviewVerificationInput } from '../validators/verification.validator';
 
 export interface PopulatedVerificationRequest extends VerificationRequest {
@@ -9,6 +13,11 @@ export interface PopulatedVerificationRequest extends VerificationRequest {
     id: string;
     business_name: string | null;
     user_id: string;
+    bio?: string | null;
+    years_experience?: number | null;
+    services?: Array<{ id: string; name: string; description: string | null }>;
+    service_areas?: Array<{ city: string; state: string; area: string | null }>;
+    portfolio?: Array<{ id: string; title: string; image_url: string }>;
     user?: {
       first_name: string;
       last_name: string;
@@ -28,7 +37,6 @@ export async function submitVerification(
   fileBuffer: Buffer,
   fileMimetype: string
 ): Promise<VerificationRequest> {
-  // Resolve artisan profile ID
   const { data: ap, error: apErr } = await supabaseAdmin
     .from('artisan_profiles')
     .select('id, verification_status')
@@ -43,23 +51,7 @@ export async function submitVerification(
     throw new ApiError(400, 'ALREADY_VERIFIED', 'Your profile is already verified');
   }
 
-  // Check for existing pending submission
-  const { data: existing } = await supabaseAdmin
-    .from('verification_requests')
-    .select('id, status')
-    .eq('artisan_id', ap.id)
-    .eq('status', 'pending')
-    .maybeSingle();
-
-  if (existing) {
-    throw new ApiError(
-      409,
-      'PENDING_SUBMISSION_EXISTS',
-      'You already have a pending verification request. Please wait for admin review.'
-    );
-  }
-
-  // Upload document to private storage
+  // Upload first. If the database operation fails, we remove this file.
   const documentPath = await uploadVerificationDocument(
     ap.id,
     fileBuffer,
@@ -67,28 +59,54 @@ export async function submitVerification(
     input.document_type
   );
 
-  const { data: vr, error: vrErr } = await supabaseAdmin
-    .from('verification_requests')
-    .insert({
-      artisan_id: ap.id,
-      document_type: input.document_type,
-      document_url: documentPath,
-      status: 'pending',
-    })
-    .select()
-    .single();
+  const { data, error } = await supabaseAdmin.rpc('submit_verification_request', {
+    p_artisan_id: ap.id,
+    p_document_type: input.document_type,
+    p_document_url: documentPath,
+  });
 
-  if (vrErr || !vr) {
-    throw new ApiError(500, 'DB_ERROR', `Failed to submit verification: ${vrErr?.message}`);
+  if (error || !data) {
+    // Preserve the database error even if storage cleanup also fails.
+    try {
+      await deleteVerificationDocument(documentPath);
+    } catch (cleanupError) {
+      console.error(
+        '[Verification] Could not clean up uploaded document after failed submission:',
+        cleanupError
+      );
+    }
+
+    if (error?.code === '23505') {
+      throw new ApiError(
+        409,
+        'PENDING_SUBMISSION_EXISTS',
+        'You already have a pending verification request. Please wait for admin review.'
+      );
+    }
+
+    throw new ApiError(
+      500,
+      'DB_ERROR',
+      'Failed to submit verification. Please try again.'
+    );
   }
 
-  // Update artisan's verification_submitted_at timestamp
-  await supabaseAdmin
-    .from('artisan_profiles')
-    .update({ verification_submitted_at: new Date().toISOString() })
-    .eq('id', ap.id);
+  const request = Array.isArray(data) ? data[0] : data;
 
-  return vr;
+  if (!request) {
+    try {
+      await deleteVerificationDocument(documentPath);
+    } catch (cleanupError) {
+      console.error(
+        '[Verification] Could not clean up uploaded document after empty database response:',
+        cleanupError
+      );
+    }
+
+    throw new ApiError(500, 'DB_ERROR', 'The verification request could not be confirmed.');
+  }
+
+  return request as VerificationRequest;
 }
 
 /**
@@ -201,7 +219,7 @@ export async function getVerificationRequest(
 ): Promise<PopulatedVerificationRequest> {
   const { data: vr, error } = await supabaseAdmin
     .from('verification_requests')
-    .select('*, artisan_profiles(id, business_name, user_id)')
+    .select('*, artisan_profiles(id, business_name, user_id, bio, years_experience)')
     .eq('id', requestId)
     .single();
 
@@ -210,16 +228,17 @@ export async function getVerificationRequest(
   }
 
   const row = vr as unknown as VerificationRequest & {
-    artisan_profiles: { id: string; business_name: string | null; user_id: string } | null;
+    artisan_profiles: {
+      id: string;
+      business_name: string | null;
+      user_id: string;
+      bio: string | null;
+      years_experience: number | null;
+    } | null;
   };
 
   // Generate a 1-hour signed URL for the admin to view the document
-  let signed_url: string | undefined;
-  try {
-    signed_url = await getSignedDocumentUrl(row.document_url, 3600);
-  } catch {
-    signed_url = undefined;
-  }
+  const signed_url = await getSignedDocumentUrl(row.document_url, 3600);
 
   let artisanUser: { first_name: string; last_name: string } | null = null;
   if (row.artisan_profiles?.user_id) {
@@ -230,6 +249,25 @@ export async function getVerificationRequest(
       .single();
     artisanUser = prof ?? null;
   }
+
+  const artisanId = row.artisan_profiles?.id;
+  const [servicesResult, areasResult, portfolioResult] = artisanId
+    ? await Promise.all([
+        supabaseAdmin
+          .from('services')
+          .select('id, name, description')
+          .eq('artisan_id', artisanId)
+          .eq('is_active', true),
+        supabaseAdmin
+          .from('service_areas')
+          .select('city, state, area')
+          .eq('artisan_id', artisanId),
+        supabaseAdmin
+          .from('portfolio_items')
+          .select('id, title, image_url')
+          .eq('artisan_id', artisanId),
+      ])
+    : [{ data: [] }, { data: [] }, { data: [] }];
 
   return {
     id: row.id,
@@ -248,6 +286,11 @@ export async function getVerificationRequest(
           id: row.artisan_profiles.id,
           business_name: row.artisan_profiles.business_name,
           user_id: row.artisan_profiles.user_id,
+          bio: row.artisan_profiles.bio,
+          years_experience: row.artisan_profiles.years_experience,
+          services: servicesResult.data ?? [],
+          service_areas: areasResult.data ?? [],
+          portfolio: portfolioResult.data ?? [],
           user: artisanUser,
         }
       : null,
@@ -263,47 +306,47 @@ export async function reviewVerificationRequest(
   adminUserId: string,
   input: ReviewVerificationInput
 ): Promise<VerificationRequest> {
-  const { data: vr, error: vrErr } = await supabaseAdmin
-    .from('verification_requests')
-    .select('id, artisan_id, status')
-    .eq('id', requestId)
-    .single();
+  const { data, error } = await supabaseAdmin.rpc('review_verification_request', {
+    p_request_id: requestId,
+    p_admin_user_id: adminUserId,
+    p_status: input.status,
+    p_admin_notes: input.admin_notes ?? null,
+  });
 
-  if (vrErr || !vr) {
-    throw new ApiError(404, 'NOT_FOUND', 'Verification request not found');
-  }
+  if (error || !data) {
+    const message = error?.message?.toLowerCase() ?? '';
 
-  if (vr.status !== 'pending') {
+    if (message.includes('verification request not found')) {
+      throw new ApiError(404, 'NOT_FOUND', 'Verification request not found');
+    }
+
+    if (message.includes('already been reviewed')) {
+      throw new ApiError(
+        409,
+        'ALREADY_REVIEWED',
+        'This verification request has already been reviewed.'
+      );
+    }
+
+    if (
+      message.includes('rejection reason') ||
+      message.includes('review status')
+    ) {
+      throw new ApiError(400, 'INVALID_REVIEW', 'The review details are invalid.');
+    }
+
     throw new ApiError(
-      400,
-      'ALREADY_REVIEWED',
-      `This request has already been ${vr.status}`
+      500,
+      'DB_ERROR',
+      'Failed to review verification request. Please try again.'
     );
   }
 
-  const now = new Date().toISOString();
+  const request = Array.isArray(data) ? data[0] : data;
 
-  const { data: updated, error: updErr } = await supabaseAdmin
-    .from('verification_requests')
-    .update({
-      status: input.status,
-      admin_notes: input.admin_notes ?? null,
-      reviewed_at: now,
-      reviewed_by: adminUserId,
-    })
-    .eq('id', requestId)
-    .select()
-    .single();
-
-  if (updErr || !updated) {
-    throw new ApiError(500, 'DB_ERROR', `Failed to review request: ${updErr?.message}`);
+  if (!request) {
+    throw new ApiError(500, 'DB_ERROR', 'The review result could not be confirmed.');
   }
 
-  // Update artisan profile verification_status to match decision
-  await supabaseAdmin
-    .from('artisan_profiles')
-    .update({ verification_status: input.status })
-    .eq('id', vr.artisan_id);
-
-  return updated;
+  return request as VerificationRequest;
 }

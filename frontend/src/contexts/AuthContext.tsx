@@ -1,6 +1,16 @@
+
 'use client';
 
-import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+  useRef,
+  ReactNode,
+} from 'react';
+
 import { Session, User, AuthError } from '@supabase/supabase-js';
 import { getSupabaseClient } from '@/lib/supabase';
 import { UserRole } from '@/types/database';
@@ -31,11 +41,27 @@ interface AuthContextValue extends AuthState {
   signUp: (
     email: string,
     password: string,
-    meta: { first_name: string; last_name: string; role: UserRole }
+    meta: {
+      first_name: string;
+      last_name: string;
+      role: UserRole;
+    }
+  ) => Promise<{
+    error: AuthError | null;
+    requiresEmailConfirmation: boolean;
+  }>;
+
+  signIn: (
+    email: string,
+    password: string
   ) => Promise<{ error: AuthError | null }>;
-  signIn: (email: string, password: string) => Promise<{ error: AuthError | null }>;
+
   signOut: () => Promise<void>;
-  resetPassword: (email: string) => Promise<{ error: AuthError | null }>;
+
+  resetPassword: (
+    email: string
+  ) => Promise<{ error: AuthError | null }>;
+
   refreshProfile: () => Promise<void>;
 }
 
@@ -54,76 +80,159 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     initialized: false,
   });
 
-  // Fetch the user's profile from our profiles table
-  const fetchProfile = useCallback(async (userId: string): Promise<AuthProfile | null> => {
-    const { data, error } = await getSupabaseClient()
-      .from('profiles')
-      .select('id, user_id, first_name, last_name, role, avatar_url, phone, city, state')
-      .eq('user_id', userId)
-      .single();
+  // Fetch profile separately from authentication events.
+  const fetchProfile = useCallback(
+    async (userId: string): Promise<AuthProfile | null> => {
+      const { data, error } = await getSupabaseClient()
+        .from('profiles')
+        .select(
+          'id, user_id, first_name, last_name, role, avatar_url, phone, city, state'
+        )
+        .eq('user_id', userId)
+        .single();
 
-    if (error || !data) return null;
-    return data as AuthProfile;
-  }, []);
+      if (error || !data) {
+        console.error('Could not load user profile:', error?.message);
+        return null;
+      }
 
+      return data as AuthProfile;
+    },
+    []
+  );
+
+  // Refresh the currently logged-in user's profile.
   const refreshProfile = useCallback(async () => {
-    if (!state.user) return;
-    const profile = await fetchProfile(state.user.id);
-    setState((prev) => ({ ...prev, profile }));
-  }, [state.user, fetchProfile]);
+    const userId = state.user?.id;
 
-  // Bootstrap — get initial session
+    if (!userId) return;
+
+    const profile = await fetchProfile(userId);
+
+    setState((prev) => {
+      if (prev.user?.id !== userId) return prev;
+
+      return { ...prev, profile };
+    });
+  }, [state.user?.id, fetchProfile]);
+
+  // ── Authentication initialization ────────────────────────────
+
   useEffect(() => {
     let mounted = true;
+    let authEventVersion = 0;
 
-    getSupabaseClient()
-      .auth.getSession()
-      .then(async ({ data: { session } }) => {
-        if (!mounted) return;
+    const client = getSupabaseClient();
 
-        const profile = session?.user ? await fetchProfile(session.user.id) : null;
-
-        setState({
-          user: session?.user ?? null,
-          session,
-          profile,
-          loading: false,
-          initialized: true,
-        });
-      });
-
-    // Listen for auth state changes
+    // Listen for authentication changes.
+    // IMPORTANT: Do not perform database queries inside this callback.
     const {
       data: { subscription },
-    } = getSupabaseClient().auth.onAuthStateChange(async (_event, session) => {
+    } = client.auth.onAuthStateChange((_event, session) => {
+      authEventVersion += 1;
+
       if (!mounted) return;
 
-      const profile = session?.user ? await fetchProfile(session.user.id) : null;
-
-      setState({
+      setState((prev) => ({
+        ...prev,
         user: session?.user ?? null,
         session,
-        profile,
+        profile:
+          prev.user?.id === session?.user?.id
+            ? prev.profile
+            : null,
         loading: false,
         initialized: true,
-      });
+      }));
     });
+
+    // Get the initial session.
+    const initialVersion = authEventVersion;
+
+    client.auth
+      .getSession()
+      .then(({ data: { session }, error }) => {
+        if (!mounted || authEventVersion !== initialVersion) return;
+
+        if (error) {
+          console.error('Session initialization failed:', error.message);
+        }
+
+        setState((prev) => ({
+          ...prev,
+          user: session?.user ?? null,
+          session,
+          loading: false,
+          initialized: true,
+        }));
+      })
+      .catch((error) => {
+        if (!mounted || authEventVersion !== initialVersion) return;
+
+        console.error('Could not initialize authentication:', error);
+
+        setState((prev) => ({
+          ...prev,
+          user: null,
+          session: null,
+          profile: null,
+          loading: false,
+          initialized: true,
+        }));
+      });
 
     return () => {
       mounted = false;
       subscription.unsubscribe();
     };
-  }, [fetchProfile]);
+  }, []);
 
-  // ── Auth actions ─────────────────────────────────────────────
+  // ── Load profile after authentication state is updated ───────
+
+  useEffect(() => {
+    const userId = state.user?.id;
+
+    if (!userId) {
+      setState((prev) => ({
+        ...prev,
+        profile: null,
+      }));
+
+      return;
+    }
+
+    let active = true;
+
+    fetchProfile(userId).then((profile) => {
+      if (!active) return;
+
+      setState((prev) => {
+        if (prev.user?.id !== userId) return prev;
+
+        return { ...prev, profile };
+      });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [state.user?.id, fetchProfile]);
+
+  // ── Registration ─────────────────────────────────────────────
 
   const signUp = useCallback(
     async (
       email: string,
       password: string,
-      meta: { first_name: string; last_name: string; role: UserRole }
+      meta: {
+        first_name: string;
+        last_name: string;
+        role: UserRole;
+      }
     ) => {
-      const { error } = await getSupabaseClient().auth.signUp({
+      const client = getSupabaseClient();
+
+      const { data, error } = await client.auth.signUp({
         email,
         password,
         options: {
@@ -132,52 +241,99 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             last_name: meta.last_name,
             role: meta.role,
           },
-          // Redirect to after email confirmation
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
         },
       });
-      return { error };
+
+      if (error) {
+        return {
+          error,
+          requiresEmailConfirmation: false,
+        };
+      }
+
+      // Registration behaviour will be updated together with
+      // the new onboarding flow.
+      if (data.session) {
+        const { error: signOutError } = await client.auth.signOut();
+
+        if (signOutError) {
+          return {
+            error: signOutError,
+            requiresEmailConfirmation: false,
+          };
+        }
+      }
+
+      return {
+        error: null,
+        requiresEmailConfirmation: !data.session,
+      };
     },
     []
   );
 
+  // ── Login ────────────────────────────────────────────────────
+
   const signIn = useCallback(async (email: string, password: string) => {
-    const { error } = await getSupabaseClient().auth.signInWithPassword({ email, password });
+    const { error } = await getSupabaseClient().auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+
     return { error };
   }, []);
 
+  // ── Logout ───────────────────────────────────────────────────
+
   const signOut = useCallback(async () => {
-    await getSupabaseClient().auth.signOut();
+    const { error } = await getSupabaseClient().auth.signOut();
+
+    if (error) {
+      throw error;
+    }
   }, []);
 
+  // ── Password reset ───────────────────────────────────────────
+
   const resetPassword = useCallback(async (email: string) => {
-    const { error } = await getSupabaseClient().auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/auth/reset-password`,
-    });
+    const { error } = await getSupabaseClient().auth.resetPasswordForEmail(
+      email,
+      {
+        redirectTo: `${window.location.origin}/auth/reset-password`,
+      }
+    );
+
     return { error };
   }, []);
 
   return (
     <AuthContext.Provider
-      value={{ ...state, signUp, signIn, signOut, resetPassword, refreshProfile }}
+      value={{
+        ...state,
+        signUp,
+        signIn,
+        signOut,
+        resetPassword,
+        refreshProfile,
+      }}
     >
       {children}
     </AuthContext.Provider>
   );
 }
 
-// ── Hook ───────────────────────────────────────────────────────
+// ── Authentication hook ────────────────────────────────────────
 
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>');
+
+  if (!ctx) {
+    throw new Error('useAuth must be used inside <AuthProvider>');
+  }
+
   return ctx;
 }
 
-/**
- * Returns true while the auth state is being determined.
- * Use to prevent rendering authenticated content prematurely.
- */
 export function useAuthLoading(): boolean {
   return useContext(AuthContext)?.loading ?? true;
 }
