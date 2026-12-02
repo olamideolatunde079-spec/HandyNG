@@ -1,5 +1,7 @@
 export { default as Alert } from './Alert';
 export { default as AvatarUpload } from './AvatarUpload';
+export { default as BackButton } from './BackButton';
+export type { BackButtonProps } from './BackButton';
 export { default as Badge, StatusBadge } from './Badge';
 export type { BadgeProps, BadgeSize, BadgeVariant, MarketplaceStatus } from './Badge';
 export { default as BrandLogo } from './BrandLogo';

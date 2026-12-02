@@ -21,6 +21,7 @@ import {
   faCheckCircle,
 } from '@fortawesome/free-solid-svg-icons';
 import Alert from '@/components/ui/Alert';
+import BrandLogo from '@/components/ui/BrandLogo';
 
 function RequestFormContent() {
   const router = useRouter();
@@ -177,9 +178,7 @@ function RequestFormContent() {
             <FontAwesomeIcon icon={faArrowLeft} className="h-4 w-4" />
             <span className="hidden sm:inline">Back to artisan profile</span>
           </Link>
-          <Link href="/" className="text-xl font-bold text-emerald-600">
-            HandyNG
-          </Link>
+          <BrandLogo href="/" size="sm" />
           <div className="w-16" />
         </div>
       </header>

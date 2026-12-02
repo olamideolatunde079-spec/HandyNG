@@ -65,8 +65,9 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
             className={`w-full min-h-[44px] rounded-xl border py-2.5 text-sm text-ink placeholder:text-ink-muted
               transition-colors duration-150 focus:outline-none focus:ring-2
               disabled:cursor-not-allowed disabled:bg-canvas disabled:text-ink-muted disabled:opacity-75
+              [&::-ms-reveal]:hidden [&::-ms-clear]:hidden
               ${leftIcon ? 'pl-10' : 'px-3.5'}
-              ${rightElement ? 'pr-11' : 'pr-3.5'}
+              ${rightElement ? 'pr-12' : 'pr-3.5'}
               ${
                 error
                   ? 'border-status-error bg-status-error-bg/40 focus:border-status-error focus:ring-status-error/15'
@@ -75,7 +76,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
             {...props}
           />
           {rightElement && (
-            <span className="absolute right-3 flex items-center">{rightElement}</span>
+            <span className="absolute right-2 z-10 flex items-center">{rightElement}</span>
           )}
         </div>
         {error && (

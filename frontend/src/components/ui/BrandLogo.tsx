@@ -1,4 +1,7 @@
 import Link from 'next/link';
+import Image from 'next/image';
+
+export const HANDYNG_LOGO_URL = '/assets/aistudio/HandyNGlogo_5741e3ef.png';
 
 interface BrandLogoProps {
   href?: string;
@@ -14,45 +17,30 @@ export default function BrandLogo({
   size = 'md',
 }: BrandLogoProps) {
   const isInverse = variant === 'inverse';
-  const markSize = size === 'sm' ? 28 : 34;
+  const sizeClass = size === 'sm' ? 'h-14 w-14' : 'h-16 w-16 sm:h-20 sm:w-20';
+
+  const logoImage = (
+    <Image
+      src={HANDYNG_LOGO_URL}
+      alt="HandyNG logo"
+      width={80}
+      height={80}
+      loading="eager"
+      className={`${sizeClass} shrink-0 object-contain`}
+    />
+  );
 
   const content = (
-    <span className="inline-flex items-center gap-2.5 select-none">
-      <svg
-        width={markSize}
-        height={markSize}
-        viewBox="0 0 36 36"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-        className="shrink-0"
-      >
-        <rect
-          width="36"
-          height="36"
-          rx="9"
-          fill={isInverse ? '#FFFFFF' : '#245C43'}
-        />
-        <path
-          d="M11 10V26M25 10V26M11 18H25"
-          stroke={isInverse ? '#245C43' : '#FFFFFF'}
-          strokeWidth="2.8"
-          strokeLinecap="round"
-        />
-        <circle
-          cx="25"
-          cy="11"
-          r="2.5"
-          fill={isInverse ? '#27834A' : '#A7D7BE'}
-        />
-      </svg>
+    <span className="inline-flex items-center gap-1.5 select-none">
+      {logoImage}
       <span className="flex flex-col leading-none">
         <span
           className={`font-bold tracking-tight ${
-            size === 'sm' ? 'text-lg' : 'text-xl'
-          } ${isInverse ? 'text-white' : 'text-ink'}`}
+            size === 'sm' ? 'text-xl' : 'text-2xl'
+          }`}
         >
-          Handy<span className={isInverse ? 'text-emerald-200' : 'text-brand'}>NG</span>
+          <span className="text-[#E58512]">Handy</span>
+          <span className="text-[#1F9B4C]">NG</span>
         </span>
         {showTagline && (
           <span
@@ -72,7 +60,7 @@ export default function BrandLogo({
   return (
     <Link
       href={href}
-      className="inline-flex items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+      className="relative z-10 inline-flex shrink-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
       aria-label="HandyNG home"
     >
       {content}

@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthToken } from '@/hooks/useAuthToken';
+import BrandLogo from '@/components/ui/BrandLogo';
 import {
   fetchMyRequests,
   updateServiceRequestStatus,
@@ -153,9 +154,7 @@ export default function CustomerRequestsPage() {
             <FontAwesomeIcon icon={faArrowLeft} className="h-4 w-4" />
             <span className="hidden sm:inline">Back to Dashboard</span>
           </Link>
-          <Link href="/" className="text-xl font-bold text-emerald-600">
-            HandyNG
-          </Link>
+          <BrandLogo href="/" size="sm" />
           <Link
             href="/artisans"
             className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition"

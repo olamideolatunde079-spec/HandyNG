@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
+import { EyeIcon, EyeOffIcon } from '@/components/ui/Icons';
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -44,6 +45,7 @@ function LoginForm() {
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   function set(key: keyof FormFields) {
     return (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -89,13 +91,13 @@ function LoginForm() {
   }
 
   return (
-    <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-8">
+    <div className="rounded-2xl bg-surface border border-line shadow-card p-6 sm:p-8">
       {/* Header */}
-      <div className="mb-8 text-center">
-        <h1 className="text-2xl font-bold text-gray-900">Welcome back</h1>
-        <p className="mt-1 text-sm text-gray-500">
+      <div className="mb-7 text-center">
+        <h1 className="text-2xl font-bold text-ink">Welcome back</h1>
+        <p className="mt-1 text-sm text-ink-muted">
           Don&apos;t have an account?{' '}
-          <Link href="/register" className="font-medium text-emerald-600 hover:underline">
+          <Link href="/register" className="font-semibold text-brand hover:underline">
             Sign up free
           </Link>
         </p>
@@ -121,36 +123,50 @@ function LoginForm() {
         />
 
         <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between">
-            <label htmlFor="password" className="text-sm font-medium text-gray-700">
-              Password <span className="text-red-500">*</span>
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="password" className="text-sm font-medium text-ink">
+              Password <span className="text-status-error">*</span>
             </label>
             <Link
               href="/forgot-password"
-              className="text-xs font-medium text-emerald-600 hover:underline"
+              className="text-xs font-medium text-brand hover:underline"
             >
               Forgot password?
             </Link>
           </div>
-          <input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={fields.password}
-            onChange={set('password')}
-            aria-describedby={errors.password ? 'password-error' : undefined}
-            aria-invalid={!!errors.password}
-            className={`w-full rounded-xl border px-4 py-3 text-sm text-gray-900 placeholder-gray-400
-              focus:outline-none focus:ring-2 transition
-              ${
-                errors.password
-                  ? 'border-red-300 bg-red-50 focus:border-red-400 focus:ring-red-100'
-                  : 'border-gray-200 bg-gray-50 focus:border-emerald-400 focus:bg-white focus:ring-emerald-100'
-              }`}
-          />
+          <div className="relative flex items-center">
+            <input
+              id="password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              required
+              value={fields.password}
+              onChange={set('password')}
+              aria-describedby={errors.password ? 'password-error' : undefined}
+              aria-invalid={!!errors.password}
+              className={`w-full min-h-[44px] rounded-xl border pl-3.5 pr-12 py-2.5 text-sm text-ink placeholder:text-ink-muted
+                transition-colors duration-150 focus:outline-none focus:ring-2
+                [&::-ms-reveal]:hidden [&::-ms-clear]:hidden
+                ${
+                  errors.password
+                    ? 'border-status-error bg-status-error-bg/40 focus:border-status-error focus:ring-status-error/15'
+                    : 'border-line bg-surface hover:border-line-strong focus:border-brand focus:ring-brand/15'
+                }`}
+            />
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
+              title={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute right-2 z-10 inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-secondary hover:bg-brand-light hover:text-brand transition-colors cursor-pointer touch-manipulation"
+            >
+              {showPassword ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
+            </button>
+          </div>
           {errors.password && (
-            <p id="password-error" role="alert" className="text-xs text-red-600">
+            <p id="password-error" role="alert" className="text-xs font-medium text-status-error">
               {errors.password}
             </p>
           )}
@@ -170,8 +186,8 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-8 flex justify-center">
-          <span className="h-6 w-6 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
+        <div className="rounded-2xl bg-surface border border-line shadow-card p-8 flex justify-center">
+          <span className="h-6 w-6 animate-spin rounded-full border-2 border-brand border-t-transparent" />
         </div>
       }
     >

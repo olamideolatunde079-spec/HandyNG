@@ -1,8 +1,25 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
+  allowedDevOrigins: [
+    '**.run.app',
+    '**.googlers.com',
+    '**.google.com',
+    '**.localhost',
+    'localhost',
+    '127.0.0.1',
+  ],
+  experimental: {
+    reactDebugChannel: false,
+  },
   images: {
     unoptimized: true,
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: 'res.cloudinary.com',
+      },
+    ],
   },
   typescript: {
     // Type checking is done separately via `npm run typecheck` (tsc --noEmit).

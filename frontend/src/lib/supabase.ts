@@ -62,8 +62,6 @@ function notifyListeners(event: string, session: Session | null) {
 }
 
 function createMockSupabaseClient(): SupabaseClient {
-  console.warn('[AI Studio] Supabase env vars not configured — using in-memory auth & data stub');
-
   const mock = {
     auth: {
       async getSession() {

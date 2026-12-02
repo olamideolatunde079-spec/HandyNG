@@ -1,14 +1,15 @@
 
 'use client';
 
-import { useState, FormEvent } from 'react';
+import { useState, FormEvent, Suspense, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { UserRole } from '@/types/database';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
+import { CheckIcon, EyeIcon, EyeOffIcon } from '@/components/ui/Icons';
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -55,13 +56,23 @@ function validate(fields: FormFields): FormErrors {
   return errors;
 }
 
-// ── Page ───────────────────────────────────────────────────────
+// ── Inner Form ─────────────────────────────────────────────────
 
-export default function RegisterPage() {
+function RegisterForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { signUp } = useAuth();
 
-  const [role, setRole] = useState<UserRole>('customer');
+  const initialRoleParam = searchParams.get('role');
+  const [role, setRole] = useState<UserRole>(
+    initialRoleParam === 'artisan' ? 'artisan' : 'customer'
+  );
+
+  useEffect(() => {
+    if (initialRoleParam === 'artisan' || initialRoleParam === 'customer') {
+      setRole(initialRoleParam);
+    }
+  }, [initialRoleParam]);
 
   const [fields, setFields] = useState<FormFields>({
     first_name: '',
@@ -75,6 +86,8 @@ export default function RegisterPage() {
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [apiError, setApiError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   function set(key: keyof FormFields) {
     return (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -115,8 +128,6 @@ export default function RegisterPage() {
         return;
       }
 
-      // Supabase must create a session immediately.
-      // If there is no session, email confirmation may still be enabled.
       if (requiresEmailConfirmation) {
         setApiError(
           'Email confirmation is still enabled in Supabase. Please disable Confirm email in your Supabase Email settings and try again.'
@@ -126,7 +137,6 @@ export default function RegisterPage() {
 
       setSuccess(true);
 
-      // Send the user to login after successful registration.
       setTimeout(() => {
         router.push('/login?registered=1');
       }, 2500);
@@ -141,21 +151,21 @@ export default function RegisterPage() {
 
   if (success) {
     return (
-      <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-8 text-center">
-        <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-2xl text-emerald-600">
-          ✓
+      <div className="rounded-2xl bg-surface border border-line shadow-card p-8 text-center">
+        <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-brand-light text-2xl text-brand">
+          <CheckIcon size={26} />
         </span>
 
-        <h1 className="text-xl font-bold text-gray-900">
+        <h1 className="text-xl font-bold text-ink">
           Account created successfully!
         </h1>
 
-        <p className="mt-3 text-sm text-gray-500 leading-relaxed">
+        <p className="mt-3 text-sm text-ink-secondary leading-relaxed">
           Your {role} account is ready. You can now log in using your registered
           email address and password.
         </p>
 
-        <p className="mt-4 text-xs text-gray-400">
+        <p className="mt-4 text-xs text-ink-muted">
           Redirecting to login…
         </p>
       </div>
@@ -165,18 +175,18 @@ export default function RegisterPage() {
   // ── Registration Form ───────────────────────────────────────
 
   return (
-    <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-8">
+    <div className="rounded-2xl bg-surface border border-line shadow-card p-6 sm:p-8">
       {/* Header */}
-      <div className="mb-8 text-center">
-        <h1 className="text-2xl font-bold text-gray-900">
+      <div className="mb-7 text-center">
+        <h1 className="text-2xl font-bold text-ink">
           Create your account
         </h1>
 
-        <p className="mt-1 text-sm text-gray-500">
+        <p className="mt-1 text-sm text-ink-muted">
           Already have one?{' '}
           <Link
             href="/login"
-            className="font-medium text-emerald-600 hover:underline"
+            className="font-semibold text-brand hover:underline"
           >
             Log in
           </Link>
@@ -185,7 +195,7 @@ export default function RegisterPage() {
 
       {/* Role Selector */}
       <div className="mb-6">
-        <p className="mb-3 text-sm font-medium text-gray-700">
+        <p className="mb-3 text-sm font-medium text-ink">
           I want to…
         </p>
 
@@ -203,27 +213,41 @@ export default function RegisterPage() {
                 desc: 'Grow my business',
               },
             ] as { value: UserRole; label: string; desc: string }[]
-          ).map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => setRole(opt.value)}
-              aria-pressed={role === opt.value}
-              className={`rounded-xl border-2 p-4 text-left transition focus:outline-none focus:ring-2 focus:ring-emerald-300 ${
-                role === opt.value
-                  ? 'border-emerald-500 bg-emerald-50'
-                  : 'border-gray-200 bg-white hover:border-emerald-200'
-              }`}
-            >
-              <span className="block text-sm font-semibold text-gray-900">
-                {opt.label}
-              </span>
+          ).map((opt) => {
+            const isSelected = role === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setRole(opt.value)}
+                aria-pressed={isSelected}
+                className={`group relative rounded-xl border-2 p-4 text-left transition-all duration-150 cursor-pointer select-none focus:outline-none focus:ring-2 focus:ring-brand/25 ${
+                  isSelected
+                    ? 'border-brand bg-brand-light ring-1 ring-brand shadow-card'
+                    : 'border-line bg-surface hover:border-brand hover:bg-brand-light/50 hover:shadow-card'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full border transition-colors ${
+                    isSelected
+                      ? 'border-brand bg-brand text-white'
+                      : 'border-line-strong bg-surface group-hover:border-brand group-hover:bg-brand-subtle'
+                  }`}
+                >
+                  {isSelected && <CheckIcon size={12} />}
+                </span>
 
-              <span className="block text-xs text-gray-500 mt-0.5">
-                {opt.desc}
-              </span>
-            </button>
-          ))}
+                <span className="pointer-events-none block pr-6 text-sm font-semibold text-ink group-hover:text-brand transition-colors">
+                  {opt.label}
+                </span>
+
+                <span className="pointer-events-none mt-0.5 block text-xs text-ink-secondary">
+                  {opt.desc}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -231,7 +255,7 @@ export default function RegisterPage() {
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         {apiError && <Alert variant="error">{apiError}</Alert>}
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Input
             label="First name"
             type="text"
@@ -265,23 +289,49 @@ export default function RegisterPage() {
 
         <Input
           label="Password"
-          type="password"
+          type={showPassword ? 'text' : 'password'}
           autoComplete="new-password"
           required
           value={fields.password}
           onChange={set('password')}
           error={errors.password}
           hint="Min 8 characters, one uppercase letter, one number"
+          rightElement={
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
+              title={showPassword ? 'Hide password' : 'Show password'}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary hover:bg-brand-light hover:text-brand transition-colors cursor-pointer touch-manipulation"
+            >
+              {showPassword ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
+            </button>
+          }
         />
 
         <Input
           label="Confirm password"
-          type="password"
+          type={showConfirmPassword ? 'text' : 'password'}
           autoComplete="new-password"
           required
           value={fields.confirm_password}
           onChange={set('confirm_password')}
           error={errors.confirm_password}
+          rightElement={
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setShowConfirmPassword((prev) => !prev)}
+              aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+              aria-pressed={showConfirmPassword}
+              title={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary hover:bg-brand-light hover:text-brand transition-colors cursor-pointer touch-manipulation"
+            >
+              {showConfirmPassword ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
+            </button>
+          }
         />
 
         <Button
@@ -295,17 +345,25 @@ export default function RegisterPage() {
       </form>
 
       {/* Terms and Privacy */}
-      <p className="mt-6 text-center text-xs text-gray-400">
-        By signing up you agree to our{' '}
-        <Link href="/terms" className="underline hover:text-gray-600">
-          Terms
-        </Link>{' '}
-        and{' '}
-        <Link href="/privacy" className="underline hover:text-gray-600">
-          Privacy Policy
-        </Link>
-        .
+      <p className="mt-6 text-center text-xs text-ink-muted">
+        By signing up, you agree to HandyNG&apos;s marketplace guidelines and verification policies.
       </p>
     </div>
+  );
+}
+
+// ── Page ───────────────────────────────────────────────────────
+
+export default function RegisterPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="rounded-2xl bg-surface border border-line shadow-card p-8 flex justify-center">
+          <span className="h-6 w-6 animate-spin rounded-full border-2 border-brand border-t-transparent" />
+        </div>
+      }
+    >
+      <RegisterForm />
+    </Suspense>
   );
 }

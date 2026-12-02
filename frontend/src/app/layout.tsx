@@ -13,6 +13,7 @@ config.autoAddCss = false;
 const inter = Inter({
   subsets: ['latin'],
   display: 'swap',
+  preload: false,
   variable: '--font-inter',
 });
 
@@ -21,10 +22,20 @@ export const metadata: Metadata = {
   description:
     'HandyNG — Connecting You to Trusted Hands. Find trusted local artisans in Jalingo, Taraba State and across Nigeria.',
   keywords: ['artisan', 'Taraba', 'Jalingo', 'Nigeria', 'local services', 'handyman', 'plumber', 'electrician'],
+  icons: {
+    icon: '/assets/aistudio/HandyNGlogo_5741e3ef.png',
+    apple: '/assets/aistudio/HandyNGlogo_5741e3ef.png',
+  },
   openGraph: {
     title: 'HandyNG',
     description: 'Connecting You to Trusted Hands in Taraba State and across Nigeria',
     type: 'website',
+    images: [
+      {
+        url: '/assets/aistudio/HandyNGlogo_5741e3ef.png',
+        alt: 'HandyNG Logo',
+      },
+    ],
   },
 };
 

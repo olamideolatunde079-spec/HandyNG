@@ -45,28 +45,29 @@ export default function ForgotPasswordPage() {
 
   if (sent) {
     return (
-      <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-8 text-center">
-        <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-2xl">
+      <div className="rounded-2xl bg-surface border border-line shadow-card p-8 text-center">
+        <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-brand-light text-2xl text-brand">
           ✉
         </span>
-        <h1 className="text-xl font-bold text-gray-900">Check your inbox</h1>
-        <p className="mt-3 text-sm text-gray-500 leading-relaxed">
+        <h1 className="text-xl font-bold text-ink">Check your inbox</h1>
+        <p className="mt-3 text-sm text-ink-secondary leading-relaxed">
           We sent a password reset link to{' '}
-          <span className="font-medium text-gray-700">{email}</span>.
+          <span className="font-medium text-ink">{email}</span>.
         </p>
-        <p className="mt-2 text-xs text-gray-400">
+        <p className="mt-2 text-xs text-ink-muted">
           Didn&apos;t receive it? Check your spam folder or{' '}
           <button
+            type="button"
             onClick={() => setSent(false)}
-            className="text-emerald-600 underline hover:text-emerald-700"
+            className="text-brand font-medium underline hover:text-brand-hover cursor-pointer"
           >
             try again
           </button>
           .
         </p>
         <div className="mt-6">
-          <Link href="/login" className="text-sm font-medium text-emerald-600 hover:underline">
-            ← Back to login
+          <Link href="/login" className="text-sm font-semibold text-brand hover:underline">
+            &larr; Back to login
           </Link>
         </div>
       </div>
@@ -74,10 +75,10 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-8">
-      <div className="mb-8 text-center">
-        <h1 className="text-2xl font-bold text-gray-900">Reset your password</h1>
-        <p className="mt-1 text-sm text-gray-500">
+    <div className="rounded-2xl bg-surface border border-line shadow-card p-6 sm:p-8">
+      <div className="mb-7 text-center">
+        <h1 className="text-2xl font-bold text-ink">Reset your password</h1>
+        <p className="mt-1 text-sm text-ink-muted">
           Enter your email and we&apos;ll send you a reset link.
         </p>
       </div>
@@ -104,8 +105,8 @@ export default function ForgotPasswordPage() {
       </form>
 
       <div className="mt-6 text-center">
-        <Link href="/login" className="text-sm font-medium text-emerald-600 hover:underline">
-          ← Back to login
+        <Link href="/login" className="text-sm font-semibold text-brand hover:underline">
+          &larr; Back to login
         </Link>
       </div>
     </div>

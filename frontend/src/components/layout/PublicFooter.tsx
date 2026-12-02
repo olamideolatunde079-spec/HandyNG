@@ -41,20 +41,25 @@ export default function PublicFooter() {
             </ul>
           </div>
 
-          {/* Accounts */}
+          {/* Company & Accounts */}
           <div>
             <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-              Get Started
+              Company &amp; Accounts
             </h3>
             <ul className="mt-3 space-y-2.5 text-sm text-gray-300">
               <li>
-                <Link href="/register" className="hover:text-white transition-colors">
-                  Create Account
+                <Link href="/about" className="hover:text-white transition-colors">
+                  About HandyNG
+                </Link>
+              </li>
+              <li>
+                <Link href="/contact" className="hover:text-white transition-colors">
+                  Contact Us
                 </Link>
               </li>
               <li>
                 <Link href="/register?role=artisan" className="hover:text-white transition-colors">
-                  Register as Artisan
+                  Become an Artisan
                 </Link>
               </li>
               <li>
@@ -71,15 +76,15 @@ export default function PublicFooter() {
               Taraba Launch Focus
             </h3>
             <p className="mt-3 text-sm text-gray-300 leading-relaxed">
-              Serving Jalingo and surrounding Taraba communities, built to scale nationwide across
-              Nigeria.
+              Launching in Jalingo and surrounding Taraba communities, built to connect local
+              customers and artisans nationwide across Nigeria.
             </p>
           </div>
         </div>
 
         <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-white/10 pt-6 text-xs text-gray-400 sm:flex-row sm:items-center">
           <p>&copy; {year} HandyNG. Connecting You to Trusted Hands.</p>
-          <p>Taraba State, Nigeria</p>
+          <p>Find. Trust. Get It Done. &middot; Jalingo, Taraba State, Nigeria</p>
         </div>
       </div>
     </footer>

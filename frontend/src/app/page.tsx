@@ -1,369 +1,547 @@
+import Link from 'next/link';
 import { fetchCategories } from '@/services/categories';
+import { fetchArtisans, ArtisanListItem } from '@/services/artisans';
 import { ServiceCategory } from '@/types/database';
 import { ApiRequestError } from '@/lib/api';
-import Link from 'next/link';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
+import { PublicLayout } from '@/components/layout';
 import {
-  faMagnifyingGlass,
-  faLocationDot,
-  faShieldHalved,
-  faStar,
-  faFlag,
-  faFaucet,
-  faBolt,
-  faHammer,
-  faPaintRoller,
-  faBroom,
-  faCar,
-  faWind,
-  faPlug,
-  faMobileScreen,
-  faLaptop,
-  faFireFlameSimple,
-  faBorderAll,
-  faBuilding,
-  faCouch,
-  faScissors,
-  faCut,
-  faPersonRays,
-  faCamera,
-  faUtensils,
-  faScrewdriverWrench,
-  faLeaf,
-  faTruck,
-} from '@fortawesome/free-solid-svg-icons';
+  Badge,
+  Card,
+  EmptyState,
+  ImagePlaceholder,
+} from '@/components/ui';
+import {
+  ArrowRightIcon,
+  BriefcaseIcon,
+  CheckCircleIcon,
+  ClipboardIcon,
+  MapPinIcon,
+  MessageSquareIcon,
+  SearchIcon,
+  ShieldCheckIcon,
+  StarIcon,
+  UsersIcon,
+  WrenchIcon,
+} from '@/components/ui/Icons';
+import { ArtisanCard, CategoryCard } from '@/components/discovery';
+import {
+  getCategoryMedia,
+  HERO_SAMPLE_IMAGES,
+  TARABA_LOCATIONS,
+} from '@/lib/categoryMedia';
 
-// Map Font Awesome icon names (from DB) to imported icon definitions
-const ICON_MAP: Record<string, IconDefinition> = {
-  'fa-faucet': faFaucet,
-  'fa-bolt': faBolt,
-  'fa-hammer': faHammer,
-  'fa-paint-roller': faPaintRoller,
-  'fa-broom': faBroom,
-  'fa-car': faCar,
-  'fa-wind': faWind,
-  'fa-plug': faPlug,
-  'fa-mobile-screen': faMobileScreen,
-  'fa-laptop': faLaptop,
-  'fa-fire-flame-simple': faFireFlameSimple,
-  'fa-border-all': faBorderAll,
-  'fa-building': faBuilding,
-  'fa-couch': faCouch,
-  'fa-scissors': faScissors,
-  'fa-cut': faCut,
-  'fa-person-rays': faPersonRays,
-  'fa-star': faStar,
-  'fa-camera': faCamera,
-  'fa-utensils': faUtensils,
-  'fa-screwdriver-wrench': faScrewdriverWrench,
-  'fa-leaf': faLeaf,
-  'fa-truck': faTruck,
-  // Search / location (UI icons)
-  'fa-magnifying-glass': faMagnifyingGlass,
-  'fa-location-dot': faLocationDot,
-  'fa-shield-halved': faShieldHalved,
-  'fa-flag': faFlag,
-};
+async function getHomepageData(): Promise<{
+  categories: ServiceCategory[];
+  artisans: ArtisanListItem[];
+  showingVerifiedOnly: boolean;
+}> {
+  const [categoriesResult, verifiedResult] = await Promise.all([
+    fetchCategories().catch((err) => {
+      if (err instanceof ApiRequestError) {
+        console.error('[home] Failed to load categories:', err.message);
+      }
+      return [] as ServiceCategory[];
+    }),
+    fetchArtisans({ verified: true, limit: 6 }).catch((err) => {
+      if (err instanceof ApiRequestError) {
+        console.error('[home] Failed to load verified artisans:', err.message);
+      }
+      return { items: [] as ArtisanListItem[], total: 0, page: 1, limit: 6, hasMore: false };
+    }),
+  ]);
 
-// ── Server-side data fetch ─────────────────────────────────────
-
-async function getCategories(): Promise<ServiceCategory[]> {
-  try {
-    return await fetchCategories();
-  } catch (err) {
-    if (err instanceof ApiRequestError) {
-      console.error('[page] Failed to load categories:', err.message);
-    }
-    return [];
+  if (verifiedResult.items.length > 0) {
+    return {
+      categories: categoriesResult,
+      artisans: verifiedResult.items,
+      showingVerifiedOnly: true,
+    };
   }
+
+  // Fallback to all listed artisans if no verified artisans are returned yet
+  const fallbackResult = await fetchArtisans({ limit: 6 }).catch(() => ({
+    items: [] as ArtisanListItem[],
+    total: 0,
+    page: 1,
+    limit: 6,
+    hasMore: false,
+  }));
+
+  return {
+    categories: categoriesResult,
+    artisans: fallbackResult.items,
+    showingVerifiedOnly: false,
+  };
 }
 
-// ── Sub-components ─────────────────────────────────────────────
+const CUSTOMER_STEPS = [
+  {
+    title: 'Search a service or location',
+    description:
+      'Browse service categories or filter artisans in Jalingo, Taraba State, or your city.',
+  },
+  {
+    title: 'Compare artisan profiles',
+    description:
+      'Review bio, services offered, pricing model, coverage areas, and verification status.',
+  },
+  {
+    title: 'Submit a service request',
+    description:
+      'Describe your job, enter your address and preferred date, and send the request directly.',
+  },
+  {
+    title: 'Coordinate and get the job done',
+    description:
+      'Track when the artisan accepts, starts work, and completes the job from your dashboard.',
+  },
+  {
+    title: 'Leave an honest review',
+    description:
+      'Share verified feedback after completion so other customers can choose with confidence.',
+  },
+];
 
-function CategoryCard({ category }: { category: ServiceCategory }) {
-  const icon = category.icon ? ICON_MAP[category.icon] : null;
+const ARTISAN_STEPS = [
+  {
+    title: 'Create your artisan account',
+    description:
+      'Sign up as a service provider and choose your primary city and state of operation.',
+  },
+  {
+    title: 'Set up your public profile',
+    description:
+      'Add your business name, bio, years of experience, and the neighbourhoods you serve.',
+  },
+  {
+    title: 'Submit identity verification',
+    description:
+      'Upload your verification details for admin review to earn the Verified Artisan badge.',
+  },
+  {
+    title: 'List your services clearly',
+    description:
+      'Publish the trades you offer with fixed, starting-from, negotiable, or inspection pricing.',
+  },
+  {
+    title: 'Accept requests and grow',
+    description:
+      'Manage incoming customer requests in your dashboard and build a trusted local reputation.',
+  },
+];
+
+const WHY_CHOOSE_ITEMS = [
+  {
+    icon: MapPinIcon,
+    title: 'Taraba-First Local Discovery',
+    description:
+      'Designed initially for Jalingo and surrounding Taraba communities, with open search for cities across Nigeria.',
+  },
+  {
+    icon: ShieldCheckIcon,
+    title: 'Artisan Verification Workflow',
+    description:
+      'Artisans can submit identity documents for administrative review so Verified badges reflect real checks.',
+  },
+  {
+    icon: ClipboardIcon,
+    title: 'Structured Service Requests',
+    description:
+      'Customers provide clear job descriptions, locations, and preferred dates before work begins.',
+  },
+  {
+    icon: StarIcon,
+    title: 'Reviews Tied to Real Jobs',
+    description:
+      'Ratings and comments come from customers who completed a service request on the platform.',
+  },
+  {
+    icon: MessageSquareIcon,
+    title: 'Transparent Expectations',
+    description:
+      'Clear pricing types—fixed, starting from, negotiable, or after inspection—help avoid surprises.',
+  },
+];
+
+export default async function HomePage() {
+  const { categories, artisans, showingVerifiedOnly } = await getHomepageData();
+  const popularCategories = [...categories]
+    .sort((a, b) => {
+      const aHasPhoto = getCategoryMedia(a.slug).src ? 1 : 0;
+      const bHasPhoto = getCategoryMedia(b.slug).src ? 1 : 0;
+      return bHasPhoto - aHasPhoto;
+    })
+    .slice(0, 8);
 
   return (
-    <Link
-      href={`/services?category=${category.slug}`}
-      className="group flex flex-col items-center gap-3 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm transition hover:border-emerald-200 hover:shadow-md"
-    >
-      <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 text-xl transition group-hover:bg-emerald-100">
-        {icon ? (
-          <FontAwesomeIcon icon={icon} className="h-5 w-5" />
-        ) : (
-          <span className="text-sm font-bold">{category.name[0]}</span>
-        )}
-      </span>
-      <span className="text-center text-sm font-medium text-gray-700 leading-tight">
-        {category.name}
-      </span>
-    </Link>
-  );
-}
+    <PublicLayout>
+      {/* ── Hero Section ─────────────────────────────────────── */}
+      <section className="border-b border-line bg-surface">
+        <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:py-20">
+          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
+            {/* Hero Copy & Search */}
+            <div className="lg:col-span-7">
+              <div className="inline-flex items-center gap-2 rounded-full border border-brand-border bg-brand-light px-3.5 py-1.5 text-xs font-semibold text-brand">
+                <MapPinIcon size={14} />
+                <span>Launching in Jalingo, Taraba State &middot; Built for Nigeria</span>
+              </div>
 
-function HowItWorksStep({
-  step,
-  title,
-  description,
-}: {
-  step: string;
-  title: string;
-  description: string;
-}) {
-  return (
-    <div className="flex flex-col items-center text-center gap-3">
-      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-600 text-white font-bold text-sm">
-        {step}
-      </span>
-      <h3 className="font-semibold text-gray-900">{title}</h3>
-      <p className="text-sm text-gray-500 leading-relaxed max-w-xs">{description}</p>
-    </div>
-  );
-}
+              <h1 className="mt-5 text-3xl font-bold tracking-tight text-ink sm:text-4xl lg:text-5xl leading-[1.15]">
+                Find Trusted Professionals for Every Job.
+              </h1>
 
-// ── Page ───────────────────────────────────────────────────────
+              <p className="mt-3 text-base font-semibold text-brand">
+                Connecting You to Trusted Hands &mdash; Find. Trust. Get It Done.
+              </p>
 
-export default async function Home() {
-  const categories = await getCategories();
+              <p className="mt-3 max-w-2xl text-base text-ink-secondary leading-relaxed">
+                Discover skilled plumbers, electricians, tailors, mechanics, and home service
+                providers near you. Compare profiles, check verification status, and submit a
+                service request in minutes.
+              </p>
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      {/* ── Nav ────────────────────────────────────────────── */}
-      <header className="sticky top-0 z-50 border-b border-gray-100 bg-white/90 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
-          <span className="text-xl font-bold text-emerald-600">HandyNG</span>
-          <nav className="hidden items-center gap-6 text-sm text-gray-600 md:flex">
-            <Link href="/services" className="hover:text-emerald-600 transition">
-              Services
-            </Link>
-            <Link href="/artisans" className="hover:text-emerald-600 transition">
-              Artisans
-            </Link>
-            <Link href="/how-it-works" className="hover:text-emerald-600 transition">
-              How it works
-            </Link>
-          </nav>
-          <div className="flex items-center gap-3">
-            <Link
-              href="/login"
-              className="rounded-lg px-4 py-2 text-sm font-medium text-gray-700 hover:text-emerald-600 transition"
-            >
-              Log in
-            </Link>
-            <Link
-              href="/register"
-              className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 transition"
-            >
-              Get started
-            </Link>
+              {/* Search Bar */}
+              <form
+                action="/artisans"
+                method="GET"
+                className="mt-7 rounded-2xl border border-line bg-canvas p-2.5 sm:p-3"
+              >
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                  <div className="relative flex-1">
+                    <SearchIcon
+                      size={16}
+                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted"
+                    />
+                    <input
+                      type="text"
+                      name="search"
+                      aria-label="What service or artisan are you looking for?"
+                      placeholder="What service do you need? (e.g. Plumber, Tailor)"
+                      className="w-full min-h-[44px] rounded-xl border border-line bg-surface pl-10 pr-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+                    />
+                  </div>
+
+                  <div className="relative flex-1 sm:max-w-[210px]">
+                    <MapPinIcon
+                      size={16}
+                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted"
+                    />
+                    <input
+                      type="text"
+                      name="location"
+                      list="handyng-home-locations"
+                      aria-label="City or area"
+                      placeholder="Location (e.g. Jalingo)"
+                      className="w-full min-h-[44px] rounded-xl border border-line bg-surface pl-10 pr-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+                    />
+                    <datalist id="handyng-home-locations">
+                      {TARABA_LOCATIONS.map((loc) => (
+                        <option key={loc} value={loc} />
+                      ))}
+                    </datalist>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover transition-colors whitespace-nowrap"
+                  >
+                    Find a Service
+                  </button>
+                </div>
+              </form>
+
+              {/* Hero CTAs */}
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <Link
+                  href="/services"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover transition-colors"
+                >
+                  <span>Browse All Services</span>
+                  <ArrowRightIcon size={16} />
+                </Link>
+                <Link
+                  href="/register?role=artisan"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-brand-border bg-surface px-5 py-2.5 text-sm font-semibold text-brand hover:bg-brand-subtle transition-colors"
+                >
+                  <BriefcaseIcon size={16} />
+                  <span>Become an Artisan</span>
+                </Link>
+              </div>
+            </div>
+
+            {/* Hero Visual Container — Real Artisan Service Samples */}
+            <div className="lg:col-span-5">
+              <div className="rounded-2xl border border-line bg-canvas p-4 sm:p-5">
+                <div className="grid grid-cols-2 gap-3">
+                  {HERO_SAMPLE_IMAGES.map((sample) => (
+                    <Link
+                      key={sample.categorySlug}
+                      href={`/services/${sample.categorySlug}`}
+                      className="group block overflow-hidden rounded-xl border border-line bg-surface p-2 transition-colors hover:border-brand-border"
+                    >
+                      <ImagePlaceholder
+                        src={sample.src}
+                        alt={sample.alt}
+                        aspectRatio="4:3"
+                        rounded="lg"
+                      />
+                      <p className="mt-2 truncate px-0.5 text-xs font-semibold text-ink group-hover:text-brand transition-colors">
+                        {sample.caption}
+                      </p>
+                    </Link>
+                  ))}
+                </div>
+                <div className="mt-4 grid grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-line bg-surface p-3.5">
+                    <p className="text-xs font-medium text-ink-muted">Service Coverage</p>
+                    <p className="mt-1 text-sm font-semibold text-ink">
+                      {categories.length > 0 ? `${categories.length} Trade Categories` : 'Local Trades'}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-line bg-surface p-3.5">
+                    <p className="text-xs font-medium text-ink-muted">Launch City</p>
+                    <p className="mt-1 text-sm font-semibold text-ink">Jalingo, Taraba</p>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
-      </header>
-
-      {/* ── Hero ───────────────────────────────────────────── */}
-      <section className="bg-white pt-16 pb-20 px-4">
-        <div className="mx-auto max-w-3xl text-center">
-          <span className="inline-block rounded-full bg-emerald-50 px-4 py-1.5 text-xs font-semibold text-emerald-700 mb-6 tracking-wide uppercase">
-            Nigeria&rsquo;s trusted artisan marketplace
-          </span>
-          <h1 className="text-4xl font-extrabold tracking-tight text-gray-900 md:text-5xl lg:text-6xl leading-tight">
-            Find trusted local <span className="text-emerald-600">artisans</span> near you
-          </h1>
-          <p className="mt-5 text-lg text-gray-500 max-w-xl mx-auto leading-relaxed">
-            Connect with skilled, verified service providers in your area — from plumbers and
-            electricians to tailors and photographers.
-          </p>
-
-          {/* ── Search bar ─────────────────────────────────── */}
-          <form
-            action="/artisans"
-            method="GET"
-            className="mt-10 flex flex-col sm:flex-row gap-3 max-w-2xl mx-auto"
-          >
-            <div className="relative flex-1">
-              <FontAwesomeIcon
-                icon={ICON_MAP['fa-magnifying-glass']}
-                className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400"
-              />
-              <input
-                type="text"
-                name="service"
-                placeholder="What service do you need?"
-                className="w-full rounded-xl border border-gray-200 bg-gray-50 py-3.5 pl-11 pr-4 text-sm text-gray-900 placeholder-gray-400 focus:border-emerald-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-100 transition"
-              />
-            </div>
-            <div className="relative flex-1 sm:max-w-[200px]">
-              <FontAwesomeIcon
-                icon={ICON_MAP['fa-location-dot']}
-                className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400"
-              />
-              <input
-                type="text"
-                name="location"
-                placeholder="Your location"
-                className="w-full rounded-xl border border-gray-200 bg-gray-50 py-3.5 pl-11 pr-4 text-sm text-gray-900 placeholder-gray-400 focus:border-emerald-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-100 transition"
-              />
-            </div>
-            <button
-              type="submit"
-              className="rounded-xl bg-emerald-600 px-6 py-3.5 text-sm font-semibold text-white hover:bg-emerald-700 transition whitespace-nowrap"
-            >
-              Find an Artisan
-            </button>
-          </form>
         </div>
       </section>
 
-      {/* ── Service Categories ──────────────────────────────── */}
-      <section className="py-16 px-4 bg-gray-50">
-        <div className="mx-auto max-w-6xl">
-          <div className="mb-10 flex items-end justify-between">
+      {/* ── Popular Service Categories ───────────────────────── */}
+      <section className="py-14 sm:py-16">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h2 className="text-2xl font-bold text-gray-900">Browse by category</h2>
-              <p className="mt-1 text-sm text-gray-500">
-                {categories.length > 0
-                  ? `${categories.length} service categories available`
-                  : 'Loading categories…'}
+              <h2 className="text-2xl font-bold text-ink sm:text-3xl">
+                Popular Service Categories
+              </h2>
+              <p className="mt-1.5 text-sm text-ink-secondary">
+                Explore everyday trades and skilled services available on HandyNG.
               </p>
             </div>
             <Link
               href="/services"
-              className="text-sm font-medium text-emerald-600 hover:text-emerald-700 transition"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:text-brand-hover transition-colors"
             >
-              View all →
+              <span>View all {categories.length > 0 ? categories.length : ''} categories</span>
+              <ArrowRightIcon size={16} />
             </Link>
           </div>
 
-          {categories.length === 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-              {Array.from({ length: 12 }).map((_, i) => (
-                <div key={i} className="h-24 rounded-2xl bg-gray-200 animate-pulse" />
-              ))}
-            </div>
+          {popularCategories.length === 0 ? (
+            <EmptyState
+              icon={<WrenchIcon size={22} />}
+              title="Service categories unavailable"
+              description="We could not load the service categories right now. You can still browse artisans directly."
+              actionLabel="Browse Artisans"
+              actionHref="/artisans"
+            />
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-              {categories.map((cat) => (
-                <CategoryCard key={cat.id} category={cat} />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {popularCategories.map((category) => (
+                <CategoryCard key={category.id} category={category} />
               ))}
             </div>
           )}
         </div>
       </section>
 
-      {/* ── How it works ───────────────────────────────────── */}
-      <section className="bg-white py-16 px-4">
-        <div className="mx-auto max-w-4xl">
-          <h2 className="text-center text-2xl font-bold text-gray-900 mb-12">How HandyNG works</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-10">
-            <HowItWorksStep
-              step="1"
-              title="Search for a service"
-              description="Tell us what you need and where you are. Browse verified artisans by category or location."
-            />
-            <HowItWorksStep
-              step="2"
-              title="View profiles & request"
-              description="Check ratings, reviews, and portfolios. Send a service request directly to the artisan."
-            />
-            <HowItWorksStep
-              step="3"
-              title="Get the job done"
-              description="The artisan accepts, completes the work, and you leave an honest review to help others."
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* ── Why trust HandyNG ───────────────────────────────── */}
-      <section className="bg-emerald-50 py-16 px-4">
-        <div className="mx-auto max-w-5xl">
-          <h2 className="text-center text-2xl font-bold text-gray-900 mb-12">
-            Why choose HandyNG?
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {[
-              {
-                iconKey: 'fa-shield-halved',
-                title: 'Verified artisans',
-                desc: 'Every artisan goes through an identity and document verification process.',
-              },
-              {
-                iconKey: 'fa-star',
-                title: 'Honest reviews',
-                desc: 'Reviews come only from customers who completed a real service request.',
-              },
-              {
-                iconKey: 'fa-location-dot',
-                title: 'Local first',
-                desc: 'Find artisans in your neighbourhood, not hundreds of kilometres away.',
-              },
-              {
-                iconKey: 'fa-flag',
-                title: 'Safe reporting',
-                desc: 'Report any suspicious activity. Our team reviews every report promptly.',
-              },
-            ].map((item) => (
-              <div
-                key={item.title}
-                className="flex flex-col gap-3 rounded-2xl bg-white p-6 shadow-sm"
-              >
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600">
-                  <FontAwesomeIcon icon={ICON_MAP[item.iconKey]} className="h-5 w-5" />
-                </span>
-                <h3 className="font-semibold text-gray-900">{item.title}</h3>
-                <p className="text-sm text-gray-500 leading-relaxed">{item.desc}</p>
+      {/* ── Featured Verified Artisans ───────────────────────── */}
+      <section className="border-y border-line bg-surface py-14 sm:py-16">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-2xl font-bold text-ink sm:text-3xl">
+                  {showingVerifiedOnly ? 'Featured Verified Artisans' : 'Artisans on HandyNG'}
+                </h2>
+                {showingVerifiedOnly && (
+                  <Badge variant="primary" size="sm" icon={<ShieldCheckIcon size={12} />}>
+                    Verified
+                  </Badge>
+                )}
               </div>
-            ))}
+              <p className="mt-1.5 text-sm text-ink-secondary">
+                {showingVerifiedOnly
+                  ? 'Artisans whose identity verification has been reviewed and approved.'
+                  : 'Explore local service providers and view their services and coverage areas.'}
+              </p>
+            </div>
+            <Link
+              href="/artisans"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:text-brand-hover transition-colors"
+            >
+              <span>Explore artisan directory</span>
+              <ArrowRightIcon size={16} />
+            </Link>
+          </div>
+
+          {artisans.length === 0 ? (
+            <EmptyState
+              icon={<UsersIcon size={22} />}
+              title="No artisans listed yet"
+              description="Local service providers are currently onboarding in Jalingo and across Taraba State. Register as an artisan to get listed."
+              actionLabel="Become an Artisan"
+              actionHref="/register?role=artisan"
+              secondaryLabel="Browse Services"
+              secondaryHref="/services"
+            />
+          ) : (
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {artisans.map((artisan) => (
+                <ArtisanCard key={artisan.id} artisan={artisan} />
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* ── How HandyNG Works ────────────────────────────────── */}
+      <section className="py-14 sm:py-16">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="mx-auto max-w-2xl text-center">
+            <h2 className="text-2xl font-bold text-ink sm:text-3xl">How HandyNG Works</h2>
+            <p className="mt-2 text-sm sm:text-base text-ink-secondary">
+              A straightforward process whether you need a skilled hand or offer a trade.
+            </p>
+          </div>
+
+          <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-2">
+            {/* Customer Flow */}
+            <Card padding="lg">
+              <div className="flex items-center gap-3 border-b border-line pb-4">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-light text-brand">
+                  <SearchIcon size={18} />
+                </span>
+                <div>
+                  <h3 className="text-lg font-semibold text-ink">For Customers</h3>
+                  <p className="text-xs text-ink-muted">Find. Trust. Get It Done.</p>
+                </div>
+              </div>
+              <ol className="mt-5 space-y-4">
+                {CUSTOMER_STEPS.map((step, index) => (
+                  <li key={step.title} className="flex items-start gap-3.5">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">
+                      {index + 1}
+                    </span>
+                    <div>
+                      <p className="text-sm font-semibold text-ink">{step.title}</p>
+                      <p className="mt-0.5 text-xs sm:text-sm text-ink-secondary leading-relaxed">
+                        {step.description}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </Card>
+
+            {/* Artisan Flow */}
+            <Card padding="lg">
+              <div className="flex items-center gap-3 border-b border-line pb-4">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-light text-brand">
+                  <WrenchIcon size={18} />
+                </span>
+                <div>
+                  <h3 className="text-lg font-semibold text-ink">For Artisans</h3>
+                  <p className="text-xs text-ink-muted">Build trust and reach local customers</p>
+                </div>
+              </div>
+              <ol className="mt-5 space-y-4">
+                {ARTISAN_STEPS.map((step, index) => (
+                  <li key={step.title} className="flex items-start gap-3.5">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-brand-border bg-brand-light text-xs font-bold text-brand">
+                      {index + 1}
+                    </span>
+                    <div>
+                      <p className="text-sm font-semibold text-ink">{step.title}</p>
+                      <p className="mt-0.5 text-xs sm:text-sm text-ink-secondary leading-relaxed">
+                        {step.description}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </Card>
+          </div>
+
+          <div className="mt-8 text-center">
+            <Link
+              href="/how-it-works"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-line-strong bg-surface px-5 py-2.5 text-sm font-semibold text-ink hover:bg-brand-subtle hover:border-brand-border transition-colors"
+            >
+              <span>Read the full step-by-step guide</span>
+              <ArrowRightIcon size={16} />
+            </Link>
           </div>
         </div>
       </section>
 
-      {/* ── CTA ────────────────────────────────────────────── */}
-      <section className="bg-emerald-600 py-16 px-4">
-        <div className="mx-auto max-w-3xl text-center">
-          <h2 className="text-3xl font-bold text-white">Ready to get started?</h2>
-          <p className="mt-4 text-emerald-100 text-base">
-            Join thousands of customers already finding trusted artisans near them.
-          </p>
-          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Link
-              href="/register"
-              className="rounded-xl bg-white px-8 py-3.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 transition"
-            >
-              Find an artisan
-            </Link>
-            <Link
-              href="/register?role=artisan"
-              className="rounded-xl border border-emerald-400 px-8 py-3.5 text-sm font-semibold text-white hover:bg-emerald-700 transition"
-            >
-              Register as artisan
-            </Link>
+      {/* ── Why Choose HandyNG ───────────────────────────────── */}
+      <section className="border-t border-line bg-surface py-14 sm:py-16">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="max-w-2xl">
+            <h2 className="text-2xl font-bold text-ink sm:text-3xl">Why Choose HandyNG</h2>
+            <p className="mt-2 text-sm sm:text-base text-ink-secondary">
+              Built around clarity, local relevance, and real accountability between customers and
+              service providers.
+            </p>
+          </div>
+
+          <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {WHY_CHOOSE_ITEMS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Card key={item.title} padding="md" className="flex flex-col gap-3">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-light text-brand">
+                    <Icon size={18} />
+                  </span>
+                  <h3 className="text-base font-semibold text-ink">{item.title}</h3>
+                  <p className="text-sm text-ink-secondary leading-relaxed">{item.description}</p>
+                </Card>
+              );
+            })}
           </div>
         </div>
       </section>
 
-      {/* ── Footer ─────────────────────────────────────────── */}
-      <footer className="bg-gray-900 py-10 px-4">
-        <div className="mx-auto max-w-6xl flex flex-col md:flex-row items-center justify-between gap-4">
-          <span className="text-lg font-bold text-white">HandyNG</span>
-          <p className="text-sm text-gray-400">
-            &copy; {new Date().getFullYear()} HandyNG. Local artisan marketplace for Nigeria.
-          </p>
-          <div className="flex gap-6 text-sm text-gray-400">
-            <Link href="/about" className="hover:text-white transition">
-              About
-            </Link>
-            <Link href="/contact" className="hover:text-white transition">
-              Contact
-            </Link>
-            <Link href="/how-it-works" className="hover:text-white transition">
-              How it works
-            </Link>
+      {/* ── Become an Artisan CTA ────────────────────────────── */}
+      <section className="bg-brand py-14 sm:py-16 text-white">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-white">
+                <CheckCircleIcon size={14} />
+                <span>Open for skilled trades in Jalingo &amp; across Nigeria</span>
+              </div>
+              <h2 className="mt-4 text-2xl font-bold sm:text-3xl">
+                Are you a skilled artisan or technician?
+              </h2>
+              <p className="mt-2.5 text-sm sm:text-base text-white/85 leading-relaxed">
+                Create your HandyNG profile, list your services with clear pricing, verify your
+                identity, and start receiving service requests from customers near you.
+              </p>
+            </div>
+
+            <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+              <Link
+                href="/register?role=artisan"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-semibold text-brand hover:bg-brand-subtle transition-colors whitespace-nowrap"
+              >
+                <span>Register as an Artisan</span>
+                <ArrowRightIcon size={16} />
+              </Link>
+              <Link
+                href="/artisans"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/30 px-6 py-3 text-sm font-semibold text-white hover:bg-white/10 transition-colors whitespace-nowrap"
+              >
+                Find an Artisan
+              </Link>
+            </div>
           </div>
         </div>
-      </footer>
-    </div>
+      </section>
+    </PublicLayout>
   );
 }

@@ -14,6 +14,8 @@ import {
   faShieldHalved,
   faRightFromBracket,
 } from '@fortawesome/free-solid-svg-icons';
+import BrandLogo from '@/components/ui/BrandLogo';
+import BackButton from '@/components/ui/BackButton';
 
 export default function ArtisanDashboardPage() {
   const { initialized } = useRequireAuth('artisan');
@@ -36,10 +38,11 @@ export default function ArtisanDashboardPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       <header className="sticky top-0 z-50 border-b border-gray-100 bg-white/90 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
-          <Link href="/" className="text-xl font-bold text-emerald-600">
-            HandyNG
-          </Link>
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:py-4">
+          <div className="flex items-center gap-3">
+            <BackButton fallbackHref="/" />
+            <BrandLogo href="/" size="sm" />
+          </div>
           <div className="flex items-center gap-4">
             <span className="hidden text-sm text-gray-600 sm:block">
               {profile.first_name} {profile.last_name}
