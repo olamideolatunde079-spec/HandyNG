@@ -8,7 +8,7 @@ import { handleMockApiRequest } from './mockApiHandler';
  * server-side rendering / build-time static generation).
  */
 
-const RAW_API_URL = process.env['NEXT_PUBLIC_API_URL'] ?? '';
+const RAW_API_URL = process.env.NEXT_PUBLIC_API_URL ?? '';
 const CONFIGURED_API_URL =
   RAW_API_URL &&
   !RAW_API_URL.includes('localhost:3001') &&

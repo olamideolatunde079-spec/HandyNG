@@ -1,4 +1,4 @@
-import { api, ApiResponse } from '@/lib/api';
+import { api, ApiResponse, getApiBaseUrl } from '@/lib/api';
 import { VerificationStatus } from '@/types/database';
 
 export interface VerificationRequest {
@@ -44,7 +44,7 @@ export async function submitVerification(
   documentType: string,
   file: File
 ): Promise<VerificationRequest> {
-  const apiUrl = process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3001';
+  const apiUrl = getApiBaseUrl();
   const form = new FormData();
   form.append('document_type', documentType);
   form.append('document', file);
