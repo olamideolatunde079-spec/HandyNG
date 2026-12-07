@@ -40,12 +40,7 @@ export default function PublicHeader() {
   }, [mobileOpen]);
 
   const role = profile?.role ?? (user?.user_metadata?.role as string | undefined);
-  const dashboardHref =
-    role === 'admin'
-      ? '/admin/verification'
-      : role === 'artisan'
-        ? '/artisan/dashboard'
-        : '/dashboard';
+  const dashboardHref = role === 'admin' ? '/admin' : '/dashboard';
 
   async function handleSignOut() {
     await signOut();

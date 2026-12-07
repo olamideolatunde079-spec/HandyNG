@@ -4,6 +4,7 @@ import { useState, FormEvent, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import { getSupabaseClient } from '@/lib/supabase';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
@@ -17,6 +18,38 @@ interface FormFields {
 }
 
 type FormErrors = Partial<Record<keyof FormFields, string>>;
+
+// ── Redirect Safety ────────────────────────────────────────────
+
+function getSafeRedirectPath(rawRedirect: string | null, fallback: string): string {
+  if (!rawRedirect) return fallback;
+
+  const trimmed = rawRedirect.trim();
+  if (
+    !trimmed ||
+    /[\x00-\x1f\x7f\\]/.test(trimmed) ||
+    !trimmed.startsWith('/') ||
+    trimmed.startsWith('//')
+  ) {
+    return fallback;
+  }
+
+  try {
+    const parsed = new URL(trimmed, 'https://handyng.local');
+    if (parsed.origin !== 'https://handyng.local') {
+      return fallback;
+    }
+
+    const normalized = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    if (!normalized.startsWith('/') || normalized.startsWith('//')) {
+      return fallback;
+    }
+
+    return normalized;
+  } catch {
+    return fallback;
+  }
+}
 
 // ── Validation ─────────────────────────────────────────────────
 
@@ -39,7 +72,7 @@ function LoginForm() {
   const { signIn } = useAuth();
 
   const justRegistered = searchParams.get('registered') === '1';
-  const redirectTo = searchParams.get('redirect') ?? '/dashboard';
+  const requestedRedirect = searchParams.get('redirect');
 
   const [fields, setFields] = useState<FormFields>({ email: '', password: '' });
   const [errors, setErrors] = useState<FormErrors>({});
@@ -52,6 +85,33 @@ function LoginForm() {
       setFields((prev) => ({ ...prev, [key]: e.target.value }));
       if (errors[key]) setErrors((prev) => ({ ...prev, [key]: undefined }));
     };
+  }
+
+  async function resolveDefaultDestination(): Promise<string> {
+    try {
+      const client = getSupabaseClient();
+      const {
+        data: { session },
+      } = await client.auth.getSession();
+
+      if (!session?.user?.id) {
+        return '/dashboard';
+      }
+
+      const { data } = await client
+        .from('profiles')
+        .select('role')
+        .eq('user_id', session.user.id)
+        .single();
+
+      if (data && (data as { role?: string }).role === 'admin') {
+        return '/admin';
+      }
+    } catch {
+      // Fall back to the unified account dashboard if profile lookup fails
+    }
+
+    return '/dashboard';
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -82,9 +142,11 @@ function LoginForm() {
         return;
       }
 
-      // After signIn, AuthContext updates profile via onAuthStateChange.
-      // Read the role from user_metadata for the immediate redirect.
-      router.push(redirectTo);
+      // Use a validated internal redirect target when present; otherwise route to the
+      // role-aware dashboard (/admin for administrators, /dashboard for all other accounts).
+      const fallbackDestination = await resolveDefaultDestination();
+      const destination = getSafeRedirectPath(requestedRedirect, fallbackDestination);
+      router.push(destination);
     } finally {
       setSubmitting(false);
     }

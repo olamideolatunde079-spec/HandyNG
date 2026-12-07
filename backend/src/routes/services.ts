@@ -10,7 +10,7 @@ import {
 import { validate } from '../validators/profile.validator';
 import { createServiceSchema, updateServiceSchema } from '../validators/service.validator';
 
-const router = Router();
+const router: Router = Router();
 
 // ── Public ─────────────────────────────────────────────────────
 // GET /api/v1/services?artisan_id=xxx  OR  ?category_slug=xxx

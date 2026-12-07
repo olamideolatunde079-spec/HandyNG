@@ -169,10 +169,10 @@ export default function HowItWorksPage() {
                 </p>
               </div>
               <Link
-                href="/register?role=artisan"
+                href="/register"
                 className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:text-brand-hover transition-colors"
               >
-                <span>Register as an Artisan</span>
+                <span>Create an Account</span>
                 <ArrowRightIcon size={15} />
               </Link>
             </div>

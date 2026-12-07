@@ -3,25 +3,24 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import Image from 'next/image';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { useAuth } from '@/contexts/AuthContext';
-import { useAuthToken } from '@/hooks/useAuthToken';
 import { fetchArtisanProfile, ArtisanFullProfile } from '@/services/artisans';
 import { createServiceRequest } from '@/services/requests';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import {
-  faArrowLeft,
-  faShieldHalved,
-  faStar,
-  faLocationDot,
-  faCalendarAlt,
-  faClock,
-  faNairaSign,
-  faCheckCircle,
-} from '@fortawesome/free-solid-svg-icons';
+import { PublicLayout } from '@/components/layout';
 import Alert from '@/components/ui/Alert';
-import BrandLogo from '@/components/ui/BrandLogo';
+import Badge from '@/components/ui/Badge';
+import Button from '@/components/ui/Button';
+import Card from '@/components/ui/Card';
+import Input, { Select, Textarea } from '@/components/ui/Input';
+import { LoadingState } from '@/components/ui/LoadingState';
+import {
+  CheckCircleIcon,
+  MapPinIcon,
+  ShieldCheckIcon,
+  StarIcon,
+} from '@/components/ui/Icons';
+import { getInitials } from '@/lib/categoryMedia';
 
 function RequestFormContent() {
   const router = useRouter();
@@ -29,7 +28,7 @@ function RequestFormContent() {
   const artisanId = searchParams.get('artisan_id');
   const preselectedServiceId = searchParams.get('service_id');
 
-  const { initialized } = useRequireAuth('customer');
+  const { initialized } = useRequireAuth();
   const { profile, session } = useAuth();
 
   const [artisanData, setArtisanData] = useState<ArtisanFullProfile | null>(null);
@@ -38,7 +37,6 @@ function RequestFormContent() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
-  // Form fields
   const [serviceId, setServiceId] = useState<string>(preselectedServiceId || '');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -47,7 +45,6 @@ function RequestFormContent() {
   const [preferredTime, setPreferredTime] = useState('');
   const [estimatedPrice, setEstimatedPrice] = useState<string>('');
 
-  // Pre-fill location from customer profile once loaded
   useEffect(() => {
     if (profile) {
       const locParts = [profile.city, profile.state].filter(Boolean);
@@ -57,7 +54,6 @@ function RequestFormContent() {
     }
   }, [profile, location]);
 
-  // Load artisan profile
   useEffect(() => {
     if (!artisanId) {
       setLoadingArtisan(false);
@@ -77,7 +73,7 @@ function RequestFormContent() {
         }
       })
       .catch((err) => {
-        setError(err.message || 'Failed to load artisan information');
+        setError(err instanceof Error ? err.message : 'Failed to load artisan information');
       })
       .finally(() => setLoadingArtisan(false));
   }, [artisanId, preselectedServiceId]);
@@ -128,67 +124,56 @@ function RequestFormContent() {
       setTimeout(() => {
         router.push('/dashboard/requests');
       }, 1500);
-    } catch (err: any) {
-      setError(err.message || 'Failed to submit service request');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to submit service request');
       setSubmitting(false);
     }
   }
 
   if (!initialized || loadingArtisan) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <span className="h-8 w-8 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
-      </div>
+      <PublicLayout>
+        <div className="mx-auto max-w-4xl px-4 py-16">
+          <LoadingState label="Loading service request form…" />
+        </div>
+      </PublicLayout>
     );
   }
 
   if (!artisanId || !artisanData) {
     return (
-      <div className="min-h-screen bg-slate-50 py-16 px-4 text-center">
-        <div className="max-w-md mx-auto bg-white rounded-2xl p-8 shadow-sm border border-gray-100">
-          <h1 className="text-xl font-bold text-gray-900 mb-2">Artisan Not Found</h1>
-          <p className="text-sm text-gray-500 mb-6">
-            Please choose an artisan from the marketplace to request a service.
-          </p>
-          <Link
-            href="/artisans"
-            className="inline-block rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 transition"
-          >
-            Browse Artisans
-          </Link>
+      <PublicLayout>
+        <div className="mx-auto max-w-md px-4 py-16 text-center">
+          <Card padding="lg" className="space-y-4">
+            <h1 className="text-xl font-bold text-ink">Artisan Not Found</h1>
+            <p className="text-sm text-ink-secondary">
+              Please choose an artisan from the directory to request a service.
+            </p>
+            <Link
+              href="/artisans"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover transition-colors"
+            >
+              Browse Artisans
+            </Link>
+          </Card>
         </div>
-      </div>
+      </PublicLayout>
     );
   }
 
   const { artisan, profile: artisanProf, services } = artisanData;
   const displayName =
-    artisan.business_name ?? `${artisanProf.first_name} ${artisanProf.last_name}`.trim();
+    artisan.business_name?.trim() || `${artisanProf.first_name} ${artisanProf.last_name}`.trim();
   const artisanLoc = [artisanProf.city, artisanProf.state].filter(Boolean).join(', ');
+  const initials = getInitials(displayName);
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      {/* Header */}
-      <header className="sticky top-0 z-50 border-b border-gray-100 bg-white/90 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-4">
-          <Link
-            href={`/artisans/${artisanId}`}
-            className="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-700 transition"
-          >
-            <FontAwesomeIcon icon={faArrowLeft} className="h-4 w-4" />
-            <span className="hidden sm:inline">Back to artisan profile</span>
-          </Link>
-          <BrandLogo href="/" size="sm" />
-          <div className="w-16" />
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-4xl px-4 py-10">
-        {/* Intro */}
-        <div className="mb-8">
-          <h1 className="text-2xl font-bold text-gray-900 md:text-3xl">Request a Service</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Find. Trust. Get It Done — Send your service details to get started.
+    <PublicLayout>
+      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold text-ink sm:text-3xl">Request a Service</h1>
+          <p className="mt-1 text-sm text-ink-secondary">
+            Send your service details directly to {displayName}.
           </p>
         </div>
 
@@ -199,31 +184,23 @@ function RequestFormContent() {
         )}
 
         {success && (
-          <div className="mb-6 rounded-2xl bg-emerald-50 border border-emerald-200 p-6 text-center">
-            <FontAwesomeIcon icon={faCheckCircle} className="h-10 w-10 text-emerald-600 mb-2" />
-            <h2 className="text-lg font-bold text-emerald-900">Request Sent!</h2>
-            <p className="text-sm text-emerald-700 mt-1">
-              Your service request was sent to {displayName}. Redirecting to your requests...
+          <Card padding="lg" className="mb-6 border-status-success-border bg-status-success-bg text-center">
+            <CheckCircleIcon size={36} className="mx-auto text-status-success mb-2" />
+            <h2 className="text-lg font-bold text-ink">Request Sent</h2>
+            <p className="text-sm text-ink-secondary mt-1">
+              Your service request was sent to {displayName}. Redirecting to your requests…
             </p>
-          </div>
+          </Card>
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-[1fr_300px] gap-8">
-          {/* Form */}
-          <form
-            onSubmit={handleSubmit}
-            className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm flex flex-col gap-6"
-          >
-            {/* Service selector */}
-            {services.length > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold uppercase tracking-wider text-gray-600">
-                  Select Service (Optional)
-                </label>
-                <select
+          <Card padding="lg">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+              {services.length > 0 && (
+                <Select
+                  label="Select Service (Optional)"
                   value={serviceId}
                   onChange={(e) => handleServiceChange(e.target.value)}
-                  className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-100 transition"
                 >
                   <option value="">General Custom Request / Inquiry</option>
                   {services.map((s) => (
@@ -232,168 +209,100 @@ function RequestFormContent() {
                       {s.price_from ? ` — from ₦${Number(s.price_from).toLocaleString()}` : ''}
                     </option>
                   ))}
-                </select>
-              </div>
-            )}
+                </Select>
+              )}
 
-            {/* Request Title */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-gray-600">
-                Job Title <span className="text-red-500">*</span>
-              </label>
-              <input
+              <Input
+                label="Job Title"
                 type="text"
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Repair bathroom tap leak & pipe replacement"
-                className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-100 transition"
               />
-            </div>
 
-            {/* Description */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-gray-600">
-                Problem Description <span className="text-red-500">*</span>
-              </label>
-              <textarea
+              <Textarea
+                label="Problem Description"
                 required
                 rows={4}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Describe what needs to be fixed or done, materials needed if known, etc."
-                className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-100 transition"
               />
-            </div>
 
-            {/* Location / Address */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-gray-600">
-                Service Location / Address <span className="text-red-500">*</span>
-              </label>
-              <div className="relative">
-                <FontAwesomeIcon
-                  icon={faLocationDot}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400"
+              <Input
+                label="Service Location / Address"
+                type="text"
+                required
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                leftIcon={<MapPinIcon size={16} />}
+                placeholder="e.g. Sabon Gari, Jalingo, Taraba State"
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  label="Preferred Date"
+                  type="date"
+                  min={new Date().toISOString().split('T')[0]}
+                  value={preferredDate}
+                  onChange={(e) => setPreferredDate(e.target.value)}
                 />
-                <input
-                  type="text"
-                  required
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  placeholder="e.g. 15 Admiralty Way, Lekki Phase 1, Lagos"
-                  className="w-full rounded-xl border border-gray-200 bg-gray-50 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-100 transition"
-                />
-              </div>
-            </div>
-
-            {/* Preferred Date & Time */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold uppercase tracking-wider text-gray-600">
-                  Preferred Date
-                </label>
-                <div className="relative">
-                  <FontAwesomeIcon
-                    icon={faCalendarAlt}
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400"
-                  />
-                  <input
-                    type="date"
-                    min={new Date().toISOString().split('T')[0]}
-                    value={preferredDate}
-                    onChange={(e) => setPreferredDate(e.target.value)}
-                    className="w-full rounded-xl border border-gray-200 bg-gray-50 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-100 transition"
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold uppercase tracking-wider text-gray-600">
-                  Preferred Time
-                </label>
-                <div className="relative">
-                  <FontAwesomeIcon
-                    icon={faClock}
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400"
-                  />
-                  <input
-                    type="time"
-                    value={preferredTime}
-                    onChange={(e) => setPreferredTime(e.target.value)}
-                    className="w-full rounded-xl border border-gray-200 bg-gray-50 pl-10 pr-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-100 transition"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Estimated / Budget Price */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-gray-600">
-                Proposed Budget / Estimated Price (₦)
-              </label>
-              <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-gray-500">
-                  ₦
-                </span>
-                <input
-                  type="number"
-                  min="0"
-                  step="100"
-                  value={estimatedPrice}
-                  onChange={(e) => setEstimatedPrice(e.target.value)}
-                  placeholder="Optional budget or initial offer"
-                  className="w-full rounded-xl border border-gray-200 bg-gray-50 pl-8 pr-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-100 transition"
+                <Input
+                  label="Preferred Time"
+                  type="time"
+                  value={preferredTime}
+                  onChange={(e) => setPreferredTime(e.target.value)}
                 />
               </div>
-            </div>
 
-            {/* Submit */}
-            <button
-              type="submit"
-              disabled={submitting || success}
-              className="mt-2 w-full rounded-xl bg-emerald-600 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50 transition"
-            >
-              {submitting ? 'Submitting Request...' : 'Send Service Request'}
-            </button>
-          </form>
+              <Input
+                label="Proposed Budget / Estimated Price (₦)"
+                type="number"
+                min="0"
+                step="100"
+                value={estimatedPrice}
+                onChange={(e) => setEstimatedPrice(e.target.value)}
+                placeholder="Optional budget or initial offer"
+              />
 
-          {/* Artisan Summary Card */}
+              <Button type="submit" loading={submitting} disabled={success} size="lg" fullWidth>
+                Send Service Request
+              </Button>
+            </form>
+          </Card>
+
+          {/* Artisan Summary Card (initials-only avatar) */}
           <aside>
-            <div className="sticky top-24 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm flex flex-col gap-4">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+            <Card padding="md" className="sticky top-24 flex flex-col gap-4">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
                 Artisan Summary
               </h2>
               <div className="flex items-center gap-3">
-                <div className="relative h-12 w-12 rounded-full bg-emerald-100 overflow-hidden flex items-center justify-center shrink-0">
-                  {artisanProf.avatar_url ? (
-                    <Image
-                      src={artisanProf.avatar_url}
-                      alt={displayName}
-                      width={48}
-                      height={48}
-                      className="object-cover w-full h-full"
-                    />
-                  ) : (
-                    <span className="text-emerald-700 font-bold text-sm">
-                      {displayName.charAt(0).toUpperCase()}
-                    </span>
-                  )}
+                <div
+                  aria-hidden="true"
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-brand-border bg-brand-light text-sm font-bold text-brand"
+                >
+                  {initials}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-gray-900 truncate">{displayName}</p>
+                  <p className="text-sm font-semibold text-ink truncate">{displayName}</p>
                   {artisan.verification_status === 'verified' && (
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-                      <FontAwesomeIcon icon={faShieldHalved} className="h-3 w-3" />
+                    <Badge
+                      variant="primary"
+                      size="sm"
+                      icon={<ShieldCheckIcon size={12} />}
+                      className="mt-1"
+                    >
                       Verified
-                    </span>
+                    </Badge>
                   )}
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 text-xs text-gray-500 pt-3 border-t border-gray-100">
-                <span className="flex items-center gap-1 text-amber-500 font-semibold">
-                  <FontAwesomeIcon icon={faStar} className="h-3 w-3 text-amber-400" />
+              <div className="flex items-center gap-2 text-xs text-ink-secondary pt-3 border-t border-line">
+                <span className="inline-flex items-center gap-1 text-ink font-semibold">
+                  <StarIcon size={13} className="text-status-warning fill-status-warning" />
                   {Number(artisan.average_rating).toFixed(1)}
                 </span>
                 <span>•</span>
@@ -403,26 +312,26 @@ function RequestFormContent() {
               </div>
 
               {artisanLoc && (
-                <p className="text-xs text-gray-500 flex items-center gap-1.5">
-                  <FontAwesomeIcon icon={faLocationDot} className="h-3 w-3 text-gray-400" />
+                <p className="text-xs text-ink-secondary flex items-center gap-1.5">
+                  <MapPinIcon size={14} className="text-brand shrink-0" />
                   {artisanLoc}
                 </p>
               )}
 
-              <div className="bg-slate-50 rounded-xl p-3 text-xs text-gray-500 leading-relaxed border border-gray-100">
-                <strong>How it works:</strong>
+              <div className="rounded-xl bg-canvas p-3 text-xs text-ink-secondary leading-relaxed border border-line">
+                <strong className="text-ink">How it works:</strong>
                 <ol className="list-decimal pl-4 mt-1.5 space-y-1">
                   <li>You submit your job details.</li>
                   <li>The artisan reviews and accepts or declines.</li>
                   <li>Once accepted, the artisan begins work.</li>
-                  <li>Payment is arranged safely upon satisfaction.</li>
+                  <li>Track progress and leave a review on completion.</li>
                 </ol>
               </div>
-            </div>
+            </Card>
           </aside>
         </div>
-      </main>
-    </div>
+      </div>
+    </PublicLayout>
   );
 }
 
@@ -430,9 +339,11 @@ export default function NewRequestPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center bg-slate-50">
-          <span className="h-8 w-8 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
-        </div>
+        <PublicLayout>
+          <div className="mx-auto max-w-4xl px-4 py-16">
+            <LoadingState label="Loading…" />
+          </div>
+        </PublicLayout>
       }
     >
       <RequestFormContent />

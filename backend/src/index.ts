@@ -5,7 +5,7 @@ import { requestLogger } from './middleware/logger';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler';
 import apiRouter from './routes/index';
 
-const app = express();
+const app: express.Express = express();
 
 // ── Security middleware ────────────────────────────────────────
 app.use(helmetMiddleware);

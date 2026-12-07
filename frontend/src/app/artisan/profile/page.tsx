@@ -5,44 +5,25 @@ import Link from 'next/link';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthToken } from '@/hooks/useAuthToken';
+import { ArtisanDashboardLayout } from '@/components/layout';
 import {
   updateMyProfile,
   updateMyArtisanProfile,
-  uploadAvatar,
   fetchMyArtisanProfile,
 } from '@/services/profile';
 import { ArtisanProfile } from '@/types/database';
-import Input from '@/components/ui/Input';
+import Input, { Textarea } from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
-import AvatarUpload from '@/components/ui/AvatarUpload';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowLeft, faShieldHalved, faStar } from '@fortawesome/free-solid-svg-icons';
-
-// ── Verification badge ─────────────────────────────────────────
-
-function VerificationBadge({ status }: { status: ArtisanProfile['verification_status'] }) {
-  const styles = {
-    verified: 'bg-emerald-100 text-emerald-700',
-    pending: 'bg-amber-100 text-amber-700',
-    rejected: 'bg-red-100 text-red-700',
-  };
-  const labels = { verified: 'Verified', pending: 'Pending verification', rejected: 'Rejected' };
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${styles[status]}`}
-    >
-      <FontAwesomeIcon icon={faShieldHalved} className="h-3 w-3" />
-      {labels[status]}
-    </span>
-  );
-}
-
-// ── Page ───────────────────────────────────────────────────────
+import Card from '@/components/ui/Card';
+import { StatusBadge } from '@/components/ui/Badge';
+import { LoadingState } from '@/components/ui/LoadingState';
+import { ArrowRightIcon, ShieldCheckIcon, StarIcon } from '@/components/ui/Icons';
+import { getInitials } from '@/lib/categoryMedia';
 
 export default function ArtisanProfilePage() {
-  useRequireAuth('artisan');
-  const { profile, refreshProfile } = useAuth();
+  const { initialized } = useRequireAuth('artisan');
+  const { user, profile, refreshProfile } = useAuth();
   const token = useAuthToken();
 
   const [artisan, setArtisan] = useState<ArtisanProfile | null>(null);
@@ -66,11 +47,12 @@ export default function ArtisanProfilePage() {
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
 
-  // Load artisan profile
   useEffect(() => {
     if (!token) return;
+    let active = true;
     fetchMyArtisanProfile(token)
       .then((ap) => {
+        if (!active) return;
         setArtisan(ap);
         setBiz({
           business_name: ap.business_name ?? '',
@@ -82,10 +64,15 @@ export default function ArtisanProfilePage() {
       .catch(() => {
         /* artisan profile might not exist yet */
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [token]);
 
-  // Prefill base profile
   useEffect(() => {
     if (!profile) return;
     setBase({
@@ -101,6 +88,7 @@ export default function ArtisanProfilePage() {
     return (e: React.ChangeEvent<HTMLInputElement>) =>
       setBase((prev) => ({ ...prev, [key]: e.target.value }));
   }
+
   function setA(key: keyof typeof biz) {
     return (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setBiz((prev) => ({ ...prev, [key]: e.target.value }));
@@ -111,105 +99,96 @@ export default function ArtisanProfilePage() {
     if (!token) return;
     setError('');
     setSuccess('');
+
+    if (!base.first_name.trim() || !base.last_name.trim()) {
+      setError('First name and last name are required.');
+      return;
+    }
+
     setSaving(true);
     try {
-      // Update base profile (name, phone, location)
       await updateMyProfile(token, {
-        first_name: base.first_name || undefined,
-        last_name: base.last_name || undefined,
-        phone: base.phone || null,
-        city: base.city || null,
-        state: base.state || null,
+        first_name: base.first_name.trim(),
+        last_name: base.last_name.trim(),
+        phone: base.phone.trim() || null,
+        city: base.city.trim() || null,
+        state: base.state.trim() || null,
       });
 
-      // Update artisan-specific fields
       await updateMyArtisanProfile(token, {
-        business_name: biz.business_name || null,
-        bio: biz.bio || null,
+        business_name: biz.business_name.trim() || null,
+        bio: biz.bio.trim() || null,
         years_experience: biz.years_experience ? parseInt(biz.years_experience, 10) : null,
         service_radius: biz.service_radius ? parseInt(biz.service_radius, 10) : null,
       });
 
       await refreshProfile();
-
-      // Refresh artisan profile
       const updated = await fetchMyArtisanProfile(token);
       setArtisan(updated);
-
-      setSuccess('Profile updated successfully');
+      setSuccess('Business and personal profile updated successfully.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Update failed');
+      setError(err instanceof Error ? err.message : 'Failed to update profile.');
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleAvatarUpload(file: File) {
-    if (!token) return;
-    await uploadAvatar(token, file);
-    await refreshProfile();
-  }
-
-  if (loading || !profile) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <span className="h-8 w-8 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
-      </div>
-    );
-  }
+  const displayName =
+    biz.business_name.trim() ||
+    (profile ? `${profile.first_name} ${profile.last_name}`.trim() : 'Artisan');
+  const initials = getInitials(displayName);
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="sticky top-0 z-50 border-b border-gray-100 bg-white/90 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-3xl items-center gap-4 px-4 py-4">
-          <Link href="/artisan/dashboard" className="text-gray-500 hover:text-gray-700 transition">
-            <FontAwesomeIcon icon={faArrowLeft} className="h-4 w-4" />
-          </Link>
-          <h1 className="text-lg font-semibold text-gray-900">Edit profile</h1>
-          {artisan && (
-            <div className="ml-auto">
-              <VerificationBadge status={artisan.verification_status} />
-            </div>
-          )}
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-3xl px-4 py-10 flex flex-col gap-6">
-        {/* Avatar + rating overview */}
-        <div className="rounded-2xl bg-white border border-gray-100 shadow-sm overflow-hidden">
-          <div className="flex flex-col sm:flex-row items-center gap-6 border-b border-gray-100 bg-gray-50 px-6 py-8">
-            <AvatarUpload
-              currentUrl={profile.avatar_url}
-              name={`${profile.first_name} ${profile.last_name}`}
-              onUpload={handleAvatarUpload}
-              size={96}
-            />
-            {artisan && (
-              <div className="text-center sm:text-left">
-                <p className="text-sm font-semibold text-gray-900">
-                  {artisan.business_name || `${profile.first_name} ${profile.last_name}`}
-                </p>
-                <div className="flex items-center justify-center sm:justify-start gap-3 mt-1.5 text-xs text-gray-500">
-                  <span className="flex items-center gap-1">
-                    <FontAwesomeIcon icon={faStar} className="h-3 w-3 text-amber-400" />
-                    {Number(artisan.average_rating).toFixed(1)} ({artisan.total_reviews} reviews)
-                  </span>
-                  <span>·</span>
-                  <span>{artisan.completed_jobs} jobs</span>
-                </div>
+    <ArtisanDashboardLayout
+      title="Business Profile"
+      subtitle="Keep your personal contact details and trade summary accurate for customers"
+      headerActions={
+        artisan ? <StatusBadge status={artisan.verification_status} /> : undefined
+      }
+    >
+      {!initialized || loading || !profile ? (
+        <LoadingState label="Loading your business profile…" />
+      ) : (
+        <div className="mx-auto max-w-3xl space-y-6">
+          <Card padding="none" className="overflow-hidden">
+            {/* Initials-based identity header */}
+            <div className="flex flex-col items-center gap-5 border-b border-line bg-canvas/70 px-6 py-7 sm:flex-row">
+              <div
+                aria-hidden="true"
+                className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full border border-brand-border bg-brand-light text-2xl font-bold text-brand"
+              >
+                {initials}
               </div>
-            )}
-          </div>
+              <div className="text-center sm:text-left">
+                <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
+                  <p className="text-base font-semibold text-ink">{displayName}</p>
+                  {artisan && <StatusBadge status={artisan.verification_status} size="sm" />}
+                </div>
+                {user?.email && <p className="mt-1 text-xs text-ink-muted">{user.email}</p>}
+                {artisan && (
+                  <div className="mt-2 flex items-center justify-center gap-3 text-xs text-ink-secondary sm:justify-start">
+                    <span className="inline-flex items-center gap-1">
+                      <StarIcon size={13} className="text-amber-500" />
+                      <span>
+                        {Number(artisan.average_rating).toFixed(1)} ({artisan.total_reviews}{' '}
+                        {artisan.total_reviews === 1 ? 'review' : 'reviews'})
+                      </span>
+                    </span>
+                    <span>·</span>
+                    <span>{artisan.completed_jobs} completed jobs</span>
+                  </div>
+                )}
+              </div>
+            </div>
 
-          <form onSubmit={handleSubmit} noValidate className="px-6 py-8 flex flex-col gap-6">
-            {success && <Alert variant="success">{success}</Alert>}
-            {error && <Alert variant="error">{error}</Alert>}
+            <form onSubmit={handleSubmit} noValidate className="space-y-6 p-6 sm:p-7">
+              {success && <Alert variant="success">{success}</Alert>}
+              {error && <Alert variant="error">{error}</Alert>}
 
-            {/* Personal info */}
-            <div>
-              <h2 className="text-sm font-semibold text-gray-700 mb-4">Personal information</h2>
-              <div className="flex flex-col gap-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Personal info */}
+              <div className="space-y-4">
+                <h2 className="text-sm font-semibold text-ink">Personal Information</h2>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Input
                     label="First name"
                     type="text"
@@ -230,46 +209,40 @@ export default function ArtisanProfilePage() {
                   type="tel"
                   value={base.phone}
                   onChange={setB('phone')}
-                  hint="Optional"
+                  hint="Optional — helps customers reach you after a request is accepted"
                 />
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Input label="City" type="text" value={base.city} onChange={setB('city')} />
                   <Input label="State" type="text" value={base.state} onChange={setB('state')} />
                 </div>
               </div>
-            </div>
 
-            {/* Business info */}
-            <div>
-              <h2 className="text-sm font-semibold text-gray-700 mb-4">Business information</h2>
-              <div className="flex flex-col gap-4">
+              {/* Business info */}
+              <div className="space-y-4 border-t border-line pt-6">
+                <h2 className="text-sm font-semibold text-ink">Business Information</h2>
                 <Input
                   label="Business / trading name"
                   type="text"
                   value={biz.business_name}
                   onChange={setA('business_name')}
-                  hint="Leave blank to use your full name"
+                  hint="Leave blank to display your full name"
                 />
 
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="bio" className="text-sm font-medium text-gray-700">
-                    Bio
-                  </label>
-                  <textarea
-                    id="bio"
+                <div>
+                  <Textarea
+                    label="Bio"
                     rows={4}
                     maxLength={1000}
                     value={biz.bio}
                     onChange={setA('bio')}
-                    placeholder="Describe your experience, skills and what makes you stand out…"
-                    className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm
-                               text-gray-900 placeholder-gray-400 focus:border-emerald-400
-                               focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-100 transition resize-none"
+                    placeholder="Describe your experience, skills, and what customers can expect…"
                   />
-                  <p className="text-xs text-gray-400 text-right">{biz.bio.length}/1000</p>
+                  <p className="mt-1 text-right text-xs text-ink-muted">
+                    {biz.bio.length}/1000
+                  </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Input
                     label="Years of experience"
                     type="number"
@@ -286,51 +259,48 @@ export default function ArtisanProfilePage() {
                     max="500"
                     value={biz.service_radius}
                     onChange={setA('service_radius')}
-                    hint="How far you're willing to travel"
+                    hint="How far you are willing to travel"
                   />
                 </div>
               </div>
-            </div>
 
-            <div className="flex items-center justify-between pt-2 border-t border-gray-100">
-              <Link
-                href="/artisan/dashboard"
-                className="text-sm text-gray-500 hover:text-gray-700 transition"
-              >
-                Cancel
-              </Link>
-              <Button type="submit" loading={saving} disabled={!token}>
-                Save changes
-              </Button>
-            </div>
-          </form>
-        </div>
-
-        {/* Verification link */}
-        {artisan && artisan.verification_status !== 'verified' && (
-          <div className="rounded-2xl bg-amber-50 border border-amber-200 px-6 py-5">
-            <div className="flex items-start gap-3">
-              <FontAwesomeIcon
-                icon={faShieldHalved}
-                className="h-5 w-5 text-amber-600 mt-0.5 shrink-0"
-              />
-              <div>
-                <p className="text-sm font-semibold text-amber-800">Get verified</p>
-                <p className="text-xs text-amber-700 mt-1 leading-relaxed">
-                  Verified artisans get more visibility and customer trust. Submit your ID to start
-                  the verification process.
-                </p>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
                 <Link
-                  href="/artisan/verification"
-                  className="mt-3 inline-block text-xs font-semibold text-amber-700 underline hover:text-amber-800"
+                  href="/artisan/dashboard"
+                  className="text-sm font-medium text-ink-muted hover:text-ink transition-colors"
                 >
-                  Submit verification documents →
+                  Back to overview
                 </Link>
+                <Button type="submit" loading={saving} disabled={!token}>
+                  Save changes
+                </Button>
               </div>
-            </div>
-          </div>
-        )}
-      </main>
-    </div>
+            </form>
+          </Card>
+
+          {artisan && artisan.verification_status !== 'verified' && (
+            <Card padding="md" className="border-status-warning-border bg-status-warning-bg/50">
+              <div className="flex items-start gap-3">
+                <ShieldCheckIcon size={20} className="mt-0.5 shrink-0 text-amber-700" />
+                <div>
+                  <p className="text-sm font-semibold text-ink">Get verified</p>
+                  <p className="mt-1 text-xs text-ink-secondary leading-relaxed">
+                    Verified service providers receive a verification badge on public listings.
+                    Submit your government-issued ID to begin administrator review.
+                  </p>
+                  <Link
+                    href="/artisan/verification"
+                    className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                  >
+                    <span>Submit verification documents</span>
+                    <ArrowRightIcon size={13} />
+                  </Link>
+                </div>
+              </div>
+            </Card>
+          )}
+        </div>
+      )}
+    </ArtisanDashboardLayout>
   );
 }

@@ -14,6 +14,7 @@ import {
 import { Session, User, AuthError } from '@supabase/supabase-js';
 import { getSupabaseClient } from '@/lib/supabase';
 import { UserRole } from '@/types/database';
+import { CapabilityId, deriveCapabilitiesFromProfile } from '@/types/capabilities';
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -38,13 +39,15 @@ interface AuthState {
 }
 
 interface AuthContextValue extends AuthState {
+  capabilities: CapabilityId[];
+
   signUp: (
     email: string,
     password: string,
     meta: {
       first_name: string;
       last_name: string;
-      role: UserRole;
+      role?: 'customer' | 'artisan';
     }
   ) => Promise<{
     error: AuthError | null;
@@ -227,19 +230,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       meta: {
         first_name: string;
         last_name: string;
-        role: UserRole;
+        role?: 'customer' | 'artisan';
       }
     ) => {
       const client = getSupabaseClient();
+      const assignedRole: 'customer' | 'artisan' =
+        meta.role === 'artisan' ? 'artisan' : 'customer';
+      const emailRedirectTo =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}/auth/callback?flow=signup`
+          : undefined;
 
       const { data, error } = await client.auth.signUp({
         email,
         password,
         options: {
+          emailRedirectTo,
           data: {
             first_name: meta.first_name,
             last_name: meta.last_name,
-            role: meta.role,
+            role: assignedRole,
           },
         },
       });
@@ -249,19 +259,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           error,
           requiresEmailConfirmation: false,
         };
-      }
-
-      // Registration behaviour will be updated together with
-      // the new onboarding flow.
-      if (data.session) {
-        const { error: signOutError } = await client.auth.signOut();
-
-        if (signOutError) {
-          return {
-            error: signOutError,
-            requiresEmailConfirmation: false,
-          };
-        }
       }
 
       return {
@@ -306,10 +303,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { error };
   }, []);
 
+  const capabilities = deriveCapabilitiesFromProfile(state.profile);
+
   return (
     <AuthContext.Provider
       value={{
         ...state,
+        capabilities,
         signUp,
         signIn,
         signOut,

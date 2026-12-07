@@ -1,15 +1,13 @@
-
 'use client';
 
-import { useState, FormEvent, Suspense, useEffect } from 'react';
+import { useState, FormEvent, Suspense } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { UserRole } from '@/types/database';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
-import { CheckIcon, EyeIcon, EyeOffIcon } from '@/components/ui/Icons';
+import { CheckIcon, EyeIcon, EyeOffIcon, MailIcon } from '@/components/ui/Icons';
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -19,6 +17,7 @@ interface FormFields {
   email: string;
   password: string;
   confirm_password: string;
+  accept_terms: boolean;
 }
 
 type FormErrors = Partial<Record<keyof FormFields, string>>;
@@ -53,6 +52,10 @@ function validate(fields: FormFields): FormErrors {
     errors.confirm_password = 'Passwords do not match';
   }
 
+  if (!fields.accept_terms) {
+    errors.accept_terms = 'You must accept the Terms and Conditions to create an account';
+  }
+
   return errors;
 }
 
@@ -60,19 +63,7 @@ function validate(fields: FormFields): FormErrors {
 
 function RegisterForm() {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const { signUp } = useAuth();
-
-  const initialRoleParam = searchParams.get('role');
-  const [role, setRole] = useState<UserRole>(
-    initialRoleParam === 'artisan' ? 'artisan' : 'customer'
-  );
-
-  useEffect(() => {
-    if (initialRoleParam === 'artisan' || initialRoleParam === 'customer') {
-      setRole(initialRoleParam);
-    }
-  }, [initialRoleParam]);
 
   const [fields, setFields] = useState<FormFields>({
     first_name: '',
@@ -80,19 +71,19 @@ function RegisterForm() {
     email: '',
     password: '',
     confirm_password: '',
+    accept_terms: false,
   });
 
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitting, setSubmitting] = useState(false);
-  const [success, setSuccess] = useState(false);
+  const [successMode, setSuccessMode] = useState<'session' | 'confirm_email' | null>(null);
   const [apiError, setApiError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  function set(key: keyof FormFields) {
+  function setText(key: Exclude<keyof FormFields, 'accept_terms'>) {
     return (e: React.ChangeEvent<HTMLInputElement>) => {
       setFields((prev) => ({ ...prev, [key]: e.target.value }));
-
       if (errors[key]) {
         setErrors((prev) => ({ ...prev, [key]: undefined }));
       }
@@ -104,14 +95,12 @@ function RegisterForm() {
     setApiError('');
 
     const fieldErrors = validate(fields);
-
     if (Object.keys(fieldErrors).length > 0) {
       setErrors(fieldErrors);
       return;
     }
 
     setSubmitting(true);
-
     try {
       const { error, requiresEmailConfirmation } = await signUp(
         fields.email.trim(),
@@ -119,7 +108,6 @@ function RegisterForm() {
         {
           first_name: fields.first_name.trim(),
           last_name: fields.last_name.trim(),
-          role,
         }
       );
 
@@ -129,17 +117,12 @@ function RegisterForm() {
       }
 
       if (requiresEmailConfirmation) {
-        setApiError(
-          'Email confirmation is still enabled in Supabase. Please disable Confirm email in your Supabase Email settings and try again.'
-        );
+        setSuccessMode('confirm_email');
         return;
       }
 
-      setSuccess(true);
-
-      setTimeout(() => {
-        router.push('/login?registered=1');
-      }, 2500);
+      setSuccessMode('session');
+      router.push('/onboarding');
     } catch {
       setApiError('Something went wrong. Please try again.');
     } finally {
@@ -147,27 +130,59 @@ function RegisterForm() {
     }
   }
 
-  // ── Registration Success ────────────────────────────────────
+  // ── Email Confirmation Required ─────────────────────────────
 
-  if (success) {
+  if (successMode === 'confirm_email') {
+    return (
+      <div className="rounded-2xl bg-surface border border-line shadow-card p-6 sm:p-8 text-center">
+        <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-brand-light text-brand">
+          <MailIcon size={26} />
+        </span>
+
+        <h1 className="text-xl font-bold text-ink">Check your email to continue</h1>
+
+        <p className="mt-3 text-sm text-ink-secondary leading-relaxed">
+          Your HandyNG account has been created for{' '}
+          <span className="font-medium text-ink">{fields.email.trim()}</span> with{' '}
+          <span className="font-medium text-ink">Find Services</span> enabled automatically.
+          Confirm your email address, then log in to choose any additional capabilities.
+        </p>
+
+        <div className="mt-6 flex flex-col gap-3">
+          <Link
+            href={`/login?registered=1&redirect=${encodeURIComponent('/onboarding')}`}
+            className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover transition-colors"
+          >
+            Continue to login
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Immediate Session Success ───────────────────────────────
+
+  if (successMode === 'session') {
     return (
       <div className="rounded-2xl bg-surface border border-line shadow-card p-8 text-center">
-        <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-brand-light text-2xl text-brand">
+        <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-brand-light text-brand">
           <CheckIcon size={26} />
         </span>
 
-        <h1 className="text-xl font-bold text-ink">
-          Account created successfully!
-        </h1>
+        <h1 className="text-xl font-bold text-ink">Account created!</h1>
 
         <p className="mt-3 text-sm text-ink-secondary leading-relaxed">
-          Your {role} account is ready. You can now log in using your registered
-          email address and password.
+          Your account is ready with Find Services active. Taking you to capability setup…
         </p>
 
-        <p className="mt-4 text-xs text-ink-muted">
-          Redirecting to login…
-        </p>
+        <div className="mt-5">
+          <Link
+            href="/onboarding"
+            className="text-sm font-semibold text-brand hover:underline"
+          >
+            Go to onboarding &rarr;
+          </Link>
+        </div>
       </div>
     );
   }
@@ -177,78 +192,18 @@ function RegisterForm() {
   return (
     <div className="rounded-2xl bg-surface border border-line shadow-card p-6 sm:p-8">
       {/* Header */}
-      <div className="mb-7 text-center">
-        <h1 className="text-2xl font-bold text-ink">
-          Create your account
-        </h1>
-
-        <p className="mt-1 text-sm text-ink-muted">
-          Already have one?{' '}
-          <Link
-            href="/login"
-            className="font-semibold text-brand hover:underline"
-          >
+      <div className="mb-6 text-center">
+        <h1 className="text-2xl font-bold text-ink">Create your HandyNG account</h1>
+        <p className="mt-1.5 text-sm text-ink-secondary">
+          One account gives you access to find services, offer skills, explore jobs, hire workers,
+          or participate as a business.
+        </p>
+        <p className="mt-2 text-sm text-ink-muted">
+          Already have an account?{' '}
+          <Link href="/login" className="font-semibold text-brand hover:underline">
             Log in
           </Link>
         </p>
-      </div>
-
-      {/* Role Selector */}
-      <div className="mb-6">
-        <p className="mb-3 text-sm font-medium text-ink">
-          I want to…
-        </p>
-
-        <div className="grid grid-cols-2 gap-3">
-          {(
-            [
-              {
-                value: 'customer',
-                label: 'Find artisans',
-                desc: 'Book skilled services',
-              },
-              {
-                value: 'artisan',
-                label: 'Offer services',
-                desc: 'Grow my business',
-              },
-            ] as { value: UserRole; label: string; desc: string }[]
-          ).map((opt) => {
-            const isSelected = role === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => setRole(opt.value)}
-                aria-pressed={isSelected}
-                className={`group relative rounded-xl border-2 p-4 text-left transition-all duration-150 cursor-pointer select-none focus:outline-none focus:ring-2 focus:ring-brand/25 ${
-                  isSelected
-                    ? 'border-brand bg-brand-light ring-1 ring-brand shadow-card'
-                    : 'border-line bg-surface hover:border-brand hover:bg-brand-light/50 hover:shadow-card'
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full border transition-colors ${
-                    isSelected
-                      ? 'border-brand bg-brand text-white'
-                      : 'border-line-strong bg-surface group-hover:border-brand group-hover:bg-brand-subtle'
-                  }`}
-                >
-                  {isSelected && <CheckIcon size={12} />}
-                </span>
-
-                <span className="pointer-events-none block pr-6 text-sm font-semibold text-ink group-hover:text-brand transition-colors">
-                  {opt.label}
-                </span>
-
-                <span className="pointer-events-none mt-0.5 block text-xs text-ink-secondary">
-                  {opt.desc}
-                </span>
-              </button>
-            );
-          })}
-        </div>
       </div>
 
       {/* Form */}
@@ -262,7 +217,7 @@ function RegisterForm() {
             autoComplete="given-name"
             required
             value={fields.first_name}
-            onChange={set('first_name')}
+            onChange={setText('first_name')}
             error={errors.first_name}
           />
 
@@ -272,7 +227,7 @@ function RegisterForm() {
             autoComplete="family-name"
             required
             value={fields.last_name}
-            onChange={set('last_name')}
+            onChange={setText('last_name')}
             error={errors.last_name}
           />
         </div>
@@ -283,7 +238,7 @@ function RegisterForm() {
           autoComplete="email"
           required
           value={fields.email}
-          onChange={set('email')}
+          onChange={setText('email')}
           error={errors.email}
         />
 
@@ -293,7 +248,7 @@ function RegisterForm() {
           autoComplete="new-password"
           required
           value={fields.password}
-          onChange={set('password')}
+          onChange={setText('password')}
           error={errors.password}
           hint="Min 8 characters, one uppercase letter, one number"
           rightElement={
@@ -317,7 +272,7 @@ function RegisterForm() {
           autoComplete="new-password"
           required
           value={fields.confirm_password}
-          onChange={set('confirm_password')}
+          onChange={setText('confirm_password')}
           error={errors.confirm_password}
           rightElement={
             <button
@@ -334,20 +289,47 @@ function RegisterForm() {
           }
         />
 
-        <Button
-          type="submit"
-          loading={submitting}
-          size="lg"
-          className="mt-2 w-full"
-        >
-          {role === 'artisan' ? 'Create artisan account' : 'Create account'}
+        {/* Terms and conditions acceptance */}
+        <div className="pt-1">
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input
+              id="accept-terms"
+              type="checkbox"
+              checked={fields.accept_terms}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setFields((prev) => ({ ...prev, accept_terms: checked }));
+                if (errors.accept_terms) {
+                  setErrors((prev) => ({ ...prev, accept_terms: undefined }));
+                }
+              }}
+              aria-invalid={!!errors.accept_terms}
+              aria-describedby={errors.accept_terms ? 'accept-terms-error' : undefined}
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-line-strong text-brand accent-brand focus:ring-brand/30"
+            />
+            <span className="text-xs leading-relaxed text-ink-secondary">
+              I agree to HandyNG&apos;s{' '}
+              <Link href="/how-it-works" className="font-medium text-brand hover:underline">
+                marketplace guidelines
+              </Link>{' '}
+              and{' '}
+              <Link href="/about" className="font-medium text-brand hover:underline">
+                terms &amp; verification policies
+              </Link>
+              .
+            </span>
+          </label>
+          {errors.accept_terms && (
+            <p id="accept-terms-error" role="alert" className="mt-1.5 text-xs font-medium text-status-error">
+              {errors.accept_terms}
+            </p>
+          )}
+        </div>
+
+        <Button type="submit" loading={submitting} size="lg" className="mt-2 w-full">
+          Create account
         </Button>
       </form>
-
-      {/* Terms and Privacy */}
-      <p className="mt-6 text-center text-xs text-ink-muted">
-        By signing up, you agree to HandyNG&apos;s marketplace guidelines and verification policies.
-      </p>
     </div>
   );
 }

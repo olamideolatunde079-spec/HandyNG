@@ -141,8 +141,12 @@ export default function DashboardShell({
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-semibold text-ink">{displayName}</p>
-            <p className="truncate text-[11px] capitalize text-ink-muted">
-              {profile?.role ?? 'member'}
+            <p className="truncate text-[11px] text-ink-muted">
+              {profile?.role === 'admin'
+                ? 'Administrator'
+                : profile?.role === 'artisan'
+                  ? 'Account · Service Provider'
+                  : 'HandyNG Account'}
             </p>
           </div>
           <button

@@ -9,7 +9,7 @@ import {
 } from '../controllers/requests.controller';
 import { createRequestSchema, updateRequestStatusSchema } from '../validators/request.validator';
 
-const router = Router();
+const router: Router = Router();
 
 // All service requests routes require authentication
 router.use(requireAuth);

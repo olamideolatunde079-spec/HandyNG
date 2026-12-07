@@ -7,6 +7,7 @@ import {
   ServiceCategory,
   ServiceRequest,
   UserRole,
+  VerificationStatus,
 } from '@/types/database';
 
 const NOW = '2026-01-15T10:00:00.000Z';
@@ -261,6 +262,19 @@ export interface MockPortfolioItem {
   image_url: string;
 }
 
+export interface MockVerificationRequest {
+  id: string;
+  artisan_id: string;
+  document_type: string;
+  document_url: string;
+  status: VerificationStatus;
+  admin_notes: string | null;
+  submitted_at: string;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
+  updated_at: string;
+}
+
 interface MockDatabase {
   users: MockUserAccount[];
   profiles: Profile[];
@@ -270,6 +284,7 @@ interface MockDatabase {
   portfolio: MockPortfolioItem[];
   requests: ServiceRequest[];
   reviews: Review[];
+  verificationRequests: MockVerificationRequest[];
 }
 
 function createInitialDb(): MockDatabase {
@@ -653,6 +668,7 @@ function createInitialDb(): MockDatabase {
     portfolio: [],
     requests,
     reviews,
+    verificationRequests: [],
   };
 }
 

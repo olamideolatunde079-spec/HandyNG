@@ -8,7 +8,7 @@ import {
 } from '../controllers/categories.controller';
 import { requireAuth, requireAdmin } from '../middleware/requireAuth';
 
-const router = Router();
+const router: Router = Router();
 
 // ── Public ─────────────────────────────────────────────────────
 router.get('/', listCategories);

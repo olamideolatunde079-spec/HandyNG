@@ -260,7 +260,7 @@ export default async function HomePage() {
                   <ArrowRightIcon size={16} />
                 </Link>
                 <Link
-                  href="/register?role=artisan"
+                  href="/register"
                   className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-brand-border bg-surface px-5 py-2.5 text-sm font-semibold text-brand hover:bg-brand-subtle transition-colors"
                 >
                   <BriefcaseIcon size={16} />
@@ -383,8 +383,8 @@ export default async function HomePage() {
               icon={<UsersIcon size={22} />}
               title="No artisans listed yet"
               description="Local service providers are currently onboarding in Jalingo and across Taraba State. Register as an artisan to get listed."
-              actionLabel="Become an Artisan"
-              actionHref="/register?role=artisan"
+              actionLabel="Create an Account"
+              actionHref="/register"
               secondaryLabel="Browse Services"
               secondaryHref="/services"
             />
@@ -526,7 +526,7 @@ export default async function HomePage() {
 
             <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
               <Link
-                href="/register?role=artisan"
+                href="/register"
                 className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-white px-6 py-3 text-sm font-semibold text-brand hover:bg-brand-subtle transition-colors whitespace-nowrap"
               >
                 <span>Register as an Artisan</span>

@@ -13,7 +13,7 @@ import { validate, updateArtisanProfileSchema } from '../validators/profile.vali
 import { validate as validateArea } from '../validators/profile.validator';
 import { serviceAreaSchema } from '../validators/artisan.validator';
 
-const router = Router();
+const router: Router = Router();
 
 // ── Public listing ──────────────────────────────────────────────
 router.get('/', listArtisansHandler);

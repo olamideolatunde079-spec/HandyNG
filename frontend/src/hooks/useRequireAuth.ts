@@ -23,7 +23,9 @@ export function useRequireAuth(requiredRole?: UserRole) {
     if (!initialized) return;
 
     if (!user) {
-      router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
+      const search = typeof window !== 'undefined' ? window.location.search : '';
+      const destination = `${pathname}${search}`;
+      router.replace(`/login?redirect=${encodeURIComponent(destination)}`);
       return;
     }
 

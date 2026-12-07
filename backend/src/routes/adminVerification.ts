@@ -8,7 +8,7 @@ import {
   reviewVerificationRequestHandler,
 } from '../controllers/verification.controller';
 
-const router = Router();
+const router: Router = Router();
 
 router.use(requireAuth, requireAdmin);
 router.get('/', listVerificationRequestsHandler);

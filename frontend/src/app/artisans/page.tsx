@@ -271,8 +271,8 @@ export default async function ArtisansPage({
                     ? 'Try widening your city/state filter or clearing some filters to see more service providers.'
                     : 'No artisan profiles are currently listed. Skilled tradespeople can register to appear here.'
                 }
-                actionLabel={activeFilterCount > 0 ? 'Clear all filters' : 'Register as Artisan'}
-                actionHref={activeFilterCount > 0 ? '/artisans' : '/register?role=artisan'}
+                actionLabel={activeFilterCount > 0 ? 'Clear all filters' : 'Create an Account'}
+                actionHref={activeFilterCount > 0 ? '/artisans' : '/register'}
                 secondaryLabel="Browse Services"
                 secondaryHref="/services"
               />

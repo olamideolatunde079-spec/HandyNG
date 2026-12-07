@@ -2,9 +2,16 @@
 
 import { ReactNode } from 'react';
 import DashboardShell, { DashboardNavItem } from './DashboardShell';
-import { GridIcon, ShieldCheckIcon, UsersIcon } from '@/components/ui/Icons';
+import { GridIcon, HomeIcon, ShieldCheckIcon, UsersIcon } from '@/components/ui/Icons';
 
 const ADMIN_NAV: DashboardNavItem[] = [
+  {
+    href: '/admin',
+    label: 'Overview',
+    shortLabel: 'Home',
+    icon: <HomeIcon size={18} />,
+    exact: true,
+  },
   {
     href: '/admin/verification',
     label: 'Verification Queue',
@@ -45,6 +52,7 @@ export default function AdminDashboardLayout({
       portalLabel="Admin Console"
       portalTone="admin"
       navItems={ADMIN_NAV}
+      bottomNavItems={ADMIN_NAV}
       headerActions={headerActions}
     >
       {children}

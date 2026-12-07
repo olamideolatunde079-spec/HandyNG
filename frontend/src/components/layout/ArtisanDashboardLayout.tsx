@@ -6,15 +6,16 @@ import DashboardShell, { DashboardNavItem } from './DashboardShell';
 import {
   BriefcaseIcon,
   ClipboardIcon,
+  GridIcon,
   HomeIcon,
   ShieldCheckIcon,
   UserIcon,
 } from '@/components/ui/Icons';
 
-const ARTISAN_NAV: DashboardNavItem[] = [
+const ARTISAN_SIDEBAR_NAV: DashboardNavItem[] = [
   {
     href: '/artisan/dashboard',
-    label: 'Overview',
+    label: 'Provider Overview',
     shortLabel: 'Home',
     icon: <HomeIcon size={18} />,
     exact: true,
@@ -43,7 +44,16 @@ const ARTISAN_NAV: DashboardNavItem[] = [
     shortLabel: 'Profile',
     icon: <UserIcon size={18} />,
   },
+  {
+    href: '/dashboard',
+    label: 'Account Hub',
+    shortLabel: 'Account',
+    icon: <GridIcon size={18} />,
+    exact: true,
+  },
 ];
+
+const ARTISAN_BOTTOM_NAV: DashboardNavItem[] = ARTISAN_SIDEBAR_NAV.slice(0, 5);
 
 export interface ArtisanDashboardLayoutProps {
   title: string;
@@ -71,10 +81,10 @@ export default function ArtisanDashboardLayout({
     <DashboardShell
       title={title}
       subtitle={subtitle}
-      portalLabel="Artisan Portal"
+      portalLabel="Service Provider"
       portalTone="brand"
-      navItems={ARTISAN_NAV}
-      bottomNavItems={ARTISAN_NAV}
+      navItems={ARTISAN_SIDEBAR_NAV}
+      bottomNavItems={ARTISAN_BOTTOM_NAV}
       headerActions={headerActions ?? defaultAction}
     >
       {children}

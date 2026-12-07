@@ -177,6 +177,21 @@ function createMockSupabaseClient(): SupabaseClient {
       async resetPasswordForEmail(_email: string) {
         return { data: {}, error: null };
       },
+      async updateUser({ password }: { password?: string }) {
+        const session = readStoredSession();
+        if (!session) {
+          return {
+            data: { user: null },
+            error: { message: 'Recovery session not found. Please request a new reset link.' } as AuthError,
+          };
+        }
+        if (password) {
+          const db = getMockDb();
+          const userRecord = db.users.find((u) => u.id === session.user.id);
+          if (userRecord) userRecord.password = password;
+        }
+        return { data: { user: session.user }, error: null };
+      },
     },
     from(table: string) {
       return {

@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { checkDbConnection } from '../utils/db';
 import { sendSuccess } from '../types/api';
 
-const router = Router();
+const router: Router = Router();
 
 /**
  * GET /api/v1/health

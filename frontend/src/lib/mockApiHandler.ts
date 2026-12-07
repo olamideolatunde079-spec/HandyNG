@@ -30,7 +30,7 @@ interface ParsedUser {
   last_name: string;
 }
 
-function resolveUserFromAuth(authHeader?: string | null): ParsedUser | null {
+export function resolveUserFromAuth(authHeader?: string | null): ParsedUser | null {
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
   if (!token.startsWith('mock-token:')) return null;
@@ -603,6 +603,116 @@ export function handleMockApiRequest(
       };
       db.reviews.unshift(created);
       return ok(created, 'Review submitted', 201);
+    }
+  }
+
+  // ── Verification (Artisan) ───────────────────────────────────
+  if (path === '/verification/status' && upperMethod === 'GET') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    const ap = db.artisanProfiles.find((a) => a.user_id === user.id);
+    if (!ap) return fail(404, 'ARTISAN_PROFILE_NOT_FOUND', 'Artisan profile not found');
+    const latest = db.verificationRequests.find((v) => v.artisan_id === ap.id) ?? null;
+    return ok({
+      verification_status: ap.verification_status,
+      verification_submitted_at: ap.verification_submitted_at,
+      latest_request: latest,
+    });
+  }
+
+  // ── Verification (Admin) ─────────────────────────────────────
+  if (path === '/admin/verification' && upperMethod === 'GET') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    if (user.role !== 'admin') return fail(403, 'FORBIDDEN', 'Admin access required');
+    const status = params.get('status');
+    let list = [...db.verificationRequests];
+    if (status) list = list.filter((v) => v.status === status);
+    const enriched = list.map((v) => {
+      const art = db.artisanProfiles.find((a) => a.id === v.artisan_id);
+      const artProf = art ? db.profiles.find((p) => p.user_id === art.user_id) : null;
+      return {
+        ...v,
+        signed_url: v.document_url,
+        artisan: art
+          ? {
+              id: art.id,
+              business_name: art.business_name,
+              user_id: art.user_id,
+              bio: art.bio,
+              years_experience: art.years_experience,
+              services: db.services
+                .filter((s) => s.artisan_id === art.id && s.is_active)
+                .map((s) => ({ id: s.id, name: s.name, description: s.description })),
+              service_areas: db.serviceAreas
+                .filter((a) => a.artisan_id === art.id)
+                .map((a) => ({ city: a.city, state: a.state, area: a.area })),
+              portfolio: db.portfolio
+                .filter((p) => p.artisan_id === art.id)
+                .map((p) => ({ id: p.id, title: p.title, image_url: p.image_url })),
+              user: artProf
+                ? { first_name: artProf.first_name, last_name: artProf.last_name }
+                : null,
+            }
+          : null,
+      };
+    });
+    return ok(enriched);
+  }
+
+  if (path.startsWith('/admin/verification/')) {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    if (user.role !== 'admin') return fail(403, 'FORBIDDEN', 'Admin access required');
+    const id = path.slice('/admin/verification/'.length);
+    const vr = db.verificationRequests.find((v) => v.id === id);
+    if (!vr) return fail(404, 'NOT_FOUND', 'Verification request not found');
+
+    if (upperMethod === 'GET') {
+      const art = db.artisanProfiles.find((a) => a.id === vr.artisan_id);
+      const artProf = art ? db.profiles.find((p) => p.user_id === art.user_id) : null;
+      return ok({
+        ...vr,
+        signed_url: vr.document_url,
+        artisan: art
+          ? {
+              id: art.id,
+              business_name: art.business_name,
+              user_id: art.user_id,
+              bio: art.bio,
+              years_experience: art.years_experience,
+              services: db.services
+                .filter((s) => s.artisan_id === art.id && s.is_active)
+                .map((s) => ({ id: s.id, name: s.name, description: s.description })),
+              service_areas: db.serviceAreas
+                .filter((a) => a.artisan_id === art.id)
+                .map((a) => ({ city: a.city, state: a.state, area: a.area })),
+              portfolio: db.portfolio
+                .filter((p) => p.artisan_id === art.id)
+                .map((p) => ({ id: p.id, title: p.title, image_url: p.image_url })),
+              user: artProf
+                ? { first_name: artProf.first_name, last_name: artProf.last_name }
+                : null,
+            }
+          : null,
+      });
+    }
+
+    if (upperMethod === 'PATCH') {
+      const nextStatus = body.status === 'verified' ? 'verified' : 'rejected';
+      const now = new Date().toISOString();
+      vr.status = nextStatus;
+      vr.admin_notes = body.admin_notes ? String(body.admin_notes) : null;
+      vr.reviewed_at = now;
+      vr.reviewed_by = user.id;
+      vr.updated_at = now;
+      const art = db.artisanProfiles.find((a) => a.id === vr.artisan_id);
+      if (art) {
+        art.verification_status = nextStatus;
+        art.verified_at = nextStatus === 'verified' ? now : null;
+        art.updated_at = now;
+      }
+      return ok(vr, 'Verification reviewed');
     }
   }
 

@@ -1,25 +1,26 @@
 'use client';
 
 import { useState, useEffect, FormEvent } from 'react';
-import Link from 'next/link';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { useAuthToken } from '@/hooks/useAuthToken';
-import { fetchMyServices, createService, deleteService } from '@/services/artisanServices';
+import { ArtisanDashboardLayout } from '@/components/layout';
+import {
+  fetchMyServices,
+  createService,
+  updateService,
+  deleteService,
+} from '@/services/artisanServices';
 import { fetchCategories } from '@/services/categories';
 import { Service, ServiceCategory } from '@/types/database';
 import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
-import Input from '@/components/ui/Input';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import {
-  faArrowLeft,
-  faPlus,
-  faTrash,
-  faPenToSquare,
-  faBriefcase,
-} from '@fortawesome/free-solid-svg-icons';
-
-// ── Pricing label helper ───────────────────────────────────────
+import Input, { Select, Textarea } from '@/components/ui/Input';
+import Card from '@/components/ui/Card';
+import Badge from '@/components/ui/Badge';
+import EmptyState from '@/components/ui/EmptyState';
+import { LoadingState } from '@/components/ui/LoadingState';
+import { ConfirmDialog } from '@/components/ui/Modal';
+import { BriefcaseIcon } from '@/components/ui/Icons';
 
 const PRICING_LABELS: Record<string, string> = {
   fixed: 'Fixed price',
@@ -27,8 +28,6 @@ const PRICING_LABELS: Record<string, string> = {
   negotiable: 'Negotiable',
   inspection_required: 'After inspection',
 };
-
-// ── Add-service form ───────────────────────────────────────────
 
 interface AddFormState {
   category_id: string;
@@ -48,13 +47,17 @@ const EMPTY_FORM: AddFormState = {
   price_to: '',
 };
 
+type PopulatedService = Service & {
+  service_categories?: { name: string; icon: string | null } | null;
+};
+
 function AddServiceForm({
   categories,
   onSave,
   onCancel,
 }: {
   categories: ServiceCategory[];
-  onSave: (s: Service) => void;
+  onSave: (s: PopulatedService) => void;
   onCancel: () => void;
 }) {
   const token = useAuthToken();
@@ -71,11 +74,11 @@ function AddServiceForm({
     e.preventDefault();
     if (!token) return;
     if (!form.category_id) {
-      setError('Please select a category');
+      setError('Please select a category.');
       return;
     }
     if (!form.name.trim()) {
-      setError('Service name is required');
+      setError('Service name is required.');
       return;
     }
     setError('');
@@ -90,34 +93,32 @@ function AddServiceForm({
         price_to: form.price_to ? Number(form.price_to) : null,
         is_active: true,
       });
-      onSave(created);
+      onSave(created as PopulatedService);
       setForm(EMPTY_FORM);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create service');
+      setError(err instanceof Error ? err.message : 'Failed to create service.');
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      noValidate
-      className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 flex flex-col gap-4"
-    >
-      <h3 className="text-sm font-semibold text-gray-900">Add new service</h3>
+    <Card padding="md" className="border-brand-border bg-brand-subtle/35">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <div className="flex items-center justify-between border-b border-line pb-3">
+          <h2 className="text-base font-semibold text-ink">Add New Service</h2>
+          <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+            Cancel
+          </Button>
+        </div>
 
-      {error && <Alert variant="error">{error}</Alert>}
+        {error && <Alert variant="error">{error}</Alert>}
 
-      <div className="flex flex-col gap-1.5">
-        <label className="text-sm font-medium text-gray-700">
-          Category <span className="text-red-500">*</span>
-        </label>
-        <select
+        <Select
+          label="Category"
+          required
           value={form.category_id}
           onChange={set('category_id')}
-          className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm
-                     focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-100 transition"
         >
           <option value="">Select a category…</option>
           {categories.map((c) => (
@@ -125,273 +126,290 @@ function AddServiceForm({
               {c.name}
             </option>
           ))}
-        </select>
-      </div>
+        </Select>
 
-      <Input
-        label="Service name"
-        type="text"
-        required
-        value={form.name}
-        onChange={set('name')}
-        placeholder="e.g. House rewiring"
-      />
+        <Input
+          label="Service name"
+          type="text"
+          required
+          value={form.name}
+          onChange={set('name')}
+          placeholder="e.g. House rewiring"
+        />
 
-      <div className="flex flex-col gap-1.5">
-        <label className="text-sm font-medium text-gray-700">Description</label>
-        <textarea
+        <Textarea
+          label="Description"
           rows={3}
           value={form.description}
           onChange={set('description')}
-          placeholder="What does this service include?"
-          className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm
-                     focus:border-emerald-400 focus:bg-white focus:outline-none focus:ring-2
-                     focus:ring-emerald-100 transition resize-none"
+          placeholder="Describe what this service includes…"
         />
-      </div>
 
-      <div className="grid grid-cols-3 gap-3">
-        <div className="flex flex-col gap-1.5">
-          <label className="text-sm font-medium text-gray-700">Pricing</label>
-          <select
-            value={form.pricing_type}
-            onChange={set('pricing_type')}
-            className="rounded-xl border border-gray-200 bg-white px-3 py-3 text-sm
-                       focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-100 transition"
-          >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Select label="Pricing" value={form.pricing_type} onChange={set('pricing_type')}>
             <option value="negotiable">Negotiable</option>
             <option value="fixed">Fixed</option>
             <option value="starting_from">Starting from</option>
             <option value="inspection_required">After inspection</option>
-          </select>
+          </Select>
+          <Input
+            label="Price from (₦)"
+            type="number"
+            min="0"
+            value={form.price_from}
+            onChange={set('price_from')}
+            placeholder="0"
+          />
+          <Input
+            label="Price to (₦)"
+            type="number"
+            min="0"
+            value={form.price_to}
+            onChange={set('price_to')}
+            placeholder="Optional"
+          />
         </div>
-        <Input
-          label="Price from (₦)"
-          type="number"
-          min="0"
-          value={form.price_from}
-          onChange={set('price_from')}
-          placeholder="0"
-        />
-        <Input
-          label="Price to (₦)"
-          type="number"
-          min="0"
-          value={form.price_to}
-          onChange={set('price_to')}
-          placeholder="Optional"
-        />
-      </div>
 
-      <div className="flex items-center justify-end gap-3 pt-1">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="text-sm text-gray-500 hover:text-gray-700 transition"
-        >
-          Cancel
-        </button>
-        <Button type="submit" loading={saving} disabled={!token}>
-          Add service
-        </Button>
-      </div>
-    </form>
+        <div className="flex items-center justify-end gap-3 pt-2">
+          <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button type="submit" size="sm" loading={saving} disabled={!token}>
+            Add Service
+          </Button>
+        </div>
+      </form>
+    </Card>
   );
 }
-
-// ── Service row ────────────────────────────────────────────────
 
 function ServiceRow({
   service,
-  onDelete,
+  toggling,
+  onToggleActive,
+  onRequestDelete,
 }: {
-  service: Service & { service_categories?: { name: string; icon: string | null } | null };
-  onDelete: (id: string) => void;
+  service: PopulatedService;
+  toggling: boolean;
+  onToggleActive: (service: PopulatedService) => void;
+  onRequestDelete: (service: PopulatedService) => void;
 }) {
-  const token = useAuthToken();
-  const [deleting, setDeleting] = useState(false);
-
-  async function handleDelete() {
-    if (!token || !confirm(`Delete "${service.name}"? This cannot be undone.`)) return;
-    setDeleting(true);
-    try {
-      await deleteService(token, service.id);
-      onDelete(service.id);
-    } catch {
-      /* error shown via alert in parent */
-    } finally {
-      setDeleting(false);
-    }
-  }
-
   return (
-    <div
-      className="flex items-center justify-between gap-4 rounded-2xl border border-gray-100
-                    bg-white p-4 shadow-sm"
-    >
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2 flex-wrap">
-          <p className="text-sm font-semibold text-gray-900 truncate">{service.name}</p>
-          {!service.is_active && (
-            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500">
-              Inactive
-            </span>
+    <Card padding="sm" className={!service.is_active ? 'opacity-75' : ''}>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="truncate text-sm font-semibold text-ink">{service.name}</p>
+            <Badge variant={service.is_active ? 'primary' : 'neutral'} size="sm">
+              {service.is_active ? 'Active' : 'Inactive'}
+            </Badge>
+          </div>
+          {service.service_categories && (
+            <p className="mt-0.5 text-xs text-ink-muted">{service.service_categories.name}</p>
           )}
+          {service.description && (
+            <p className="mt-1 line-clamp-2 text-xs text-ink-secondary">{service.description}</p>
+          )}
+          <p className="mt-1.5 text-xs font-medium text-ink-secondary">
+            {PRICING_LABELS[service.pricing_type]}
+            {service.price_from != null && ` · ₦${Number(service.price_from).toLocaleString()}`}
+            {service.price_to != null && ` – ₦${Number(service.price_to).toLocaleString()}`}
+          </p>
         </div>
-        {service.service_categories && (
-          <p className="text-xs text-gray-500 mt-0.5">{service.service_categories.name}</p>
-        )}
-        <p className="text-xs text-gray-400 mt-1">
-          {PRICING_LABELS[service.pricing_type]}
-          {service.price_from != null && ` · ₦${Number(service.price_from).toLocaleString()}`}
-          {service.price_to != null && ` – ₦${Number(service.price_to).toLocaleString()}`}
-        </p>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            loading={toggling}
+            onClick={() => onToggleActive(service)}
+          >
+            {service.is_active ? 'Pause' : 'Activate'}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => onRequestDelete(service)}
+            className="text-status-error hover:bg-status-error-bg hover:text-status-error"
+          >
+            Delete
+          </Button>
+        </div>
       </div>
-      <div className="flex items-center gap-2 shrink-0">
-        <button
-          onClick={handleDelete}
-          disabled={deleting}
-          aria-label={`Delete ${service.name}`}
-          className="rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-500
-                     disabled:opacity-50 transition"
-        >
-          {deleting ? (
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent block" />
-          ) : (
-            <FontAwesomeIcon icon={faTrash} className="h-4 w-4" />
-          )}
-        </button>
-      </div>
-    </div>
+    </Card>
   );
 }
 
-// ── Page ───────────────────────────────────────────────────────
-
 export default function ArtisanServicesPage() {
-  useRequireAuth('artisan');
+  const { initialized } = useRequireAuth('artisan');
   const token = useAuthToken();
 
-  const [services, setServices] = useState<Service[]>([]);
+  const [services, setServices] = useState<PopulatedService[]>([]);
   const [categories, setCategories] = useState<ServiceCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [pageError, setPageError] = useState('');
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<PopulatedService | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (!token) return;
+    let active = true;
     Promise.all([fetchMyServices(token), fetchCategories()])
       .then(([svcs, cats]) => {
-        setServices(svcs);
+        if (!active) return;
+        setServices(svcs as PopulatedService[]);
         setCategories(cats);
       })
-      .catch((err) => setPageError(err instanceof Error ? err.message : 'Failed to load'))
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        if (!active) return;
+        setPageError(err instanceof Error ? err.message : 'Failed to load services.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [token]);
 
-  function handleAdded(service: Service) {
+  function handleAdded(service: PopulatedService) {
     setServices((prev) => [service, ...prev]);
     setShowForm(false);
   }
 
-  function handleDeleted(id: string) {
-    setServices((prev) => prev.filter((s) => s.id !== id));
+  async function handleToggleActive(service: PopulatedService) {
+    if (!token) return;
+    setPageError('');
+    setTogglingId(service.id);
+    try {
+      const updated = await updateService(token, service.id, { is_active: !service.is_active });
+      setServices((prev) =>
+        prev.map((item) =>
+          item.id === service.id ? { ...item, is_active: updated.is_active } : item
+        )
+      );
+    } catch (err) {
+      setPageError(err instanceof Error ? err.message : 'Failed to update service status.');
+    } finally {
+      setTogglingId(null);
+    }
   }
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <span className="h-8 w-8 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
-      </div>
-    );
+  async function confirmDelete() {
+    if (!token || !deleteTarget) return;
+    setPageError('');
+    setDeleting(true);
+    try {
+      await deleteService(token, deleteTarget.id);
+      setServices((prev) => prev.filter((s) => s.id !== deleteTarget.id));
+      setDeleteTarget(null);
+    } catch (err) {
+      setPageError(err instanceof Error ? err.message : 'Failed to delete service.');
+    } finally {
+      setDeleting(false);
+    }
   }
 
   const active = services.filter((s) => s.is_active);
   const inactive = services.filter((s) => !s.is_active);
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="sticky top-0 z-50 border-b border-gray-100 bg-white/90 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-4">
-          <div className="flex items-center gap-4">
-            <Link
-              href="/artisan/dashboard"
-              className="text-gray-500 hover:text-gray-700 transition"
-            >
-              <FontAwesomeIcon icon={faArrowLeft} className="h-4 w-4" />
-            </Link>
-            <h1 className="text-lg font-semibold text-gray-900">My services</h1>
-          </div>
-          <Button size="sm" onClick={() => setShowForm((v) => !v)}>
-            <FontAwesomeIcon icon={faPlus} className="h-3.5 w-3.5" />
-            Add service
-          </Button>
-        </div>
-      </header>
+    <ArtisanDashboardLayout
+      title="My Services"
+      subtitle="List the trades you offer with transparent pricing for customers"
+      headerActions={
+        <Button size="sm" onClick={() => setShowForm((v) => !v)}>
+          {showForm ? 'Close Form' : 'Add Service'}
+        </Button>
+      }
+    >
+      {!initialized || loading ? (
+        <LoadingState label="Loading your services…" />
+      ) : (
+        <div className="mx-auto max-w-4xl space-y-5">
+          {pageError && (
+            <Alert variant="error" onClose={() => setPageError('')}>
+              {pageError}
+            </Alert>
+          )}
 
-      <main className="mx-auto max-w-3xl px-4 py-8 flex flex-col gap-5">
-        {pageError && <Alert variant="error">{pageError}</Alert>}
+          {showForm && (
+            <AddServiceForm
+              categories={categories}
+              onSave={handleAdded}
+              onCancel={() => setShowForm(false)}
+            />
+          )}
 
-        {/* Add form */}
-        {showForm && (
-          <AddServiceForm
-            categories={categories}
-            onSave={handleAdded}
-            onCancel={() => setShowForm(false)}
+          {active.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                Active Services ({active.length})
+              </h2>
+              <div className="space-y-3">
+                {active.map((s) => (
+                  <ServiceRow
+                    key={s.id}
+                    service={s}
+                    toggling={togglingId === s.id}
+                    onToggleActive={handleToggleActive}
+                    onRequestDelete={setDeleteTarget}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {inactive.length > 0 && (
+            <section className="space-y-3">
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                Paused Services ({inactive.length})
+              </h2>
+              <div className="space-y-3">
+                {inactive.map((s) => (
+                  <ServiceRow
+                    key={s.id}
+                    service={s}
+                    toggling={togglingId === s.id}
+                    onToggleActive={handleToggleActive}
+                    onRequestDelete={setDeleteTarget}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {services.length === 0 && !showForm && (
+            <EmptyState
+              icon={<BriefcaseIcon size={22} />}
+              title="No services listed yet"
+              description="Add your first service listing so customers searching on HandyNG can discover and request your work."
+              actionLabel="Add your first service"
+              onAction={() => setShowForm(true)}
+            />
+          )}
+
+          <ConfirmDialog
+            open={!!deleteTarget}
+            onClose={() => setDeleteTarget(null)}
+            onConfirm={confirmDelete}
+            title="Delete service?"
+            description={
+              deleteTarget
+                ? `Are you sure you want to delete "${deleteTarget.name}"? This cannot be undone.`
+                : ''
+            }
+            confirmLabel="Delete Service"
+            destructive
+            loading={deleting}
           />
-        )}
-
-        {/* Active services */}
-        {active.length > 0 && (
-          <section>
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-3">
-              Active ({active.length})
-            </h2>
-            <div className="flex flex-col gap-3">
-              {active.map((s) => (
-                <ServiceRow key={s.id} service={s as never} onDelete={handleDeleted} />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Inactive services */}
-        {inactive.length > 0 && (
-          <section>
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-3">
-              Inactive ({inactive.length})
-            </h2>
-            <div className="flex flex-col gap-3 opacity-60">
-              {inactive.map((s) => (
-                <ServiceRow key={s.id} service={s as never} onDelete={handleDeleted} />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Empty state */}
-        {services.length === 0 && !showForm && (
-          <div className="rounded-2xl border border-dashed border-gray-200 bg-white py-14 text-center">
-            <FontAwesomeIcon icon={faBriefcase} className="mx-auto h-10 w-10 text-gray-200 mb-4" />
-            <p className="text-sm font-medium text-gray-500">No services yet</p>
-            <p className="text-xs text-gray-400 mt-1 mb-4">
-              Add your first service so customers can find you.
-            </p>
-            <Button size="sm" onClick={() => setShowForm(true)}>
-              <FontAwesomeIcon icon={faPlus} className="h-3.5 w-3.5" />
-              Add your first service
-            </Button>
-          </div>
-        )}
-
-        {/* Edit hint */}
-        {services.length > 0 && (
-          <p className="text-center text-xs text-gray-400 flex items-center justify-center gap-1.5">
-            <FontAwesomeIcon icon={faPenToSquare} className="h-3 w-3" />
-            Full service editing coming in a future update.
-          </p>
-        )}
-      </main>
-    </div>
+        </div>
+      )}
+    </ArtisanDashboardLayout>
   );
 }

@@ -3,7 +3,7 @@ import { requireAuth } from '../middleware/requireAuth';
 import { avatarUpload } from '../middleware/upload';
 import { uploadAvatarHandler } from '../controllers/upload.controller';
 
-const router = Router();
+const router: Router = Router();
 
 /**
  * POST /api/v1/upload/avatar

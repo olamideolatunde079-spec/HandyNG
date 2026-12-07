@@ -197,8 +197,8 @@ export default function CategoryDetailClient({
           description={`Artisans offering ${categoryName.toLowerCase()} services in Jalingo and across Nigeria are still onboarding. Check the artisan directory or register your trade.`}
           actionLabel="Browse Artisan Directory"
           actionHref={artisanDirectoryHref}
-          secondaryLabel="Register as Artisan"
-          secondaryHref="/register?role=artisan"
+          secondaryLabel="Create an Account"
+          secondaryHref="/register"
         />
       ) : filtered.length === 0 ? (
         <EmptyState

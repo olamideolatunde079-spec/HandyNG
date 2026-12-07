@@ -4,7 +4,7 @@ import { validate } from '../validators/profile.validator';
 import { createReviewHandler, listReviewsHandler } from '../controllers/reviews.controller';
 import { createReviewSchema } from '../validators/review.validator';
 
-const router = Router();
+const router: Router = Router();
 
 // All review routes require authentication
 router.use(requireAuth);

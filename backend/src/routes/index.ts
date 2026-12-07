@@ -11,7 +11,7 @@ import reviewsRouter from './reviews';
 import verificationRouter from './verification';
 import adminVerificationRouter from './adminVerification';
 
-const router = Router();
+const router: Router = Router();
 
 router.use('/health', healthRouter);
 router.use('/auth', authRouter);

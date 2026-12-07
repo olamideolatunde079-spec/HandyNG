@@ -2,10 +2,14 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowLeft, faShieldHalved } from '@fortawesome/free-solid-svg-icons';
+import { ArtisanDashboardLayout } from '@/components/layout';
 import Alert from '@/components/ui/Alert';
+import { StatusBadge } from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
+import Card from '@/components/ui/Card';
+import { Select } from '@/components/ui/Input';
+import { LoadingState } from '@/components/ui/LoadingState';
+import { CheckCircleIcon, ShieldCheckIcon } from '@/components/ui/Icons';
 import { useAuthToken } from '@/hooks/useAuthToken';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import {
@@ -21,8 +25,9 @@ const STATUS_LABELS = {
 };
 
 export default function ArtisanVerificationPage() {
-  useRequireAuth('artisan');
+  const { initialized } = useRequireAuth('artisan');
   const token = useAuthToken();
+
   const [verification, setVerification] = useState<MyVerificationStatus | null>(null);
   const [documentType, setDocumentType] = useState('National identity card');
   const [file, setFile] = useState<File | null>(null);
@@ -33,10 +38,23 @@ export default function ArtisanVerificationPage() {
 
   useEffect(() => {
     if (!token) return;
+    let active = true;
     fetchMyVerificationStatus(token)
-      .then(setVerification)
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not load status'))
-      .finally(() => setLoading(false));
+      .then((data) => {
+        if (active) setVerification(data);
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Could not load verification status.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [token]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -54,7 +72,7 @@ export default function ArtisanVerificationPage() {
       setVerification(await fetchMyVerificationStatus(token));
       setFile(null);
       event.currentTarget.reset();
-      setSuccess('Your document was submitted for review.');
+      setSuccess('Your document was submitted for administrator review.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not submit your document.');
     } finally {
@@ -63,94 +81,114 @@ export default function ArtisanVerificationPage() {
   }
 
   const status = verification?.verification_status;
-  const canSubmit = status !== 'verified' && status !== 'pending';
 
   return (
-    <main className="min-h-screen bg-gray-50">
-      <header className="border-b border-gray-100 bg-white">
-        <div className="mx-auto flex max-w-3xl items-center gap-4 px-4 py-4">
-          <Link href="/artisan/profile" aria-label="Back to profile" className="text-gray-500 hover:text-gray-800">
-            <FontAwesomeIcon icon={faArrowLeft} className="h-4 w-4" />
-          </Link>
-          <h1 className="text-lg font-semibold text-gray-900">Artisan verification</h1>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-3xl px-4 py-8">
-        <section className="border-b border-gray-200 pb-7">
-          <div className="flex items-start gap-4">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-              <FontAwesomeIcon icon={faShieldHalved} className="h-5 w-5" />
-            </span>
-            <div>
-              <h2 className="text-base font-semibold text-gray-900">Build customer confidence</h2>
-              <p className="mt-1 text-sm leading-6 text-gray-600">
-                Submit a government-issued ID. Your document stays private and is only available to HandyNG administrators reviewing your application.
-              </p>
-              {status && (
-                <p className="mt-3 text-sm font-medium text-gray-800">
-                  Status: <span className="text-emerald-700">{STATUS_LABELS[status]}</span>
+    <ArtisanDashboardLayout
+      title="Identity Verification"
+      subtitle="Submit a government-issued ID so customers can trust your service listing"
+      headerActions={
+        <Link
+          href="/artisan/profile"
+          className="inline-flex min-h-[36px] items-center justify-center rounded-xl border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-canvas transition-colors"
+        >
+          Business Profile
+        </Link>
+      }
+    >
+      {!initialized || loading ? (
+        <LoadingState label="Loading verification status…" />
+      ) : (
+        <div className="mx-auto max-w-3xl space-y-6">
+          <Card padding="md">
+            <div className="flex items-start gap-4">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand border border-brand-border">
+                <ShieldCheckIcon size={20} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-semibold text-ink">Build customer confidence</h2>
+                  {status && (
+                    <StatusBadge status={status} label={STATUS_LABELS[status]} size="sm" />
+                  )}
+                </div>
+                <p className="mt-1.5 text-sm text-ink-secondary leading-relaxed">
+                  Submit a government-issued ID. Your document remains private and is only visible to
+                  HandyNG administrators reviewing your application.
                 </p>
-              )}
+              </div>
             </div>
-          </div>
-        </section>
+          </Card>
 
-        <div className="mt-6 space-y-4">
           {error && <Alert variant="error">{error}</Alert>}
           {success && <Alert variant="success">{success}</Alert>}
-          {verification?.latest_request?.status === 'rejected' && verification.latest_request.admin_notes && (
-            <Alert variant="error">Review feedback: {verification.latest_request.admin_notes}</Alert>
+          {verification?.latest_request?.status === 'rejected' &&
+            verification.latest_request.admin_notes && (
+              <Alert variant="error">
+                Review feedback: {verification.latest_request.admin_notes}
+              </Alert>
+            )}
+
+          {status === 'verified' ? (
+            <Card padding="md" className="border-brand-border bg-brand-subtle/40">
+              <div className="flex items-start gap-3">
+                <CheckCircleIcon size={20} className="mt-0.5 shrink-0 text-brand" />
+                <div>
+                  <p className="text-sm font-semibold text-ink">Your profile is verified</p>
+                  <p className="mt-1 text-xs text-ink-secondary leading-relaxed">
+                    Your Verified badge is active on your public service listings and artisan profile.
+                  </p>
+                </div>
+              </div>
+            </Card>
+          ) : status === 'pending' ? (
+            <Card padding="md">
+              <p className="text-sm font-semibold text-ink">Application under review</p>
+              <p className="mt-1 text-sm text-ink-secondary leading-relaxed">
+                Your verification document is currently in the administrator review queue. You will
+                see the updated decision here once reviewed.
+              </p>
+            </Card>
+          ) : (
+            <Card padding="md">
+              <form onSubmit={handleSubmit} className="max-w-xl space-y-5">
+                <Select
+                  id="documentType"
+                  label="Document type"
+                  value={documentType}
+                  onChange={(event) => setDocumentType(event.target.value)}
+                >
+                  <option>National identity card</option>
+                  <option>Voter&apos;s card</option>
+                  <option>Driver&apos;s license</option>
+                  <option>International passport</option>
+                  <option>Other government-issued ID</option>
+                </Select>
+
+                <div>
+                  <label htmlFor="document" className="mb-1.5 block text-sm font-medium text-ink">
+                    ID document <span className="text-status-error">*</span>
+                  </label>
+                  <input
+                    id="document"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,application/pdf"
+                    onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+                    required
+                    className="block w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink file:mr-4 file:rounded-lg file:border-0 file:bg-brand-light file:px-3.5 file:py-1.5 file:text-xs file:font-semibold file:text-brand hover:file:bg-brand-subtle"
+                  />
+                  <p className="mt-1.5 text-xs text-ink-muted">
+                    JPEG, PNG, WEBP, or PDF. Maximum file size: 10 MB.
+                  </p>
+                </div>
+
+                <Button type="submit" loading={submitting} disabled={!token || !file}>
+                  Submit for Review
+                </Button>
+              </form>
+            </Card>
           )}
         </div>
-
-        {loading ? (
-          <div className="py-12 text-sm text-gray-500">Loading verification status…</div>
-        ) : status === 'verified' ? (
-          <div className="py-8 text-sm text-gray-700">Your artisan profile is verified.</div>
-        ) : status === 'pending' ? (
-          <div className="py-8 text-sm text-gray-700">Your application is in the review queue.</div>
-        ) : (
-          <form onSubmit={handleSubmit} className="mt-7 max-w-xl space-y-5">
-            <div>
-              <label htmlFor="documentType" className="mb-1.5 block text-sm font-medium text-gray-700">
-                Document type
-              </label>
-              <select
-                id="documentType"
-                value={documentType}
-                onChange={(event) => setDocumentType(event.target.value)}
-                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
-              >
-                <option>National identity card</option>
-                <option>Voter's card</option>
-                <option>Driver's license</option>
-                <option>International passport</option>
-                <option>Other government-issued ID</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="document" className="mb-1.5 block text-sm font-medium text-gray-700">
-                ID document
-              </label>
-              <input
-                id="document"
-                type="file"
-                accept="image/jpeg,image/png,image/webp,application/pdf"
-                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-                required
-                className="block w-full text-sm text-gray-700 file:mr-4 file:rounded-md file:border-0 file:bg-gray-100 file:px-4 file:py-2 file:text-sm file:font-medium file:text-gray-700 hover:file:bg-gray-200"
-              />
-              <p className="mt-1.5 text-xs text-gray-500">JPEG, PNG, WEBP or PDF. Maximum file size: 10 MB.</p>
-            </div>
-
-            <Button type="submit" loading={submitting} disabled={!token || !file}>
-              Submit for review
-            </Button>
-          </form>
-        )}
-      </div>
-    </main>
+      )}
+    </ArtisanDashboardLayout>
   );
 }

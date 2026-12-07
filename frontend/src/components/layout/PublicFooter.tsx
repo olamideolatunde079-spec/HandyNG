@@ -58,8 +58,8 @@ export default function PublicFooter() {
                 </Link>
               </li>
               <li>
-                <Link href="/register?role=artisan" className="hover:text-white transition-colors">
-                  Become an Artisan
+                <Link href="/register" className="hover:text-white transition-colors">
+                  Create an Account
                 </Link>
               </li>
               <li>
