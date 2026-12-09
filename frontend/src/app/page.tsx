@@ -26,16 +26,24 @@ import {
 import { ArtisanCard, CategoryCard } from '@/components/discovery';
 import {
   getCategoryMedia,
+  getInitials,
   HERO_SAMPLE_IMAGES,
   TARABA_LOCATIONS,
 } from '@/lib/categoryMedia';
+import {
+  fetchFeaturedServices,
+  getPublishedAdvertisements,
+  getPublishedJobs,
+} from '@/services/opportunities';
+import type { ServiceWithArtisan } from '@/components/discovery/CategoryDetailClient';
 
 async function getHomepageData(): Promise<{
   categories: ServiceCategory[];
   artisans: ArtisanListItem[];
+  featuredServices: ServiceWithArtisan[];
   showingVerifiedOnly: boolean;
 }> {
-  const [categoriesResult, verifiedResult] = await Promise.all([
+  const [categoriesResult, verifiedResult, featuredServices] = await Promise.all([
     fetchCategories().catch((err) => {
       if (err instanceof ApiRequestError) {
         console.error('[home] Failed to load categories:', err.message);
@@ -48,12 +56,14 @@ async function getHomepageData(): Promise<{
       }
       return { items: [] as ArtisanListItem[], total: 0, page: 1, limit: 6, hasMore: false };
     }),
+    fetchFeaturedServices(6),
   ]);
 
   if (verifiedResult.items.length > 0) {
     return {
       categories: categoriesResult,
       artisans: verifiedResult.items,
+      featuredServices,
       showingVerifiedOnly: true,
     };
   }
@@ -70,6 +80,7 @@ async function getHomepageData(): Promise<{
   return {
     categories: categoriesResult,
     artisans: fallbackResult.items,
+    featuredServices,
     showingVerifiedOnly: false,
   };
 }
@@ -164,7 +175,12 @@ const WHY_CHOOSE_ITEMS = [
 ];
 
 export default async function HomePage() {
-  const { categories, artisans, showingVerifiedOnly } = await getHomepageData();
+  const { categories, artisans, featuredServices, showingVerifiedOnly } =
+    await getHomepageData();
+  const { items: publishedJobs } = getPublishedJobs();
+  const previewJobs = publishedJobs.slice(0, 3);
+  const previewAds = getPublishedAdvertisements().slice(0, 2);
+
   const popularCategories = [...categories]
     .sort((a, b) => {
       const aHasPhoto = getCategoryMedia(a.slug).src ? 1 : 0;
@@ -395,6 +411,222 @@ export default async function HomePage() {
               ))}
             </div>
           )}
+        </div>
+      </section>
+
+      {/* ── Featured Services ────────────────────────────────── */}
+      {featuredServices.length > 0 && (
+        <section className="py-14 sm:py-16">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h2 className="text-2xl font-bold text-ink sm:text-3xl">Featured Services</h2>
+                <p className="mt-1.5 text-sm text-ink-secondary">
+                  Transparent service listings published by artisans with clear pricing expectations.
+                </p>
+              </div>
+              <Link
+                href="/services"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:text-brand-hover transition-colors"
+              >
+                <span>Browse all services</span>
+                <ArrowRightIcon size={16} />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {featuredServices.map((service) => {
+                const artisan = service.artisan_profiles;
+                const businessName = artisan?.business_name?.trim() || 'HandyNG Artisan';
+                const priceDisplay =
+                  service.price_from != null
+                    ? service.price_to != null
+                      ? `₦${Number(service.price_from).toLocaleString()} – ₦${Number(service.price_to).toLocaleString()}`
+                      : `From ₦${Number(service.price_from).toLocaleString()}`
+                    : service.pricing_type.replace(/_/g, ' ');
+
+                return (
+                  <Card key={service.id} padding="md" className="flex flex-col gap-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-brand-border bg-brand-light text-xs font-bold text-brand">
+                          {getInitials(businessName)}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-semibold text-ink">{businessName}</p>
+                          <p className="text-xs text-ink-muted">
+                            {artisan?.verification_status === 'verified'
+                              ? 'Verified Artisan'
+                              : 'Local Provider'}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-brand-subtle px-2.5 py-0.5 text-xs font-semibold text-brand tabular-nums">
+                        {priceDisplay}
+                      </span>
+                    </div>
+
+                    <div>
+                      <h3 className="text-base font-semibold text-ink">{service.name}</h3>
+                      {service.description && (
+                        <p className="mt-1 text-xs sm:text-sm text-ink-secondary line-clamp-2">
+                          {service.description}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="mt-auto flex items-center justify-between gap-2 border-t border-line pt-3">
+                      <Link
+                        href={artisan ? `/artisans/${artisan.id}` : '/artisans'}
+                        className="text-xs font-semibold text-ink-secondary hover:text-ink"
+                      >
+                        View provider
+                      </Link>
+                      <Link
+                        href={
+                          artisan
+                            ? `/requests/new?artisan_id=${encodeURIComponent(artisan.id)}&service_id=${encodeURIComponent(service.id)}`
+                            : '/requests/new'
+                        }
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:text-brand-hover"
+                      >
+                        <span>Request service</span>
+                        <ArrowRightIcon size={13} />
+                      </Link>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* ── Employment Opportunities Preview ─────────────────── */}
+      <section className="border-t border-line bg-surface py-14 sm:py-16">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-2xl font-bold text-ink sm:text-3xl">
+                  Employment Opportunities
+                </h2>
+                <Badge variant="neutral" size="sm">
+                  Demonstration preview
+                </Badge>
+              </div>
+              <p className="mt-1.5 text-sm text-ink-secondary">
+                Direct-contact local vacancies across Jalingo and Taraba State, reviewed by HandyNG
+                administrators before publication.
+              </p>
+            </div>
+            <Link
+              href="/jobs"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:text-brand-hover transition-colors"
+            >
+              <span>Browse all job vacancies</span>
+              <ArrowRightIcon size={16} />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {previewJobs.map((job) => (
+              <Card key={job.id} padding="md" className="flex flex-col gap-3">
+                <div className="flex items-start justify-between gap-2">
+                  <Badge variant="primary" size="sm">
+                    {job.employment_type}
+                  </Badge>
+                  <span className="text-xs font-medium text-ink-muted">{job.category}</span>
+                </div>
+                <div>
+                  <h3 className="text-base font-semibold text-ink">{job.title}</h3>
+                  <p className="mt-0.5 text-xs font-medium text-ink-secondary">
+                    {job.employer_name}
+                  </p>
+                </div>
+                <p className="text-xs text-ink-secondary line-clamp-2">{job.description}</p>
+                <div className="mt-auto space-y-2 border-t border-line pt-3 text-xs">
+                  <p className="inline-flex items-center gap-1.5 text-ink-muted">
+                    <MapPinIcon size={13} className="text-brand" />
+                    <span>{job.location}</span>
+                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-ink tabular-nums">{job.salary_range}</span>
+                    <Link
+                      href={`/jobs/${job.id}`}
+                      className="inline-flex items-center gap-1 font-semibold text-brand hover:underline"
+                    >
+                      <span>Contact details</span>
+                      <ArrowRightIcon size={13} />
+                    </Link>
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── Business Advertising Preview ─────────────────────── */}
+      <section className="border-t border-line bg-canvas py-14 sm:py-16">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center">
+            <div className="lg:col-span-5 space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="primary" size="sm">
+                  For Local Businesses
+                </Badge>
+                <Badge variant="neutral" size="sm">
+                  Admin-moderated
+                </Badge>
+              </div>
+              <h2 className="text-2xl font-bold text-ink sm:text-3xl">
+                Promote Tools, Supplies &amp; Local Stores
+              </h2>
+              <p className="text-sm sm:text-base text-ink-secondary leading-relaxed">
+                Hardware dealers, solar suppliers, and local workshops can submit sponsored listing
+                requests to reach homeowners and tradespeople across Taraba State. Every
+                advertisement goes through admin review and payment confirmation prior to publication.
+              </p>
+              <div className="flex flex-wrap gap-3 pt-2">
+                <Link
+                  href="/dashboard/business"
+                  className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover transition-colors"
+                >
+                  <span>Request Business Listing</span>
+                  <ArrowRightIcon size={15} />
+                </Link>
+                <Link
+                  href="/dashboard/hire"
+                  className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-line-strong bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-brand-subtle transition-colors"
+                >
+                  <span>Post a Job Vacancy</span>
+                </Link>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {previewAds.map((ad) => (
+                <Card key={ad.id} padding="md" className="flex flex-col gap-3 border-brand-border/60">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant="primary" size="sm">
+                      Sponsored Business Preview
+                    </Badge>
+                    <span className="text-xs text-ink-muted">{ad.target_location}</span>
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-brand">{ad.business_name}</p>
+                    <h3 className="mt-0.5 text-base font-semibold text-ink">{ad.title}</h3>
+                    <p className="mt-1 text-xs font-medium text-ink-secondary">{ad.headline}</p>
+                  </div>
+                  <p className="text-xs text-ink-secondary leading-relaxed">{ad.description}</p>
+                  <div className="mt-auto border-t border-line pt-2.5 text-xs text-ink-muted">
+                    Direct contact: <span className="font-medium text-ink">{ad.contact_phone}</span>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 

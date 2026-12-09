@@ -329,6 +329,14 @@ function createInitialDb(): MockDatabase {
       first_name: 'Funke',
       last_name: 'Adeyemi',
     },
+    {
+      id: 'user-admin-1',
+      email: 'admin@handyng.demo',
+      password: 'Admin1234!',
+      role: 'admin',
+      first_name: 'Sadiq',
+      last_name: 'Musa',
+    },
   ];
 
   const profiles: Profile[] = [
@@ -399,6 +407,20 @@ function createInitialDb(): MockDatabase {
       city: 'Yaba',
       state: 'Lagos',
       address: null,
+      created_at: NOW,
+      updated_at: NOW,
+    },
+    {
+      id: 'prof-admin-1',
+      user_id: 'user-admin-1',
+      first_name: 'Sadiq',
+      last_name: 'Musa',
+      phone: '+234 803 700 8811',
+      avatar_url: null,
+      role: 'admin',
+      city: 'Jalingo',
+      state: 'Taraba',
+      address: 'HandyNG Operations Office, Jalingo',
       created_at: NOW,
       updated_at: NOW,
     },

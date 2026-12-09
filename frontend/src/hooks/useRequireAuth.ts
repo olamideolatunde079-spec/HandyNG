@@ -6,8 +6,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { UserRole } from '@/types/database';
 
 /**
- * Redirects unauthenticated users to /login.
- * Optionally enforces a specific role, redirecting to / if the role doesn't match.
+ * Redirects unauthenticated users to /login (or /admin/login for admin routes).
+ * Enforces role access and redirects unauthorized users to their home dashboard.
  *
  * Usage:
  *   useRequireAuth();              // any authenticated user
@@ -25,14 +25,21 @@ export function useRequireAuth(requiredRole?: UserRole) {
     if (!user) {
       const search = typeof window !== 'undefined' ? window.location.search : '';
       const destination = `${pathname}${search}`;
-      router.replace(`/login?redirect=${encodeURIComponent(destination)}`);
+      const loginPath = requiredRole === 'admin' ? '/admin/login' : '/login';
+      router.replace(`${loginPath}?redirect=${encodeURIComponent(destination)}`);
       return;
     }
 
     if (requiredRole && profile && profile.role !== requiredRole) {
-      router.replace('/');
+      router.replace(profile.role === 'admin' ? '/admin' : '/dashboard');
     }
   }, [user, profile, initialized, requiredRole, router, pathname]);
 
-  return { user, profile, initialized };
+  const authorized = Boolean(
+    initialized &&
+      user &&
+      (!requiredRole || (profile && profile.role === requiredRole))
+  );
+
+  return { user, profile, initialized, authorized };
 }

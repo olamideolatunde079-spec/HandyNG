@@ -12,7 +12,7 @@ import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import EmptyState from '@/components/ui/EmptyState';
 import { LoadingState } from '@/components/ui/LoadingState';
-import { ConfirmDialog } from '@/components/ui/Modal';
+import Modal, { ConfirmDialog } from '@/components/ui/Modal';
 import {
   CheckCircleIcon,
   ClipboardIcon,
@@ -27,14 +27,70 @@ import {
 import { RequestStatus } from '@/types/database';
 import { getInitials } from '@/lib/categoryMedia';
 
-const STATUS_TABS: Array<{ label: string; value: RequestStatus | 'all' }> = [
+type DisplayRequestStatus = RequestStatus | 'disputed';
+
+const STATUS_TABS: Array<{ label: string; value: DisplayRequestStatus | 'all' }> = [
   { label: 'All', value: 'all' },
   { label: 'Pending', value: 'pending' },
   { label: 'Accepted', value: 'accepted' },
   { label: 'In Progress', value: 'in_progress' },
   { label: 'Completed', value: 'completed' },
+  { label: 'Rejected', value: 'rejected' },
   { label: 'Cancelled', value: 'cancelled' },
+  { label: 'Disputed', value: 'disputed' },
 ];
+
+const FLOW_STEPS: Array<{ key: RequestStatus; label: string }> = [
+  { key: 'pending', label: 'Pending' },
+  { key: 'accepted', label: 'Accepted' },
+  { key: 'in_progress', label: 'In Progress' },
+  { key: 'completed', label: 'Completed' },
+];
+
+function RequestProgressStepper({ status }: { status: DisplayRequestStatus }) {
+  if (status === 'rejected' || status === 'cancelled' || status === 'disputed') {
+    return (
+      <div className="flex items-center gap-2 rounded-xl border border-line bg-canvas px-3 py-2 text-xs text-ink-secondary">
+        <StatusBadge status={status} size="sm" />
+        <span>
+          {status === 'rejected'
+            ? 'Declined by the service provider. You may submit a new request to another artisan.'
+            : status === 'cancelled'
+              ? 'This service request was cancelled.'
+              : 'This request is flagged for dispute review.'}
+        </span>
+      </div>
+    );
+  }
+
+  const currentIdx = FLOW_STEPS.findIndex((step) => step.key === status);
+
+  return (
+    <div className="grid grid-cols-4 gap-2" aria-label="Request progress">
+      {FLOW_STEPS.map((step, idx) => {
+        const reached = idx <= currentIdx;
+        return (
+          <div key={step.key} className="space-y-1">
+            <div
+              className={`h-1.5 rounded-full ${reached ? 'bg-brand' : 'bg-line'}`}
+            />
+            <p
+              className={`text-[11px] truncate ${
+                idx === currentIdx
+                  ? 'font-semibold text-brand'
+                  : reached
+                    ? 'font-medium text-ink'
+                    : 'text-ink-muted'
+              }`}
+            >
+              {step.label}
+            </p>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function CustomerRequestsPage() {
   const { initialized } = useRequireAuth();
@@ -45,8 +101,9 @@ export default function CustomerRequestsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<RequestStatus | 'all'>('all');
+  const [activeTab, setActiveTab] = useState<DisplayRequestStatus | 'all'>('all');
   const [cancelTarget, setCancelTarget] = useState<PopulatedServiceRequest | null>(null);
+  const [detailTarget, setDetailTarget] = useState<PopulatedServiceRequest | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
   const isLegacyArtisan = profile?.role === 'artisan';
@@ -56,9 +113,14 @@ export default function CustomerRequestsPage() {
     try {
       setLoading(true);
       setError(null);
-      const filter = activeTab === 'all' ? undefined : activeTab;
+      const filter =
+        activeTab === 'all' || activeTab === 'disputed' ? undefined : activeTab;
       const data = await fetchMyRequests(token, filter);
-      setRequests(data);
+      setRequests(
+        activeTab === 'disputed'
+          ? data.filter((item) => (item.status as string) === 'disputed')
+          : data
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load your service requests');
     } finally {
@@ -91,11 +153,11 @@ export default function CustomerRequestsPage() {
   return (
     <CustomerDashboardLayout
       title="My Service Requests"
-      subtitle="Track and manage services you requested from artisans"
+      subtitle="Track quotations, workflow stages, and service progress with local artisans"
       headerActions={
         <Link
           href="/artisans"
-          className="inline-flex min-h-[36px] items-center justify-center rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors"
+          className="inline-flex min-h-[36px] items-center justify-center rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors whitespace-nowrap"
         >
           New Request
         </Link>
@@ -119,6 +181,78 @@ export default function CustomerRequestsPage() {
             }
             confirmLabel="Cancel request"
           />
+
+          <Modal
+            open={Boolean(detailTarget)}
+            onClose={() => setDetailTarget(null)}
+            title={detailTarget?.title ?? 'Request Details'}
+            description="Full job scope, quotation, and service workflow"
+            size="lg"
+          >
+            {detailTarget && (
+              <div className="space-y-5">
+                <RequestProgressStepper status={detailTarget.status} />
+
+                <div className="grid grid-cols-1 gap-3 rounded-xl border border-line bg-canvas p-4 sm:grid-cols-2">
+                  <div>
+                    <p className="text-xs text-ink-muted">Location</p>
+                    <p className="mt-0.5 text-sm font-medium text-ink">{detailTarget.location}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-ink-muted">Estimated Budget / Quotation</p>
+                    <p className="mt-0.5 text-sm font-semibold text-ink tabular-nums">
+                      {detailTarget.estimated_price != null
+                        ? `₦${Number(detailTarget.estimated_price).toLocaleString()}`
+                        : 'To be agreed with provider'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-ink-muted">Preferred Schedule</p>
+                    <p className="mt-0.5 text-sm font-medium text-ink">
+                      {detailTarget.preferred_date
+                        ? new Date(detailTarget.preferred_date).toLocaleDateString('en-NG', {
+                            weekday: 'short',
+                            month: 'short',
+                            day: 'numeric',
+                            year: 'numeric',
+                          })
+                        : 'Flexible'}
+                      {detailTarget.preferred_time
+                        ? ` at ${detailTarget.preferred_time.slice(0, 5)}`
+                        : ''}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-ink-muted">Service</p>
+                    <p className="mt-0.5 text-sm font-medium text-ink">
+                      {detailTarget.service?.name ?? 'General Service Request'}
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                    Job Description
+                  </p>
+                  <p className="mt-1.5 text-sm text-ink-secondary leading-relaxed whitespace-pre-line">
+                    {detailTarget.description}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
+                  <Link
+                    href={`/artisans/${detailTarget.artisan_id}`}
+                    className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-canvas"
+                  >
+                    View Provider Profile
+                  </Link>
+                  <Button type="button" size="sm" onClick={() => setDetailTarget(null)}>
+                    Close
+                  </Button>
+                </div>
+              </div>
+            )}
+          </Modal>
 
           {isLegacyArtisan && (
             <Alert variant="info">
@@ -154,7 +288,7 @@ export default function CustomerRequestsPage() {
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setActiveTab(tab.value)}
-                  className={`whitespace-nowrap px-4 py-2.5 text-sm font-medium transition-colors border-b-2 ${
+                  className={`whitespace-nowrap px-3.5 py-2.5 text-sm font-medium transition-colors border-b-2 ${
                     isActive
                       ? 'border-brand text-brand font-semibold'
                       : 'border-transparent text-ink-muted hover:text-ink hover:border-line-strong'
@@ -218,13 +352,15 @@ export default function CustomerRequestsPage() {
 
                       {r.estimated_price != null && (
                         <div className="text-right">
-                          <span className="text-xs text-ink-muted">Budget / Price</span>
-                          <p className="text-base font-bold text-ink">
+                          <span className="text-xs text-ink-muted">Budget / Quotation</span>
+                          <p className="text-base font-bold text-ink tabular-nums">
                             ₦{Number(r.estimated_price).toLocaleString()}
                           </p>
                         </div>
                       )}
                     </div>
+
+                    <RequestProgressStepper status={r.status} />
 
                     <p className="text-sm text-ink-secondary leading-relaxed whitespace-pre-line">
                       {r.description}
@@ -279,6 +415,15 @@ export default function CustomerRequestsPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setDetailTarget(r)}
+                        >
+                          View Details
+                        </Button>
+
                         {canCancel && (
                           <Button
                             type="button"

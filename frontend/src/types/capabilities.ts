@@ -69,7 +69,9 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
       'Contact employers directly on published vacancies',
     ],
     isDefault: false,
-    workspaceAvailable: false,
+    workspaceAvailable: true,
+    workspaceHref: '/dashboard/jobs',
+    workspaceLabel: 'Explore Employment',
   },
   {
     id: 'hire_workers',
@@ -83,7 +85,9 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
       'Receive direct inquiries from interested job seekers',
     ],
     isDefault: false,
-    workspaceAvailable: false,
+    workspaceAvailable: true,
+    workspaceHref: '/dashboard/hire',
+    workspaceLabel: 'Open Hiring Workspace',
   },
   {
     id: 'business',
@@ -97,7 +101,9 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
       'Submit sponsored listing requests for admin moderation',
     ],
     isDefault: false,
-    workspaceAvailable: false,
+    workspaceAvailable: true,
+    workspaceHref: '/dashboard/business',
+    workspaceLabel: 'Open Business & Ads',
   },
 ];
 

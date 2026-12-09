@@ -69,11 +69,13 @@ export default function Badge({
 
 export type MarketplaceStatus =
   | 'pending'
+  | 'pending_review'
   | 'approved'
   | 'verified'
   | 'rejected'
   | 'active'
   | 'inactive'
+  | 'suspended'
   | 'accepted'
   | 'in_progress'
   | 'completed'
@@ -81,15 +83,26 @@ export type MarketplaceStatus =
   | 'failed'
   | 'disputed'
   | 'awaiting_payment'
-  | 'sponsored';
+  | 'sponsored'
+  | 'published'
+  | 'paused'
+  | 'closed'
+  | 'open'
+  | 'investigating'
+  | 'resolved'
+  | 'dismissed'
+  | 'flagged'
+  | 'hidden';
 
 const STATUS_MAP: Record<MarketplaceStatus, { label: string; variant: BadgeVariant }> = {
   pending: { label: 'Pending', variant: 'warning' },
+  pending_review: { label: 'Pending Review', variant: 'warning' },
   approved: { label: 'Approved', variant: 'success' },
   verified: { label: 'Verified', variant: 'primary' },
   rejected: { label: 'Rejected', variant: 'error' },
   active: { label: 'Active', variant: 'success' },
   inactive: { label: 'Inactive', variant: 'neutral' },
+  suspended: { label: 'Suspended', variant: 'error' },
   accepted: { label: 'Accepted', variant: 'info' },
   in_progress: { label: 'In Progress', variant: 'info' },
   completed: { label: 'Completed', variant: 'success' },
@@ -98,6 +111,15 @@ const STATUS_MAP: Record<MarketplaceStatus, { label: string; variant: BadgeVaria
   disputed: { label: 'Disputed', variant: 'error' },
   awaiting_payment: { label: 'Awaiting Payment', variant: 'warning' },
   sponsored: { label: 'Sponsored', variant: 'info' },
+  published: { label: 'Published', variant: 'success' },
+  paused: { label: 'Paused', variant: 'neutral' },
+  closed: { label: 'Closed', variant: 'neutral' },
+  open: { label: 'Open', variant: 'warning' },
+  investigating: { label: 'Investigating', variant: 'info' },
+  resolved: { label: 'Resolved', variant: 'success' },
+  dismissed: { label: 'Dismissed', variant: 'neutral' },
+  flagged: { label: 'Flagged', variant: 'warning' },
+  hidden: { label: 'Hidden', variant: 'error' },
 };
 
 export function StatusBadge({

@@ -21,10 +21,10 @@ import {
   StarIcon,
   UserIcon,
 } from '@/components/ui/Icons';
-import { fetchMyArtisanProfile } from '@/services/profile';
+import { fetchMyArtisanProfile, fetchMyServiceAreas } from '@/services/profile';
 import { fetchMyServices } from '@/services/artisanServices';
 import { fetchMyRequests, PopulatedServiceRequest } from '@/services/requests';
-import { ArtisanProfile, Service } from '@/types/database';
+import { ArtisanProfile, Service, ServiceArea } from '@/types/database';
 
 export default function ArtisanDashboardPage() {
   const { initialized } = useRequireAuth('artisan');
@@ -33,6 +33,7 @@ export default function ArtisanDashboardPage() {
 
   const [artisanProfile, setArtisanProfile] = useState<ArtisanProfile | null>(null);
   const [services, setServices] = useState<Service[]>([]);
+  const [areas, setAreas] = useState<ServiceArea[]>([]);
   const [requests, setRequests] = useState<PopulatedServiceRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -46,12 +47,14 @@ export default function ArtisanDashboardPage() {
     Promise.all([
       fetchMyArtisanProfile(token).catch(() => null),
       fetchMyServices(token).catch(() => [] as Service[]),
+      fetchMyServiceAreas(token).catch(() => [] as ServiceArea[]),
       fetchMyRequests(token).catch(() => [] as PopulatedServiceRequest[]),
     ])
-      .then(([ap, svcs, reqs]) => {
+      .then(([ap, svcs, ars, reqs]) => {
         if (!active) return;
         setArtisanProfile(ap);
         setServices(svcs);
+        setAreas(ars);
         setRequests(reqs);
       })
       .catch((err) => {
@@ -72,6 +75,37 @@ export default function ArtisanDashboardPage() {
   ).length;
   const completedJobs = requests.filter((r) => r.status === 'completed').length;
   const activeServicesCount = services.filter((s) => s.is_active).length;
+
+  const completionSteps = [
+    {
+      label: 'Business name & bio',
+      done: Boolean(artisanProfile?.business_name && artisanProfile?.bio),
+      href: '/artisan/profile',
+    },
+    {
+      label: 'Phone & city',
+      done: Boolean(profile?.phone && profile?.city),
+      href: '/artisan/profile',
+    },
+    {
+      label: 'Service areas',
+      done: areas.length > 0,
+      href: '/artisan/profile#service-areas',
+    },
+    {
+      label: 'Published service',
+      done: activeServicesCount > 0,
+      href: '/artisan/services',
+    },
+    {
+      label: 'Identity verified',
+      done: artisanProfile?.verification_status === 'verified',
+      href: '/artisan/verification',
+    },
+  ];
+  const completionPct = Math.round(
+    (completionSteps.filter((step) => step.done).length / completionSteps.length) * 100
+  );
 
   return (
     <ArtisanDashboardLayout
@@ -137,6 +171,45 @@ export default function ArtisanDashboardPage() {
               </div>
             </Card>
           )}
+
+          {/* Profile Completion Checklist */}
+          <Card padding="md" className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-ink">Profile Completion</h2>
+                <p className="text-xs text-ink-muted">
+                  Complete all steps so customers in Jalingo and Taraba State can trust and book
+                  your services.
+                </p>
+              </div>
+              <span className="text-sm font-bold text-brand tabular-nums">{completionPct}%</span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-canvas border border-line">
+              <div
+                className="h-full rounded-full bg-brand transition-all duration-300"
+                style={{ width: `${completionPct}%` }}
+              />
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              {completionSteps.map((step) => (
+                <Link
+                  key={step.label}
+                  href={step.href}
+                  className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
+                    step.done
+                      ? 'border-brand-border bg-brand-subtle/60 text-brand'
+                      : 'border-line bg-canvas text-ink-secondary hover:border-brand-border hover:text-ink'
+                  }`}
+                >
+                  <CheckCircleIcon
+                    size={14}
+                    className={step.done ? 'text-brand shrink-0' : 'text-ink-muted shrink-0'}
+                  />
+                  <span className="truncate">{step.label}</span>
+                </Link>
+              ))}
+            </div>
+          </Card>
 
           {/* Key Stats */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

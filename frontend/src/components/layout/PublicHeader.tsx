@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import BrandLogo from '@/components/ui/BrandLogo';
-import BackButton from '@/components/ui/BackButton';
 import Button from '@/components/ui/Button';
 import { CloseIcon, LogOutIcon, MenuIcon, UserIcon } from '@/components/ui/Icons';
 
@@ -13,6 +12,7 @@ const NAV_LINKS = [
   { href: '/', label: 'Home' },
   { href: '/services', label: 'Services' },
   { href: '/artisans', label: 'Artisans' },
+  { href: '/jobs', label: 'Jobs' },
   { href: '/how-it-works', label: 'How It Works' },
   { href: '/about', label: 'About' },
   { href: '/contact', label: 'Contact' },
@@ -23,8 +23,6 @@ export default function PublicHeader() {
   const router = useRouter();
   const { user, profile, initialized, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
-
-  const isHomePage = pathname === '/';
 
   useEffect(() => {
     setMobileOpen(false);
@@ -202,15 +200,6 @@ export default function PublicHeader() {
                   </Link>
                 </>
               )}
-            </div>
-          </div>
-        )}
-
-        {/* Sub-page Back arrow strip (arrow icon only, no Home link) */}
-        {!isHomePage && (
-          <div className="border-t border-line/80 bg-canvas/75">
-            <div className="mx-auto flex max-w-6xl items-center px-4 py-1.5 sm:px-6">
-              <BackButton fallbackHref="/" />
             </div>
           </div>
         )}

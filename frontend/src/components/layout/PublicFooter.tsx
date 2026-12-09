@@ -34,6 +34,21 @@ export default function PublicFooter() {
                 </Link>
               </li>
               <li>
+                <Link href="/jobs" className="hover:text-white transition-colors">
+                  Employment &amp; Jobs
+                </Link>
+              </li>
+              <li>
+                <Link href="/dashboard/hire" className="hover:text-white transition-colors">
+                  Hire Workers
+                </Link>
+              </li>
+              <li>
+                <Link href="/dashboard/business" className="hover:text-white transition-colors">
+                  Business &amp; Advertising
+                </Link>
+              </li>
+              <li>
                 <Link href="/how-it-works" className="hover:text-white transition-colors">
                   How HandyNG Works
                 </Link>

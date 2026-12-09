@@ -7,19 +7,38 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useAuthToken } from '@/hooks/useAuthToken';
 import { ArtisanDashboardLayout } from '@/components/layout';
 import {
-  updateMyProfile,
-  updateMyArtisanProfile,
+  addMyServiceArea,
+  deleteMyServiceArea,
   fetchMyArtisanProfile,
+  fetchMyServiceAreas,
+  updateMyArtisanProfile,
+  updateMyProfile,
 } from '@/services/profile';
-import { ArtisanProfile } from '@/types/database';
+import { fetchArtisanProfile } from '@/services/artisans';
+import { ArtisanProfile, ServiceArea } from '@/types/database';
 import Input, { Textarea } from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
 import Card from '@/components/ui/Card';
 import { StatusBadge } from '@/components/ui/Badge';
 import { LoadingState } from '@/components/ui/LoadingState';
-import { ArrowRightIcon, ShieldCheckIcon, StarIcon } from '@/components/ui/Icons';
+import ImagePlaceholder from '@/components/ui/ImagePlaceholder';
+import {
+  ArrowRightIcon,
+  MapPinIcon,
+  PlusIcon,
+  ShieldCheckIcon,
+  StarIcon,
+  TrashIcon,
+} from '@/components/ui/Icons';
 import { getInitials } from '@/lib/categoryMedia';
+
+interface PortfolioSample {
+  id: string;
+  title: string;
+  description: string | null;
+  image_url: string;
+}
 
 export default function ArtisanProfilePage() {
   const { initialized } = useRequireAuth('artisan');
@@ -27,6 +46,8 @@ export default function ArtisanProfilePage() {
   const token = useAuthToken();
 
   const [artisan, setArtisan] = useState<ArtisanProfile | null>(null);
+  const [areas, setAreas] = useState<ServiceArea[]>([]);
+  const [portfolio, setPortfolio] = useState<PortfolioSample[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [base, setBase] = useState({
@@ -42,27 +63,45 @@ export default function ArtisanProfilePage() {
     years_experience: '',
     service_radius: '',
   });
+  const [newArea, setNewArea] = useState({
+    city: 'Jalingo',
+    state: 'Taraba',
+    area: '',
+    radius_km: '20',
+  });
 
   const [saving, setSaving] = useState(false);
+  const [savingArea, setSavingArea] = useState(false);
+  const [removingAreaId, setRemovingAreaId] = useState<string | null>(null);
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
+  const [areaFeedback, setAreaFeedback] = useState('');
 
   useEffect(() => {
     if (!token) return;
     let active = true;
-    fetchMyArtisanProfile(token)
-      .then((ap) => {
+    Promise.all([
+      fetchMyArtisanProfile(token).catch(() => null),
+      fetchMyServiceAreas(token).catch(() => [] as ServiceArea[]),
+    ])
+      .then(async ([ap, areaRows]) => {
         if (!active) return;
         setArtisan(ap);
-        setBiz({
-          business_name: ap.business_name ?? '',
-          bio: ap.bio ?? '',
-          years_experience: ap.years_experience?.toString() ?? '',
-          service_radius: ap.service_radius?.toString() ?? '',
-        });
-      })
-      .catch(() => {
-        /* artisan profile might not exist yet */
+        setAreas(areaRows);
+        if (ap) {
+          setBiz({
+            business_name: ap.business_name ?? '',
+            bio: ap.bio ?? '',
+            years_experience: ap.years_experience?.toString() ?? '',
+            service_radius: ap.service_radius?.toString() ?? '',
+          });
+          try {
+            const fullPublic = await fetchArtisanProfile(ap.id);
+            if (active) setPortfolio(fullPublic.portfolio ?? []);
+          } catch {
+            // Public portfolio optional
+          }
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -133,6 +172,51 @@ export default function ArtisanProfilePage() {
     }
   }
 
+  async function handleAddArea(e: FormEvent) {
+    e.preventDefault();
+    if (!token) return;
+    setAreaFeedback('');
+    setError('');
+
+    if (!newArea.city.trim() || !newArea.state.trim()) {
+      setError('City and state are required to add a service area.');
+      return;
+    }
+
+    setSavingArea(true);
+    try {
+      const created = await addMyServiceArea(token, {
+        city: newArea.city.trim(),
+        state: newArea.state.trim(),
+        area: newArea.area.trim() || null,
+        radius_km: newArea.radius_km ? parseInt(newArea.radius_km, 10) : null,
+      });
+      setAreas((prev) => [...prev, created]);
+      setNewArea((prev) => ({ ...prev, area: '' }));
+      setAreaFeedback('Service area added to your coverage list.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to add service area.');
+    } finally {
+      setSavingArea(false);
+    }
+  }
+
+  async function handleRemoveArea(areaId: string) {
+    if (!token) return;
+    setAreaFeedback('');
+    setError('');
+    setRemovingAreaId(areaId);
+    try {
+      await deleteMyServiceArea(token, areaId);
+      setAreas((prev) => prev.filter((item) => item.id !== areaId));
+      setAreaFeedback('Service area removed.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to remove service area.');
+    } finally {
+      setRemovingAreaId(null);
+    }
+  }
+
   const displayName =
     biz.business_name.trim() ||
     (profile ? `${profile.first_name} ${profile.last_name}`.trim() : 'Artisan');
@@ -141,7 +225,7 @@ export default function ArtisanProfilePage() {
   return (
     <ArtisanDashboardLayout
       title="Business Profile"
-      subtitle="Keep your personal contact details and trade summary accurate for customers"
+      subtitle="Keep your personal details, trade summary, and coverage areas up to date"
       headerActions={
         artisan ? <StatusBadge status={artisan.verification_status} /> : undefined
       }
@@ -151,7 +235,7 @@ export default function ArtisanProfilePage() {
       ) : (
         <div className="mx-auto max-w-3xl space-y-6">
           <Card padding="none" className="overflow-hidden">
-            {/* Initials-based identity header */}
+            {/* Initials-based identity header (never human avatar photos) */}
             <div className="flex flex-col items-center gap-5 border-b border-line bg-canvas/70 px-6 py-7 sm:flex-row">
               <div
                 aria-hidden="true"
@@ -276,6 +360,151 @@ export default function ArtisanProfilePage() {
                 </Button>
               </div>
             </form>
+          </Card>
+
+          {/* Service Coverage Areas */}
+          <Card id="service-areas" padding="md" className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+              <div>
+                <h2 className="text-base font-semibold text-ink">Service Coverage Areas</h2>
+                <p className="text-xs text-ink-muted">
+                  Specify neighbourhoods and cities where customers can book you.
+                </p>
+              </div>
+              <span className="text-xs font-medium text-ink-secondary">
+                {areas.length} active area{areas.length !== 1 ? 's' : ''}
+              </span>
+            </div>
+
+            {areaFeedback && (
+              <Alert variant="success" onClose={() => setAreaFeedback('')}>
+                {areaFeedback}
+              </Alert>
+            )}
+
+            {areas.length === 0 ? (
+              <p className="rounded-xl border border-line bg-canvas p-4 text-xs text-ink-secondary">
+                No coverage areas added yet. Add Jalingo neighbourhoods or nearby towns below.
+              </p>
+            ) : (
+              <ul className="divide-y divide-line rounded-xl border border-line bg-canvas">
+                {areas.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                  >
+                    <div className="flex items-center gap-2.5 text-sm text-ink">
+                      <MapPinIcon size={16} className="shrink-0 text-brand" />
+                      <span>
+                        {[item.area, item.city, item.state].filter(Boolean).join(', ')}
+                        {item.radius_km ? ` (±${item.radius_km} km)` : ''}
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      loading={removingAreaId === item.id}
+                      onClick={() => void handleRemoveArea(item.id)}
+                      className="text-status-error hover:bg-status-error-bg"
+                      leftIcon={<TrashIcon size={14} />}
+                    >
+                      Remove
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <form
+              onSubmit={handleAddArea}
+              className="grid grid-cols-1 gap-3 border-t border-line pt-4 sm:grid-cols-12 sm:items-end"
+            >
+              <div className="sm:col-span-3">
+                <Input
+                  label="City"
+                  type="text"
+                  required
+                  value={newArea.city}
+                  onChange={(e) => setNewArea((p) => ({ ...p, city: e.target.value }))}
+                  placeholder="Jalingo"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <Input
+                  label="State"
+                  type="text"
+                  required
+                  value={newArea.state}
+                  onChange={(e) => setNewArea((p) => ({ ...p, state: e.target.value }))}
+                  placeholder="Taraba"
+                />
+              </div>
+              <div className="sm:col-span-4">
+                <Input
+                  label="Area / Neighbourhood"
+                  type="text"
+                  value={newArea.area}
+                  onChange={(e) => setNewArea((p) => ({ ...p, area: e.target.value }))}
+                  placeholder="e.g. GRA & Sabon Gari"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <Button
+                  type="submit"
+                  fullWidth
+                  loading={savingArea}
+                  leftIcon={<PlusIcon size={15} />}
+                >
+                  Add
+                </Button>
+              </div>
+            </form>
+          </Card>
+
+          {/* Portfolio / Work Samples */}
+          <Card padding="md" className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+              <div>
+                <h2 className="text-base font-semibold text-ink">Work Samples / Portfolio</h2>
+                <p className="text-xs text-ink-muted">
+                  Photos of completed trade projects displayed on your public artisan profile.
+                </p>
+              </div>
+              {artisan && (
+                <Link
+                  href={`/artisans/${artisan.id}`}
+                  className="text-xs font-semibold text-brand hover:underline"
+                >
+                  View public profile &rarr;
+                </Link>
+              )}
+            </div>
+
+            {portfolio.length > 0 ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+                {portfolio.map((sample) => (
+                  <div key={sample.id} className="space-y-2 rounded-xl border border-line p-2.5">
+                    <ImagePlaceholder
+                      src={sample.image_url}
+                      alt={sample.title}
+                      aspectRatio="4:3"
+                      rounded="lg"
+                    />
+                    <p className="text-sm font-medium text-ink">{sample.title}</p>
+                    {sample.description && (
+                      <p className="text-xs text-ink-muted line-clamp-2">{sample.description}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <Alert variant="info">
+                Self-service portfolio photo uploads are awaiting backend storage endpoint
+                integration. Any existing work samples stored on your profile appear automatically on
+                your public listing.
+              </Alert>
+            )}
           </Card>
 
           {artisan && artisan.verification_status !== 'verified' && (

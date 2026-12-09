@@ -11,7 +11,7 @@ import {
   deleteService,
 } from '@/services/artisanServices';
 import { fetchCategories } from '@/services/categories';
-import { Service, ServiceCategory } from '@/types/database';
+import { PricingType, Service, ServiceCategory } from '@/types/database';
 import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
 import Input, { Select, Textarea } from '@/components/ui/Input';
@@ -19,8 +19,8 @@ import Card from '@/components/ui/Card';
 import Badge from '@/components/ui/Badge';
 import EmptyState from '@/components/ui/EmptyState';
 import { LoadingState } from '@/components/ui/LoadingState';
-import { ConfirmDialog } from '@/components/ui/Modal';
-import { BriefcaseIcon } from '@/components/ui/Icons';
+import Modal, { ConfirmDialog } from '@/components/ui/Modal';
+import { BriefcaseIcon, EditIcon } from '@/components/ui/Icons';
 
 const PRICING_LABELS: Record<string, string> = {
   fixed: 'Fixed price',
@@ -33,7 +33,7 @@ interface AddFormState {
   category_id: string;
   name: string;
   description: string;
-  pricing_type: 'fixed' | 'starting_from' | 'negotiable' | 'inspection_required';
+  pricing_type: PricingType;
   price_from: string;
   price_to: string;
 }
@@ -186,11 +186,13 @@ function AddServiceForm({
 function ServiceRow({
   service,
   toggling,
+  onEdit,
   onToggleActive,
   onRequestDelete,
 }: {
   service: PopulatedService;
   toggling: boolean;
+  onEdit: (service: PopulatedService) => void;
   onToggleActive: (service: PopulatedService) => void;
   onRequestDelete: (service: PopulatedService) => void;
 }) {
@@ -210,14 +212,23 @@ function ServiceRow({
           {service.description && (
             <p className="mt-1 line-clamp-2 text-xs text-ink-secondary">{service.description}</p>
           )}
-          <p className="mt-1.5 text-xs font-medium text-ink-secondary">
+          <p className="mt-1.5 text-xs font-medium text-ink-secondary tabular-nums">
             {PRICING_LABELS[service.pricing_type]}
             {service.price_from != null && ` · ₦${Number(service.price_from).toLocaleString()}`}
             {service.price_to != null && ` – ₦${Number(service.price_to).toLocaleString()}`}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            leftIcon={<EditIcon size={13} />}
+            onClick={() => onEdit(service)}
+          >
+            Edit
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -251,9 +262,21 @@ export default function ArtisanServicesPage() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [pageError, setPageError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PopulatedService | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const [editTarget, setEditTarget] = useState<PopulatedService | null>(null);
+  const [editForm, setEditForm] = useState<Omit<AddFormState, 'category_id'>>({
+    name: '',
+    description: '',
+    pricing_type: 'negotiable',
+    price_from: '',
+    price_to: '',
+  });
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState('');
 
   useEffect(() => {
     if (!token) return;
@@ -280,6 +303,50 @@ export default function ArtisanServicesPage() {
   function handleAdded(service: PopulatedService) {
     setServices((prev) => [service, ...prev]);
     setShowForm(false);
+    setSuccessMessage(`Added "${service.name}" to your listings.`);
+  }
+
+  function openEditModal(service: PopulatedService) {
+    setEditError('');
+    setEditTarget(service);
+    setEditForm({
+      name: service.name,
+      description: service.description ?? '',
+      pricing_type: service.pricing_type,
+      price_from: service.price_from != null ? String(service.price_from) : '',
+      price_to: service.price_to != null ? String(service.price_to) : '',
+    });
+  }
+
+  async function handleSaveEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!token || !editTarget) return;
+    if (!editForm.name.trim()) {
+      setEditError('Service name is required.');
+      return;
+    }
+
+    setEditError('');
+    setSavingEdit(true);
+    try {
+      const updated = await updateService(token, editTarget.id, {
+        name: editForm.name.trim(),
+        description: editForm.description.trim() || null,
+        pricing_type: editForm.pricing_type,
+        price_from: editForm.price_from ? Number(editForm.price_from) : null,
+        price_to: editForm.price_to ? Number(editForm.price_to) : null,
+      });
+
+      setServices((prev) =>
+        prev.map((item) => (item.id === editTarget.id ? { ...item, ...updated } : item))
+      );
+      setSuccessMessage(`Updated "${updated.name}".`);
+      setEditTarget(null);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'Failed to update service.');
+    } finally {
+      setSavingEdit(false);
+    }
   }
 
   async function handleToggleActive(service: PopulatedService) {
@@ -321,7 +388,7 @@ export default function ArtisanServicesPage() {
   return (
     <ArtisanDashboardLayout
       title="My Services"
-      subtitle="List the trades you offer with transparent pricing for customers"
+      subtitle="List, edit, and price the trades you offer for customers"
       headerActions={
         <Button size="sm" onClick={() => setShowForm((v) => !v)}>
           {showForm ? 'Close Form' : 'Add Service'}
@@ -335,6 +402,11 @@ export default function ArtisanServicesPage() {
           {pageError && (
             <Alert variant="error" onClose={() => setPageError('')}>
               {pageError}
+            </Alert>
+          )}
+          {successMessage && (
+            <Alert variant="success" onClose={() => setSuccessMessage('')}>
+              {successMessage}
             </Alert>
           )}
 
@@ -357,6 +429,7 @@ export default function ArtisanServicesPage() {
                     key={s.id}
                     service={s}
                     toggling={togglingId === s.id}
+                    onEdit={openEditModal}
                     onToggleActive={handleToggleActive}
                     onRequestDelete={setDeleteTarget}
                   />
@@ -376,6 +449,7 @@ export default function ArtisanServicesPage() {
                     key={s.id}
                     service={s}
                     toggling={togglingId === s.id}
+                    onEdit={openEditModal}
                     onToggleActive={handleToggleActive}
                     onRequestDelete={setDeleteTarget}
                   />
@@ -393,6 +467,79 @@ export default function ArtisanServicesPage() {
               onAction={() => setShowForm(true)}
             />
           )}
+
+          {/* Edit Service Modal */}
+          <Modal
+            open={Boolean(editTarget)}
+            onClose={() => setEditTarget(null)}
+            title="Edit Service Listing"
+            description={
+              editTarget?.service_categories?.name
+                ? `Category: ${editTarget.service_categories.name}`
+                : 'Update service title, description, or pricing expectations'
+            }
+            size="md"
+          >
+            <form onSubmit={handleSaveEdit} className="space-y-4">
+              {editError && <Alert variant="error">{editError}</Alert>}
+
+              <Input
+                label="Service name"
+                type="text"
+                required
+                value={editForm.name}
+                onChange={(e) => setEditForm((p) => ({ ...p, name: e.target.value }))}
+              />
+
+              <Textarea
+                label="Description"
+                rows={3}
+                value={editForm.description}
+                onChange={(e) => setEditForm((p) => ({ ...p, description: e.target.value }))}
+              />
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <Select
+                  label="Pricing"
+                  value={editForm.pricing_type}
+                  onChange={(e) =>
+                    setEditForm((p) => ({
+                      ...p,
+                      pricing_type: e.target.value as PricingType,
+                    }))
+                  }
+                >
+                  <option value="negotiable">Negotiable</option>
+                  <option value="fixed">Fixed</option>
+                  <option value="starting_from">Starting from</option>
+                  <option value="inspection_required">After inspection</option>
+                </Select>
+                <Input
+                  label="Price from (₦)"
+                  type="number"
+                  min="0"
+                  value={editForm.price_from}
+                  onChange={(e) => setEditForm((p) => ({ ...p, price_from: e.target.value }))}
+                />
+                <Input
+                  label="Price to (₦)"
+                  type="number"
+                  min="0"
+                  value={editForm.price_to}
+                  onChange={(e) => setEditForm((p) => ({ ...p, price_to: e.target.value }))}
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 border-t border-line pt-4">
+                <Button type="button" variant="outline" size="sm" onClick={() => setEditTarget(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" loading={savingEdit}>
+                  Save Changes
+                </Button>
+              </div>
+            </form>
+          </Modal>
 
           <ConfirmDialog
             open={!!deleteTarget}

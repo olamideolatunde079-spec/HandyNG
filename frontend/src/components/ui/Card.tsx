@@ -100,7 +100,7 @@ export function StatCard({ label, value, helper, icon, className = '' }: StatCar
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">{label}</p>
-          <p className="mt-2 text-2xl font-bold text-ink tracking-tight">{value}</p>
+          <p className="mt-2 text-2xl font-bold text-ink tracking-tight tabular-nums">{value}</p>
           {helper && <p className="mt-1 text-xs text-ink-muted">{helper}</p>}
         </div>
         {icon && (

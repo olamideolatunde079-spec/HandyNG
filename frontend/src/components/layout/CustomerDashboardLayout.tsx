@@ -6,6 +6,7 @@ import DashboardShell, { DashboardNavItem } from './DashboardShell';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   BriefcaseIcon,
+  BuildingIcon,
   ClipboardIcon,
   GridIcon,
   HomeIcon,
@@ -13,54 +14,82 @@ import {
   ShieldCheckIcon,
   StarIcon,
   UserIcon,
+  UsersIcon,
 } from '@/components/ui/Icons';
 
-const BASE_NAV: DashboardNavItem[] = [
+const CORE_NAV: DashboardNavItem[] = [
   {
     href: '/dashboard',
     label: 'Account Overview',
     shortLabel: 'Home',
     icon: <HomeIcon size={18} />,
     exact: true,
+    section: 'Workspace',
   },
   {
     href: '/artisans',
     label: 'Find Artisans',
     shortLabel: 'Find',
     icon: <SearchIcon size={18} />,
+    section: 'Workspace',
   },
   {
     href: '/dashboard/requests',
     label: 'My Requests',
     shortLabel: 'Requests',
     icon: <ClipboardIcon size={18} />,
+    section: 'Workspace',
   },
   {
     href: '/dashboard/reviews',
     label: 'My Reviews',
     shortLabel: 'Reviews',
     icon: <StarIcon size={18} />,
+    section: 'Workspace',
+  },
+  {
+    href: '/dashboard/jobs',
+    label: 'Employment',
+    shortLabel: 'Jobs',
+    icon: <BriefcaseIcon size={18} />,
+    section: 'Opportunities',
+  },
+  {
+    href: '/dashboard/hire',
+    label: 'Hire Workers',
+    shortLabel: 'Hire',
+    icon: <UsersIcon size={18} />,
+    section: 'Opportunities',
+  },
+  {
+    href: '/dashboard/business',
+    label: 'Business & Ads',
+    shortLabel: 'Business',
+    icon: <BuildingIcon size={18} />,
+    section: 'Opportunities',
   },
   {
     href: '/dashboard/capabilities',
     label: 'Capabilities',
     shortLabel: 'Access',
     icon: <GridIcon size={18} />,
+    section: 'Account',
   },
   {
     href: '/dashboard/profile',
     label: 'My Profile',
     shortLabel: 'Profile',
     icon: <UserIcon size={18} />,
+    section: 'Account',
   },
 ];
 
 const BOTTOM_NAV: DashboardNavItem[] = [
-  BASE_NAV[0],
-  BASE_NAV[1],
-  BASE_NAV[2],
-  BASE_NAV[4],
-  BASE_NAV[5],
+  CORE_NAV[0],
+  CORE_NAV[1],
+  CORE_NAV[2],
+  CORE_NAV[4],
+  CORE_NAV[8],
 ];
 
 export interface CustomerDashboardLayoutProps {
@@ -78,14 +107,15 @@ export default function CustomerDashboardLayout({
 }: CustomerDashboardLayoutProps) {
   const { capabilities, profile } = useAuth();
 
-  const navItems: DashboardNavItem[] = [...BASE_NAV];
+  const navItems: DashboardNavItem[] = [...CORE_NAV];
 
   if (capabilities.includes('offer_services')) {
     navItems.push({
       href: '/artisan/dashboard',
-      label: 'Service Provider Portal',
+      label: 'Provider Portal',
       shortLabel: 'Provider',
       icon: <BriefcaseIcon size={18} />,
+      section: 'Service Provider',
     });
   }
 
@@ -95,13 +125,14 @@ export default function CustomerDashboardLayout({
       label: 'Admin Console',
       shortLabel: 'Admin',
       icon: <ShieldCheckIcon size={18} />,
+      section: 'Administration',
     });
   }
 
   const defaultAction = (
     <Link
       href="/artisans"
-      className="inline-flex min-h-[36px] items-center justify-center rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors"
+      className="inline-flex min-h-[36px] items-center justify-center rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors whitespace-nowrap"
     >
       Find an Artisan
     </Link>

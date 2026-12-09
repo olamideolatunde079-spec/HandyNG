@@ -7,6 +7,7 @@ import Alert from '@/components/ui/Alert';
 import { StatusBadge } from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
+import FileUploadField from '@/components/ui/FileUploadField';
 import { Select } from '@/components/ui/Input';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { CheckCircleIcon, ShieldCheckIcon } from '@/components/ui/Icons';
@@ -71,7 +72,6 @@ export default function ArtisanVerificationPage() {
       await submitVerification(token, documentType, file);
       setVerification(await fetchMyVerificationStatus(token));
       setFile(null);
-      event.currentTarget.reset();
       setSuccess('Your document was submitted for administrator review.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not submit your document.');
@@ -164,22 +164,14 @@ export default function ArtisanVerificationPage() {
                   <option>Other government-issued ID</option>
                 </Select>
 
-                <div>
-                  <label htmlFor="document" className="mb-1.5 block text-sm font-medium text-ink">
-                    ID document <span className="text-status-error">*</span>
-                  </label>
-                  <input
-                    id="document"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,application/pdf"
-                    onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-                    required
-                    className="block w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink file:mr-4 file:rounded-lg file:border-0 file:bg-brand-light file:px-3.5 file:py-1.5 file:text-xs file:font-semibold file:text-brand hover:file:bg-brand-subtle"
-                  />
-                  <p className="mt-1.5 text-xs text-ink-muted">
-                    JPEG, PNG, WEBP, or PDF. Maximum file size: 10 MB.
-                  </p>
-                </div>
+                <FileUploadField
+                  label="ID document"
+                  required
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
+                  file={file}
+                  onChange={setFile}
+                  hint="JPEG, PNG, WEBP, or PDF. Maximum file size: 10 MB."
+                />
 
                 <Button type="submit" loading={submitting} disabled={!token || !file}>
                   Submit for Review

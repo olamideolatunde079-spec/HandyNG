@@ -441,7 +441,7 @@ export default function UnifiedDashboardPage() {
                         <CapabilityIcon id={cap.id} />
                       </span>
                       <Badge variant={isActive ? 'primary' : 'neutral'} size="sm">
-                        {isActive ? 'Active' : 'Not active'}
+                        {isActive ? 'Active' : 'Available'}
                       </Badge>
                     </div>
                     <div>
@@ -450,13 +450,19 @@ export default function UnifiedDashboardPage() {
                         {cap.description}
                       </p>
                     </div>
-                    <div className="mt-auto pt-2">
+                    <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5">
                       <Link
-                        href="/dashboard/capabilities"
+                        href={cap.workspaceHref ?? '/dashboard/capabilities'}
                         className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
                       >
-                        <span>{isActive ? 'Manage capability' : 'Activate in capabilities'}</span>
+                        <span>{cap.workspaceLabel ?? 'Open workspace'}</span>
                         <ArrowRightIcon size={13} />
+                      </Link>
+                      <Link
+                        href="/dashboard/capabilities"
+                        className="text-xs text-ink-muted hover:text-ink"
+                      >
+                        Settings
                       </Link>
                     </div>
                   </Card>

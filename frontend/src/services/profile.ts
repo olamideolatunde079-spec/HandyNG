@@ -1,5 +1,5 @@
 import { api, getApiBaseUrl } from '@/lib/api';
-import { Profile, ArtisanProfile } from '@/types/database';
+import { Profile, ArtisanProfile, ServiceArea } from '@/types/database';
 
 // ── Customer profile ───────────────────────────────────────────
 
@@ -53,6 +53,38 @@ export async function updateMyArtisanProfile(
     headers: { Authorization: `Bearer ${token}` },
   });
   return res.data;
+}
+
+// ── Artisan service coverage areas ─────────────────────────────
+
+export interface AddServiceAreaPayload {
+  city: string;
+  state: string;
+  area?: string | null;
+  radius_km?: number | null;
+}
+
+export async function fetchMyServiceAreas(token: string): Promise<ServiceArea[]> {
+  const res = await api.get<ServiceArea[]>('/api/v1/artisans/me/areas', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return res.data;
+}
+
+export async function addMyServiceArea(
+  token: string,
+  payload: AddServiceAreaPayload
+): Promise<ServiceArea> {
+  const res = await api.post<ServiceArea>('/api/v1/artisans/me/areas', payload, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return res.data;
+}
+
+export async function deleteMyServiceArea(token: string, areaId: string): Promise<void> {
+  await api.delete<null>(`/api/v1/artisans/me/areas/${areaId}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
 }
 
 // ── Avatar upload ──────────────────────────────────────────────

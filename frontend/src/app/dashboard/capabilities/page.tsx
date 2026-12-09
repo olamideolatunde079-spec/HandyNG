@@ -192,11 +192,17 @@ export default function CapabilitiesPage() {
                   </ul>
 
                   <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
-                    <span className="text-xs text-ink-muted">
-                      {capabilityState.persistenceAvailable
-                        ? 'Ready to activate'
-                        : 'Backend integration pending'}
-                    </span>
+                    {cap.workspaceAvailable && cap.workspaceHref ? (
+                      <Link
+                        href={cap.workspaceHref}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline"
+                      >
+                        <span>{cap.workspaceLabel ?? 'Preview workspace'}</span>
+                        <ArrowRightIcon size={13} />
+                      </Link>
+                    ) : (
+                      <span className="text-xs text-ink-muted">Backend integration pending</span>
+                    )}
                     <Button
                       type="button"
                       variant="secondary"

@@ -64,7 +64,7 @@ export default function AvatarUpload({ currentUrl, name, onUpload, size = 96 }: 
     <div className="flex flex-col items-center gap-3">
       {/* Avatar circle */}
       <div
-        className="relative rounded-full overflow-hidden bg-emerald-100 flex items-center justify-center"
+        className="relative rounded-full overflow-hidden border border-brand-border bg-brand-light flex items-center justify-center"
         style={{ width: size, height: size }}
       >
         {displayUrl ? (
@@ -77,7 +77,7 @@ export default function AvatarUpload({ currentUrl, name, onUpload, size = 96 }: 
           />
         ) : (
           <span
-            className="font-bold text-emerald-700 select-none"
+            className="font-bold text-brand select-none"
             style={{ fontSize: size * 0.35 }}
           >
             {initials}
@@ -90,9 +90,9 @@ export default function AvatarUpload({ currentUrl, name, onUpload, size = 96 }: 
           onClick={() => inputRef.current?.click()}
           disabled={uploading}
           aria-label="Upload new photo"
-          className="absolute inset-0 flex items-center justify-center bg-black/40
+          className="absolute inset-0 flex items-center justify-center bg-ink/45
                      opacity-0 hover:opacity-100 transition-opacity rounded-full
-                     focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                     focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-brand"
         >
           {uploading ? (
             <FontAwesomeIcon icon={faSpinner} className="h-5 w-5 text-white animate-spin" />
@@ -117,19 +117,19 @@ export default function AvatarUpload({ currentUrl, name, onUpload, size = 96 }: 
         type="button"
         onClick={() => inputRef.current?.click()}
         disabled={uploading}
-        className="text-xs font-medium text-emerald-600 hover:underline disabled:opacity-50"
+        className="text-xs font-semibold text-brand hover:underline disabled:opacity-50"
       >
         {uploading ? 'Uploading…' : 'Change photo'}
       </button>
 
       {/* Error */}
       {error && (
-        <p role="alert" className="text-xs text-red-600">
+        <p role="alert" className="text-xs font-medium text-status-error">
           {error}
         </p>
       )}
 
-      <p className="text-xs text-gray-400">JPEG, PNG or WEBP · Max 2 MB</p>
+      <p className="text-xs text-ink-muted">JPEG, PNG or WEBP · Max 2 MB</p>
     </div>
   );
 }
