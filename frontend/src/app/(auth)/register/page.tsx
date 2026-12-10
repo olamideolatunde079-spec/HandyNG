@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, FormEvent, Suspense } from 'react';
+import { useState, useEffect, FormEvent, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
+import { LoadingState } from '@/components/ui/LoadingState';
 import { CheckIcon, EyeIcon, EyeOffIcon, MailIcon } from '@/components/ui/Icons';
 
 // ── Types ──────────────────────────────────────────────────────
@@ -63,7 +64,13 @@ function validate(fields: FormFields): FormErrors {
 
 function RegisterForm() {
   const router = useRouter();
-  const { signUp } = useAuth();
+  const { user, profile, signUp } = useAuth();
+
+  useEffect(() => {
+    if (user && profile) {
+      router.replace(profile.role === 'admin' ? '/admin' : '/dashboard');
+    }
+  }, [user, profile, router]);
 
   const [fields, setFields] = useState<FormFields>({
     first_name: '',
@@ -340,8 +347,8 @@ export default function RegisterPage() {
   return (
     <Suspense
       fallback={
-        <div className="rounded-2xl bg-surface border border-line shadow-card p-8 flex justify-center">
-          <span className="h-6 w-6 animate-spin rounded-full border-2 border-brand border-t-transparent" />
+        <div className="rounded-2xl bg-surface border border-line shadow-card p-6">
+          <LoadingState label="Loading registration…" className="py-4" />
         </div>
       }
     >

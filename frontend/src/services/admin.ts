@@ -14,6 +14,7 @@ import { deriveCapabilitiesFromProfile, CapabilityId } from '@/types/capabilitie
 import type { MarketplaceStatus } from '@/components/ui/Badge';
 import type { UserRole, VerificationStatus } from '@/types/database';
 import type { ServiceWithArtisan } from '@/components/discovery/CategoryDetailClient';
+import type { AdvertisementRequest, BusinessProfile } from '@/types/opportunities';
 import { DEMO_DISPUTES } from '@/services/quotations';
 import { DEMO_TRANSACTIONS } from '@/services/payments';
 import type {
@@ -105,6 +106,7 @@ export async function fetchAdminOverview(token: string): Promise<AdminOverviewDa
   ]);
 
   const users = getAdminUsersList();
+  const db = getMockDb();
 
   return {
     pendingVerifications: pending,
@@ -115,10 +117,14 @@ export async function fetchAdminOverview(token: string): Promise<AdminOverviewDa
     usersTotal: users.length,
     serviceRequestsTotal: getAdminServiceRequests().length,
     pendingJobRequests: DEMO_JOB_REQUESTS.filter((j) => j.status === 'pending').length,
-    pendingAdRequests: DEMO_ADVERTISEMENTS.filter(
-      (a) => a.status === 'pending' || a.status === 'awaiting_payment'
+    pendingAdRequests: db.advertisements.filter(
+      (a) =>
+        a.status === 'pending' ||
+        a.status === 'submitted' ||
+        a.status === 'awaiting_payment' ||
+        a.status === 'payment_verification_pending'
     ).length,
-    publishedAdsCount: DEMO_ADVERTISEMENTS.filter((a) => a.status === 'published').length,
+    publishedAdsCount: db.advertisements.filter((a) => a.status === 'published').length,
     openReportsCount: DEMO_REPORTS.filter(
       (r) => r.status === 'open' || r.status === 'investigating'
     ).length,
@@ -242,7 +248,28 @@ export function getAdminReviews(): AdminReviewRecord[] {
 }
 
 export function getAdminBusinesses() {
-  return DEMO_BUSINESSES;
+  return getMockDb().businesses;
+}
+
+export async function fetchAdminBusinesses(token: string): Promise<BusinessProfile[]> {
+  const res = await api.get<BusinessProfile[]>('/api/v1/admin/businesses', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return Array.isArray(res.data) ? res.data : [];
+}
+
+export async function moderateAdminBusiness(
+  token: string,
+  businessId: string,
+  payload: { action: 'approve' | 'reject' | 'suspend'; admin_notes?: string }
+): Promise<{ business: BusinessProfile; message: string }> {
+  const res = await api.patch<BusinessProfile>(`/api/v1/admin/businesses/${businessId}`, payload, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return {
+    business: res.data,
+    message: res.message ?? 'Business status updated',
+  };
 }
 
 export function getAdminJobs() {
@@ -254,7 +281,30 @@ export function getAdminJobRequests() {
 }
 
 export function getAdminAdvertisements() {
-  return DEMO_ADVERTISEMENTS;
+  return getMockDb().advertisements;
+}
+
+export async function fetchAdminAdvertisements(token: string): Promise<AdvertisementRequest[]> {
+  const res = await api.get<AdvertisementRequest[]>('/api/v1/admin/advertisements', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return Array.isArray(res.data) ? res.data : [];
+}
+
+export async function moderateAdminAdvertisement(
+  token: string,
+  adId: string,
+  payload: { action: 'confirm_payment' | 'publish' | 'reject'; admin_notes?: string }
+): Promise<{ advertisement: AdvertisementRequest; message: string }> {
+  const res = await api.patch<AdvertisementRequest>(
+    `/api/v1/admin/advertisements/${adId}`,
+    payload,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  return {
+    advertisement: res.data,
+    message: res.message ?? 'Advertisement updated',
+  };
 }
 
 export function getAdminReports() {

@@ -71,7 +71,7 @@ export default function DropdownMenu({
         <div
           role="menu"
           aria-label={ariaLabel}
-          className={`absolute z-40 mt-2 w-60 rounded-2xl border border-line bg-surface shadow-elevated overflow-hidden ${
+          className={`absolute z-50 mt-2 w-60 rounded-2xl border border-line bg-surface shadow-elevated overflow-hidden ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >

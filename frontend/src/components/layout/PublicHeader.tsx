@@ -10,9 +10,6 @@ import { CloseIcon, LogOutIcon, MenuIcon, UserIcon } from '@/components/ui/Icons
 
 const NAV_LINKS = [
   { href: '/', label: 'Home' },
-  { href: '/services', label: 'Services' },
-  { href: '/artisans', label: 'Artisans' },
-  { href: '/jobs', label: 'Jobs' },
   { href: '/how-it-works', label: 'How It Works' },
   { href: '/about', label: 'About' },
   { href: '/contact', label: 'Contact' },
@@ -189,7 +186,7 @@ export default function PublicHeader() {
                     onClick={() => setMobileOpen(false)}
                     className="flex min-h-[44px] items-center justify-center rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover transition-colors"
                   >
-                    Get started free
+                    Get Started
                   </Link>
                   <Link
                     href="/login"

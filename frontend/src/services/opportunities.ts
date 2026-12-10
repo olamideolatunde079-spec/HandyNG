@@ -1,14 +1,19 @@
 import { api } from '@/lib/api';
 import type { ServiceWithArtisan } from '@/components/discovery/CategoryDetailClient';
-import type {
+import {
+  AdPlacementType,
   AdvertisementRequest,
+  BUSINESS_SUBSCRIPTION_PLANS,
+  BusinessPlanId,
   BusinessProfile,
+  BusinessSubscriptionPlan,
   EmploymentType,
   JobPublicationRequest,
   JobVacancy,
   PlatformReport,
-  AdPlacementType,
 } from '@/types/opportunities';
+
+export { BUSINESS_SUBSCRIPTION_PLANS };
 
 export const DEMO_JOBS: JobVacancy[] = [
   {
@@ -235,27 +240,6 @@ export const DEMO_BUSINESSES: BusinessProfile[] = [
 
 export const DEMO_ADVERTISEMENTS: AdvertisementRequest[] = [
   {
-    id: 'ad-1',
-    business_id: 'biz-1',
-    business_name: 'Barde Tools & Building Supply',
-    contact_name: 'Ibrahim Barde',
-    contact_phone: '+234 809 305 1184',
-    contact_email: 'sales@bardetools.example.ng',
-    ad_type: 'equipment_tools',
-    title: 'Original Plumbing & Carpentry Power Tools in Jalingo',
-    headline: '10% trade discount for verified HandyNG artisans',
-    description:
-      'Stock up on cordless drills, pressure pumps, PVC fittings, and safety gear at Hammaruwa Way, Jalingo.',
-    target_location: 'Jalingo & Taraba State',
-    duration_label: '30 days',
-    fee_ngn: 15000,
-    submitted_at: '2026-02-01T10:00:00.000Z',
-    payment_status: 'confirmed',
-    status: 'published',
-    admin_notes: 'Verified physical store on Hammaruwa Way and confirmed manual transfer.',
-    is_demonstration: true,
-  },
-  {
     id: 'ad-2',
     business_id: 'biz-2',
     business_name: 'Zing Solar & Inverter Depot',
@@ -269,11 +253,38 @@ export const DEMO_ADVERTISEMENTS: AdvertisementRequest[] = [
       'Genuine solar packages for homes, clinics, and workshops with warranty documentation.',
     target_location: 'Taraba State',
     duration_label: '30 days',
-    fee_ngn: 20000,
+    fee_ngn: 50000,
+    plan_id: 'spotlight',
+    visibility_tier: 'spotlight',
+    visibility_rank: 3,
     submitted_at: '2026-02-05T13:45:00.000Z',
     payment_status: 'confirmed',
     status: 'published',
-    admin_notes: 'Approved after store verification.',
+    admin_notes: 'Approved after Top Spotlight subscription confirmation.',
+    is_demonstration: true,
+  },
+  {
+    id: 'ad-1',
+    business_id: 'biz-1',
+    business_name: 'Barde Tools & Building Supply',
+    contact_name: 'Ibrahim Barde',
+    contact_phone: '+234 809 305 1184',
+    contact_email: 'sales@bardetools.example.ng',
+    ad_type: 'equipment_tools',
+    title: 'Original Plumbing & Carpentry Power Tools in Jalingo',
+    headline: '10% trade discount for verified HandyNG artisans',
+    description:
+      'Stock up on cordless drills, pressure pumps, PVC fittings, and safety gear at Hammaruwa Way, Jalingo.',
+    target_location: 'Jalingo & Taraba State',
+    duration_label: '30 days',
+    fee_ngn: 25000,
+    plan_id: 'growth',
+    visibility_tier: 'featured',
+    visibility_rank: 2,
+    submitted_at: '2026-02-01T10:00:00.000Z',
+    payment_status: 'confirmed',
+    status: 'published',
+    admin_notes: 'Verified physical store on Hammaruwa Way and confirmed Featured subscription.',
     is_demonstration: true,
   },
   {
@@ -361,7 +372,105 @@ export function getPublishedJobById(id: string): JobVacancy | null {
 }
 
 export function getPublishedAdvertisements(): AdvertisementRequest[] {
-  return DEMO_ADVERTISEMENTS.filter((ad) => ad.status === 'published');
+  return DEMO_ADVERTISEMENTS.filter((ad) => ad.status === 'published').sort(
+    (a, b) => (b.visibility_rank ?? 1) - (a.visibility_rank ?? 1)
+  );
+}
+
+export async function fetchPublishedAdvertisements(): Promise<AdvertisementRequest[]> {
+  try {
+    const res = await api.get<AdvertisementRequest[]>('/api/v1/ads/published');
+    if (Array.isArray(res.data)) {
+      return res.data;
+    }
+  } catch {
+    // Fallback to demonstration items
+  }
+  return getPublishedAdvertisements();
+}
+
+export interface BusinessWorkspaceData {
+  business: BusinessProfile | null;
+  ads: AdvertisementRequest[];
+  can_post: boolean;
+  lock_reason: string | null;
+  posts_used: number;
+  post_limit: number;
+  is_expired: boolean;
+  plans: BusinessSubscriptionPlan[];
+}
+
+export async function fetchMyBusinessWorkspace(token: string): Promise<BusinessWorkspaceData> {
+  const res = await api.get<BusinessWorkspaceData>('/api/v1/business/me', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return res.data;
+}
+
+export async function saveBusinessProfile(
+  token: string,
+  input: {
+    name: string;
+    category: string;
+    location: string;
+    city?: string;
+    state?: string;
+    description: string;
+    contact_phone: string;
+    contact_email?: string | null;
+    logo_url?: string | null;
+  }
+): Promise<BusinessProfile> {
+  const res = await api.patch<BusinessProfile>('/api/v1/business/me', input, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return res.data;
+}
+
+export async function subscribeBusinessPlan(
+  token: string,
+  input: {
+    plan_id: BusinessPlanId;
+    name: string;
+    category: string;
+    location: string;
+    description: string;
+    contact_phone: string;
+    contact_email?: string | null;
+    payment_method: string;
+    payment_reference: string;
+  }
+): Promise<{ business: BusinessProfile; message: string }> {
+  const res = await api.post<BusinessProfile>('/api/v1/business/subscribe', input, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return {
+    business: res.data,
+    message:
+      res.message ??
+      'Subscription & payment submitted for administrator approval.',
+  };
+}
+
+export async function createBusinessAd(
+  token: string,
+  input: {
+    ad_type: AdPlacementType;
+    title: string;
+    headline: string;
+    description: string;
+    target_location: string;
+    scheduled_start?: string | null;
+    contact_name?: string;
+    contact_phone?: string;
+    contact_email?: string | null;
+    banner_url?: string | null;
+  }
+): Promise<AdvertisementRequest> {
+  const res = await api.post<AdvertisementRequest>('/api/v1/business/ads', input, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return res.data;
 }
 
 export async function submitJobPublicationRequest(input: {

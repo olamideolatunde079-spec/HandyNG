@@ -414,8 +414,7 @@ export default function UnifiedDashboardPage() {
                         )}
                       </div>
                       <p className="mt-1 text-sm text-ink-secondary">
-                        Manage your listed services, incoming customer requests, verification status,
-                        and business profile.
+                        Manage your service listings, respond to incoming customer requests, and track earnings in Provider Studio.
                       </p>
                     </div>
                   </div>
@@ -425,14 +424,8 @@ export default function UnifiedDashboardPage() {
                       href="/artisan/dashboard"
                       className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors"
                     >
-                      <span>Open Provider Portal</span>
+                      <span>Open Provider Studio</span>
                       <ArrowRightIcon size={14} />
-                    </Link>
-                    <Link
-                      href="/artisan/services"
-                      className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-canvas transition-colors"
-                    >
-                      My Services
                     </Link>
                   </div>
                 </div>
@@ -449,14 +442,13 @@ export default function UnifiedDashboardPage() {
                         Offer services on HandyNG
                       </h3>
                       <p className="mt-1 text-sm text-ink-secondary">
-                        Activate the Offer Services capability to publish your trade listings,
-                        verify your identity, and receive service requests.
+                        Enable this capability when you are ready to create service listings and receive customer requests.
                       </p>
                     </div>
                   </div>
                   <Link
                     href="/dashboard/capabilities"
-                    className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-brand-border bg-brand-light px-4 py-2 text-xs font-semibold text-brand hover:bg-brand-subtle transition-colors"
+                    className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-canvas transition-colors"
                   >
                     <span>Manage Capabilities</span>
                     <ArrowRightIcon size={14} />

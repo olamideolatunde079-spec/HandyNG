@@ -4,6 +4,7 @@ import { Suspense, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import type { User } from '@supabase/supabase-js';
 import { getSupabaseClient } from '@/lib/supabase';
+import { LoadingState } from '@/components/ui/LoadingState';
 import type { UserRole } from '@/types/database';
 
 function isInitialSignupConfirmation(user: User, hasSignupSignal: boolean): boolean {
@@ -101,16 +102,7 @@ function CallbackHandler() {
     };
   }, [router, searchParams]);
 
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-canvas">
-      <div className="text-center">
-        <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-brand-light">
-          <span className="h-5 w-5 animate-spin rounded-full border-2 border-brand border-t-transparent" />
-        </span>
-        <p className="text-sm text-ink-muted">Verifying your account…</p>
-      </div>
-    </div>
-  );
+  return <LoadingState fullScreen label="Verifying your account…" />;
 }
 
 /**
@@ -120,18 +112,7 @@ function CallbackHandler() {
  */
 export default function AuthCallbackPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center bg-canvas">
-          <div className="text-center">
-            <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-brand-light">
-              <span className="h-5 w-5 animate-spin rounded-full border-2 border-brand border-t-transparent" />
-            </span>
-            <p className="text-sm text-ink-muted">Verifying your account…</p>
-          </div>
-        </div>
-      }
-    >
+    <Suspense fallback={<LoadingState fullScreen label="Verifying your account…" />}>
       <CallbackHandler />
     </Suspense>
   );

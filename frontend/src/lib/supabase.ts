@@ -116,6 +116,8 @@ function createMockSupabaseClient(): SupabaseClient {
           city: null,
           state: null,
           address: null,
+          capabilities:
+            role === 'artisan' ? ['find_services', 'offer_services'] : ['find_services'],
           created_at: now,
           updated_at: now,
         });
@@ -212,6 +214,7 @@ function createMockSupabaseClient(): SupabaseClient {
                           role?: UserRole;
                         };
                         const now = new Date().toISOString();
+                        const profRole = meta?.role ?? 'customer';
                         prof = {
                           id: `prof-${val}`,
                           user_id: val,
@@ -219,10 +222,14 @@ function createMockSupabaseClient(): SupabaseClient {
                           last_name: meta?.last_name ?? '',
                           phone: null,
                           avatar_url: null,
-                          role: meta?.role ?? 'customer',
+                          role: profRole,
                           city: null,
                           state: null,
                           address: null,
+                          capabilities:
+                            profRole === 'artisan'
+                              ? ['find_services', 'offer_services']
+                              : ['find_services'],
                           created_at: now,
                           updated_at: now,
                         };

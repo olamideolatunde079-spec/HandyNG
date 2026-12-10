@@ -43,6 +43,19 @@
     display: none;
   }
 
+  *,
+  *::before,
+  *::after {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
   :focus-visible {
     outline: 2px solid var(--hng-primary);
     outline-offset: 2px;
@@ -58,6 +71,14 @@
   .no-scrollbar {
     -ms-overflow-style: none;  /* IE and Edge */
     scrollbar-width: none;  /* Firefox */
+  }
+
+  .hero-bg-grid {
+    background-color: #FFFFFF;
+    background-image:
+      radial-gradient(rgba(36, 92, 67, 0.085) 1px, transparent 1px),
+      linear-gradient(180deg, #FFFFFF 0%, #F3F8F5 100%);
+    background-size: 24px 24px, 100% 100%;
   }
 }
 

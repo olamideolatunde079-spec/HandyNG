@@ -62,7 +62,7 @@ export default function NotificationDropdown({
         <div
           role="region"
           aria-label="Notifications"
-          className="absolute right-0 z-40 mt-2 w-80 sm:w-96 rounded-2xl border border-line bg-surface shadow-elevated overflow-hidden"
+          className="absolute right-0 z-50 mt-2 w-80 sm:w-96 rounded-2xl border border-line bg-surface shadow-elevated overflow-hidden"
         >
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <div className="flex items-center gap-2">

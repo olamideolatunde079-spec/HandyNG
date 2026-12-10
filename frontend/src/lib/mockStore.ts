@@ -9,6 +9,8 @@ import {
   UserRole,
   VerificationStatus,
 } from '@/types/database';
+import type { RequestQuotation } from '@/types/marketplace';
+import type { AdvertisementRequest, BusinessProfile } from '@/types/opportunities';
 
 const NOW = '2026-01-15T10:00:00.000Z';
 
@@ -275,6 +277,16 @@ export interface MockVerificationRequest {
   updated_at: string;
 }
 
+export interface RequestMessage {
+  id: string;
+  request_id: string;
+  sender_id: string;
+  sender_role: 'customer' | 'provider';
+  sender_name: string;
+  body: string;
+  created_at: string;
+}
+
 interface MockDatabase {
   users: MockUserAccount[];
   profiles: Profile[];
@@ -283,8 +295,12 @@ interface MockDatabase {
   serviceAreas: ServiceArea[];
   portfolio: MockPortfolioItem[];
   requests: ServiceRequest[];
+  quotations: RequestQuotation[];
+  messages: RequestMessage[];
   reviews: Review[];
   verificationRequests: MockVerificationRequest[];
+  businesses: BusinessProfile[];
+  advertisements: AdvertisementRequest[];
 }
 
 function createInitialDb(): MockDatabase {
@@ -351,6 +367,7 @@ function createInitialDb(): MockDatabase {
       city: 'Ikeja',
       state: 'Lagos',
       address: '14 Allen Avenue, Ikeja',
+      capabilities: ['find_services'],
       created_at: NOW,
       updated_at: NOW,
     },
@@ -365,6 +382,7 @@ function createInitialDb(): MockDatabase {
       city: 'Lekki',
       state: 'Lagos',
       address: null,
+      capabilities: ['find_services', 'offer_services'],
       created_at: NOW,
       updated_at: NOW,
     },
@@ -379,6 +397,7 @@ function createInitialDb(): MockDatabase {
       city: 'Wuse II',
       state: 'Abuja',
       address: null,
+      capabilities: ['find_services', 'offer_services'],
       created_at: NOW,
       updated_at: NOW,
     },
@@ -393,6 +412,7 @@ function createInitialDb(): MockDatabase {
       city: 'Ikeja',
       state: 'Lagos',
       address: null,
+      capabilities: ['find_services', 'offer_services'],
       created_at: NOW,
       updated_at: NOW,
     },
@@ -407,6 +427,7 @@ function createInitialDb(): MockDatabase {
       city: 'Yaba',
       state: 'Lagos',
       address: null,
+      capabilities: ['find_services', 'offer_services'],
       created_at: NOW,
       updated_at: NOW,
     },
@@ -421,6 +442,7 @@ function createInitialDb(): MockDatabase {
       city: 'Jalingo',
       state: 'Taraba',
       address: 'HandyNG Operations Office, Jalingo',
+      capabilities: ['find_services'],
       created_at: NOW,
       updated_at: NOW,
     },
@@ -681,6 +703,159 @@ function createInitialDb(): MockDatabase {
     },
   ];
 
+  const quotations: RequestQuotation[] = [];
+  const messages: RequestMessage[] = [];
+
+  const businesses: BusinessProfile[] = [
+    {
+      id: 'biz-1',
+      user_id: null,
+      name: 'Barde Tools & Building Supply',
+      category: 'Hardware & Power Tools',
+      owner_name: 'Ibrahim Barde',
+      location: 'Hammaruwa Way, Jalingo',
+      city: 'Jalingo',
+      state: 'Taraba',
+      description:
+        'Authorized distributor of electrical fittings, plumbing pipes, submersible pumps, and carpentry power tools across Taraba State.',
+      contact_phone: '+234 809 305 1184',
+      contact_email: 'sales@bardetools.example.ng',
+      status: 'active',
+      active_ads_count: 1,
+      plan_id: 'growth',
+      plan_name: 'Featured Business',
+      plan_price_ngn: 25000,
+      visibility_tier: 'featured',
+      visibility_rank: 2,
+      post_limit: 5,
+      posts_used_in_period: 1,
+      period_duration_days: 30,
+      period_starts_at: '2026-02-01T10:00:00.000Z',
+      period_ends_at: '2027-02-01T10:00:00.000Z',
+      payment_status: 'confirmed',
+      payment_reference: 'HNG-SUB-1002',
+      payment_method: 'Bank Transfer',
+      admin_notes: 'Verified physical store on Hammaruwa Way and confirmed bank transfer.',
+      created_at: '2026-01-20T10:00:00.000Z',
+      is_demonstration: true,
+    },
+    {
+      id: 'biz-2',
+      user_id: null,
+      name: 'Zing Solar & Inverter Depot',
+      category: 'Solar & Electrical Supplies',
+      owner_name: 'Hauwa Danjuma',
+      location: 'Palace Way, Jalingo',
+      city: 'Jalingo',
+      state: 'Taraba',
+      description:
+        'Tubular batteries, monocrystalline solar panels, and MPPT charge controllers with installer support across Taraba and Adamawa.',
+      contact_phone: '+234 803 611 9034',
+      contact_email: 'orders@zingsolar.example.ng',
+      status: 'active',
+      active_ads_count: 1,
+      plan_id: 'spotlight',
+      plan_name: 'Top Spotlight Pro',
+      plan_price_ngn: 50000,
+      visibility_tier: 'spotlight',
+      visibility_rank: 3,
+      post_limit: 12,
+      posts_used_in_period: 1,
+      period_duration_days: 30,
+      period_starts_at: '2026-02-05T13:45:00.000Z',
+      period_ends_at: '2027-02-05T13:45:00.000Z',
+      payment_status: 'confirmed',
+      payment_reference: 'HNG-SUB-1008',
+      payment_method: 'Bank Transfer',
+      admin_notes: 'Top Spotlight tier verified.',
+      created_at: '2026-01-26T14:30:00.000Z',
+      is_demonstration: true,
+    },
+    {
+      id: 'biz-3',
+      user_id: null,
+      name: 'Jalingo Paints & Interiors',
+      category: 'Paints & Surface Finishes',
+      owner_name: 'Emeka Obi',
+      location: 'Barde Way, Jalingo',
+      city: 'Jalingo',
+      state: 'Taraba',
+      description:
+        'Weather-resistant exterior paints, satin emulsions, POP cement, and painter accessories for contractors and homeowners.',
+      contact_phone: '+234 805 492 2108',
+      contact_email: null,
+      status: 'pending_review',
+      active_ads_count: 0,
+      plan_id: 'starter',
+      plan_name: 'Starter Storefront',
+      plan_price_ngn: 10000,
+      visibility_tier: 'standard',
+      visibility_rank: 1,
+      post_limit: 2,
+      posts_used_in_period: 0,
+      period_duration_days: 14,
+      period_starts_at: null,
+      period_ends_at: null,
+      payment_status: 'payment_verification_pending',
+      payment_reference: 'HNG-SUB-1014',
+      payment_method: 'Bank Transfer',
+      admin_notes: 'Awaiting transfer verification before activating posting quota.',
+      created_at: '2026-02-11T09:15:00.000Z',
+      is_demonstration: true,
+    },
+  ];
+
+  const advertisements: AdvertisementRequest[] = [
+    {
+      id: 'ad-2',
+      business_id: 'biz-2',
+      business_name: 'Zing Solar & Inverter Depot',
+      contact_name: 'Hauwa Danjuma',
+      contact_phone: '+234 803 611 9034',
+      contact_email: 'orders@zingsolar.example.ng',
+      ad_type: 'shop_spotlight',
+      title: 'Wholesale Solar Panels & Lithium Batteries',
+      headline: 'Same-day dispatch across Jalingo, Wukari & Bali',
+      description:
+        'Genuine solar packages for homes, clinics, and workshops with warranty documentation.',
+      target_location: 'Taraba State',
+      duration_label: '30 days',
+      fee_ngn: 50000,
+      plan_id: 'spotlight',
+      visibility_tier: 'spotlight',
+      visibility_rank: 3,
+      submitted_at: '2026-02-05T13:45:00.000Z',
+      payment_status: 'confirmed',
+      status: 'published',
+      admin_notes: 'Approved after Top Spotlight subscription payment confirmation.',
+      is_demonstration: true,
+    },
+    {
+      id: 'ad-1',
+      business_id: 'biz-1',
+      business_name: 'Barde Tools & Building Supply',
+      contact_name: 'Ibrahim Barde',
+      contact_phone: '+234 809 305 1184',
+      contact_email: 'sales@bardetools.example.ng',
+      ad_type: 'equipment_tools',
+      title: 'Original Plumbing & Carpentry Power Tools in Jalingo',
+      headline: '10% trade discount for verified HandyNG artisans',
+      description:
+        'Stock up on cordless drills, pressure pumps, PVC fittings, and safety gear at Hammaruwa Way, Jalingo.',
+      target_location: 'Jalingo & Taraba State',
+      duration_label: '30 days',
+      fee_ngn: 25000,
+      plan_id: 'growth',
+      visibility_tier: 'featured',
+      visibility_rank: 2,
+      submitted_at: '2026-02-01T10:00:00.000Z',
+      payment_status: 'confirmed',
+      status: 'published',
+      admin_notes: 'Verified physical store on Hammaruwa Way and confirmed Featured subscription.',
+      is_demonstration: true,
+    },
+  ];
+
   return {
     users,
     profiles,
@@ -689,8 +864,12 @@ function createInitialDb(): MockDatabase {
     serviceAreas,
     portfolio: [],
     requests,
+    quotations,
+    messages,
     reviews,
     verificationRequests: [],
+    businesses,
+    advertisements,
   };
 }
 

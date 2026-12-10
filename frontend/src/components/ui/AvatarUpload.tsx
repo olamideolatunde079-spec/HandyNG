@@ -3,7 +3,8 @@
 import { useRef, useState, ChangeEvent } from 'react';
 import Image from 'next/image';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faCamera, faSpinner } from '@fortawesome/free-solid-svg-icons';
+import { faCamera } from '@fortawesome/free-solid-svg-icons';
+import { Spinner } from './LoadingState';
 
 interface AvatarUploadProps {
   currentUrl?: string | null;
@@ -95,7 +96,7 @@ export default function AvatarUpload({ currentUrl, name, onUpload, size = 96 }: 
                      focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-brand"
         >
           {uploading ? (
-            <FontAwesomeIcon icon={faSpinner} className="h-5 w-5 text-white animate-spin" />
+            <Spinner size="sm" tone="light" label="Uploading photo" />
           ) : (
             <FontAwesomeIcon icon={faCamera} className="h-5 w-5 text-white" />
           )}

@@ -15,6 +15,7 @@ import {
   ImageGallery,
   LoadingState,
   Modal,
+  Spinner,
   StatusBadge,
   Textarea,
   Timeline,
@@ -26,6 +27,8 @@ import {
   ClipboardIcon,
   CreditCardIcon,
   MapPinIcon,
+  MessageSquareIcon,
+  PhoneIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
   StarIcon,
@@ -37,11 +40,14 @@ import {
   PopulatedServiceRequest,
 } from '@/services/requests';
 import {
+  fetchQuotationsForRequest,
+  fetchRequestMessages,
   getAttachmentsForRequest,
-  getQuotationsForRequest,
-  respondToQuotationPreview,
+  respondToQuotation,
+  sendRequestMessage,
   submitDisputePreview,
 } from '@/services/quotations';
+import type { RequestMessage } from '@/lib/mockStore';
 import { RequestStatus } from '@/types/database';
 import type { RequestQuotation } from '@/types/marketplace';
 import { getInitials } from '@/lib/categoryMedia';
@@ -135,9 +141,12 @@ export default function CustomerRequestsPage() {
 
   const [cancelling, setCancelling] = useState(false);
   const [completingId, setCompletingId] = useState<string | null>(null);
-  const [quoteOverrides, setQuoteOverrides] = useState<Record<string, RequestQuotation['status']>>(
-    {}
-  );
+  const [quotesByRequest, setQuotesByRequest] = useState<Record<string, RequestQuotation[]>>({});
+  const [messagesByRequest, setMessagesByRequest] = useState<Record<string, RequestMessage[]>>({});
+  const [loadingThread, setLoadingThread] = useState(false);
+  const [newMessage, setNewMessage] = useState('');
+  const [sendingMessage, setSendingMessage] = useState(false);
+  const [respondingQuoteId, setRespondingQuoteId] = useState<string | null>(null);
   const [disputedIds, setDisputedIds] = useState<Record<string, boolean>>({});
   const [disputeReason, setDisputeReason] = useState('');
   const [disputeDesc, setDisputeDesc] = useState('');
@@ -185,6 +194,28 @@ export default function CustomerRequestsPage() {
     }
   }, [initialized, token, loadRequests]);
 
+  useEffect(() => {
+    if (!detailTarget || !token) return;
+    const reqId = detailTarget.id;
+    let active = true;
+    setLoadingThread(true);
+    Promise.all([
+      fetchQuotationsForRequest(token, reqId).catch(() => [] as RequestQuotation[]),
+      fetchRequestMessages(token, reqId).catch(() => [] as RequestMessage[]),
+    ])
+      .then(([quotes, msgs]) => {
+        if (!active) return;
+        setQuotesByRequest((prev) => ({ ...prev, [reqId]: quotes }));
+        setMessagesByRequest((prev) => ({ ...prev, [reqId]: msgs }));
+      })
+      .finally(() => {
+        if (active) setLoadingThread(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [detailTarget, token]);
+
   async function confirmCancelRequest() {
     if (!token || !cancelTarget) return;
     try {
@@ -221,9 +252,53 @@ export default function CustomerRequestsPage() {
     quotation: RequestQuotation,
     decision: 'accepted' | 'declined'
   ) {
-    const res = await respondToQuotationPreview(quotation.id, decision);
-    setQuoteOverrides((prev) => ({ ...prev, [quotation.id]: decision }));
-    setInfoMsg(res.message);
+    if (!token) return;
+    setRespondingQuoteId(quotation.id);
+    setError(null);
+    try {
+      const res = await respondToQuotation(token, quotation.id, decision);
+      setQuotesByRequest((prev) => ({
+        ...prev,
+        [quotation.request_id]: (prev[quotation.request_id] ?? []).map((q) =>
+          q.id === quotation.id ? res.quotation : q
+        ),
+      }));
+      if (decision === 'accepted' && detailTarget?.id === quotation.request_id) {
+        setDetailTarget((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: prev.status === 'pending' ? 'accepted' : prev.status,
+                estimated_price: quotation.amount_ngn,
+              }
+            : null
+        );
+      }
+      setSuccessMsg(res.message);
+      await loadRequests();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update quotation');
+    } finally {
+      setRespondingQuoteId(null);
+    }
+  }
+
+  async function handleSendMessage(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !detailTarget || !newMessage.trim()) return;
+    setSendingMessage(true);
+    try {
+      const created = await sendRequestMessage(token, detailTarget.id, newMessage.trim());
+      setMessagesByRequest((prev) => ({
+        ...prev,
+        [detailTarget.id]: [...(prev[detailTarget.id] ?? []), created],
+      }));
+      setNewMessage('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to send message.');
+    } finally {
+      setSendingMessage(false);
+    }
   }
 
   async function handleSubmitDispute(e: React.FormEvent) {
@@ -247,7 +322,8 @@ export default function CustomerRequestsPage() {
     }
   }
 
-  const detailQuotes = detailTarget ? getQuotationsForRequest(detailTarget.id) : [];
+  const detailQuotes = detailTarget ? (quotesByRequest[detailTarget.id] ?? []) : [];
+  const detailMessages = detailTarget ? (messagesByRequest[detailTarget.id] ?? []) : [];
   const detailAttachments = detailTarget ? getAttachmentsForRequest() : [];
 
   return (
@@ -392,11 +468,20 @@ export default function CustomerRequestsPage() {
                 {/* Quotations */}
                 <div className="space-y-3">
                   <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                    Provider Quotations (Preview)
+                    Provider Quotations
                   </p>
-                  {detailQuotes.map((q) => {
-                    const effectiveStatus = quoteOverrides[q.id] ?? q.status;
-                    return (
+                  {loadingThread ? (
+                    <div className="flex items-center gap-2 py-1 text-xs text-ink-muted">
+                      <Spinner size="sm" label="Loading quotations" />
+                      <span>Loading quotations…</span>
+                    </div>
+                  ) : detailQuotes.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-line bg-canvas p-4 text-xs text-ink-secondary">
+                      Awaiting itemized quotation from the provider. You can message them below to
+                      discuss scope or scheduling.
+                    </div>
+                  ) : (
+                    detailQuotes.map((q) => (
                       <div
                         key={q.id}
                         className="rounded-xl border border-line bg-canvas p-4 space-y-2.5"
@@ -405,7 +490,7 @@ export default function CustomerRequestsPage() {
                           <p className="text-base font-bold text-ink tabular-nums">
                             {formatNgn(q.amount_ngn)}
                           </p>
-                          <StatusBadge status={effectiveStatus} size="sm" />
+                          <StatusBadge status={q.status} size="sm" />
                         </div>
                         <p className="text-xs text-ink-secondary leading-relaxed">{q.breakdown}</p>
                         <div className="flex flex-wrap gap-3 text-xs text-ink-muted">
@@ -417,11 +502,12 @@ export default function CustomerRequestsPage() {
                         </div>
                         {q.notes && <p className="text-xs text-ink-muted italic">{q.notes}</p>}
 
-                        {effectiveStatus === 'pending' && (
+                        {q.status === 'pending' && (
                           <div className="flex flex-wrap gap-2 pt-2 border-t border-line">
                             <Button
                               type="button"
                               size="sm"
+                              loading={respondingQuoteId === q.id}
                               onClick={() => handleQuotationDecision(q, 'accepted')}
                             >
                               Accept Quotation
@@ -430,6 +516,7 @@ export default function CustomerRequestsPage() {
                               type="button"
                               variant="outline"
                               size="sm"
+                              disabled={respondingQuoteId === q.id}
                               onClick={() => handleQuotationDecision(q, 'declined')}
                             >
                               Decline
@@ -437,8 +524,77 @@ export default function CustomerRequestsPage() {
                           </div>
                         )}
                       </div>
-                    );
-                  })}
+                    ))
+                  )}
+                </div>
+
+                {/* Direct Provider Messages */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                      Messages with Provider
+                    </p>
+                    {detailTarget.artisan?.user?.phone && (
+                      <a
+                        href={`tel:${detailTarget.artisan.user.phone}`}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                      >
+                        <PhoneIcon size={12} />
+                        Call {detailTarget.artisan.user.phone}
+                      </a>
+                    )}
+                  </div>
+
+                  <div className="max-h-56 overflow-y-auto space-y-2.5 rounded-xl border border-line bg-canvas p-3">
+                    {loadingThread ? (
+                      <div className="flex items-center gap-2 py-1 text-xs text-ink-muted">
+                        <Spinner size="sm" label="Loading messages" />
+                        <span>Loading messages…</span>
+                      </div>
+                    ) : detailMessages.length === 0 ? (
+                      <p className="text-xs text-ink-muted">
+                        No messages yet. Send a message to clarify job details or timing.
+                      </p>
+                    ) : (
+                      detailMessages.map((msg) => {
+                        const isMine = msg.sender_role === 'customer';
+                        return (
+                          <div
+                            key={msg.id}
+                            className={`rounded-xl px-3 py-2 text-xs ${
+                              isMine
+                                ? 'ml-6 bg-brand text-white'
+                                : 'mr-6 border border-line bg-surface text-ink'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 opacity-80 text-[10px] mb-0.5">
+                              <span className="font-semibold">{msg.sender_name}</span>
+                              <span>
+                                {new Date(msg.created_at).toLocaleTimeString('en-NG', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            </div>
+                            <p className="leading-relaxed whitespace-pre-wrap">{msg.body}</p>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  <form onSubmit={handleSendMessage} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={newMessage}
+                      onChange={(e) => setNewMessage(e.target.value)}
+                      placeholder="Write a message to the service provider…"
+                      className="flex-1 min-h-[40px] rounded-xl border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+                    />
+                    <Button type="submit" size="sm" loading={sendingMessage}>
+                      Send
+                    </Button>
+                  </form>
                 </div>
 
                 {/* Reference Attachments */}
@@ -680,9 +836,10 @@ export default function CustomerRequestsPage() {
                           type="button"
                           variant="outline"
                           size="sm"
+                          leftIcon={<MessageSquareIcon size={13} />}
                           onClick={() => setDetailTarget(r)}
                         >
-                          Details &amp; Quotes
+                          Messages &amp; Quotes
                         </Button>
 
                         {canPay && (

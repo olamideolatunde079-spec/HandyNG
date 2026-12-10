@@ -16,6 +16,7 @@ import {
   Input,
   LoadingState,
   Modal,
+  Spinner,
   StatusBadge,
   Textarea,
   formatNgn,
@@ -25,6 +26,8 @@ import {
   ClipboardIcon,
   FileTextIcon,
   MapPinIcon,
+  MessageSquareIcon,
+  PhoneIcon,
 } from '@/components/ui/Icons';
 import {
   fetchMyRequests,
@@ -32,10 +35,13 @@ import {
   PopulatedServiceRequest,
 } from '@/services/requests';
 import {
+  fetchQuotationsForRequest,
+  fetchRequestMessages,
   getAttachmentsForRequest,
-  getQuotationsForRequest,
-  submitQuotationPreview,
+  sendRequestMessage,
+  submitQuotation,
 } from '@/services/quotations';
+import type { RequestMessage } from '@/lib/mockStore';
 import { RequestStatus } from '@/types/database';
 import type { RequestQuotation } from '@/types/marketplace';
 import { getInitials } from '@/lib/categoryMedia';
@@ -81,7 +87,11 @@ export default function ArtisanRequestsPage() {
   const [quoteBreakdown, setQuoteBreakdown] = useState('');
   const [quoteNotes, setQuoteNotes] = useState('');
   const [quoteSubmitting, setQuoteSubmitting] = useState(false);
-  const [sentQuotes, setSentQuotes] = useState<Record<string, RequestQuotation>>({});
+  const [sentQuotes, setSentQuotes] = useState<Record<string, RequestQuotation[]>>({});
+  const [messagesByRequest, setMessagesByRequest] = useState<Record<string, RequestMessage[]>>({});
+  const [loadingThread, setLoadingThread] = useState(false);
+  const [newMessage, setNewMessage] = useState('');
+  const [sendingMessage, setSendingMessage] = useState(false);
 
   // Completion evidence preview
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
@@ -110,6 +120,28 @@ export default function ArtisanRequestsPage() {
     }
   }, [initialized, token, loadRequests]);
 
+  useEffect(() => {
+    if (!detailTarget || !token) return;
+    const reqId = detailTarget.id;
+    let active = true;
+    setLoadingThread(true);
+    Promise.all([
+      fetchQuotationsForRequest(token, reqId).catch(() => [] as RequestQuotation[]),
+      fetchRequestMessages(token, reqId).catch(() => [] as RequestMessage[]),
+    ])
+      .then(([quotes, msgs]) => {
+        if (!active) return;
+        setSentQuotes((prev) => ({ ...prev, [reqId]: quotes }));
+        setMessagesByRequest((prev) => ({ ...prev, [reqId]: msgs }));
+      })
+      .finally(() => {
+        if (active) setLoadingThread(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [detailTarget, token]);
+
   async function handleStatusChange(requestId: string, newStatus: RequestStatus) {
     if (!token) {
       setError('Not authenticated.');
@@ -132,7 +164,7 @@ export default function ArtisanRequestsPage() {
   }
 
   function openQuoteModal(req: PopulatedServiceRequest) {
-    const existing = sentQuotes[req.id] ?? getQuotationsForRequest(req.id)[0];
+    const existing = sentQuotes[req.id]?.[0];
     setQuoteAmount(
       req.estimated_price != null
         ? String(req.estimated_price)
@@ -151,12 +183,13 @@ export default function ArtisanRequestsPage() {
 
   async function handleSendQuotation(e: React.FormEvent) {
     e.preventDefault();
-    if (!quoteTarget || !quoteAmount || Number(quoteAmount) <= 0) return;
+    if (!token || !quoteTarget || !quoteAmount || Number(quoteAmount) <= 0) return;
 
     setQuoteSubmitting(true);
+    setError(null);
     try {
       const amount = Number(quoteAmount);
-      const res = await submitQuotationPreview({
+      const res = await submitQuotation(token, {
         request_id: quoteTarget.id,
         amount_ngn: amount,
         materials_included: quoteMaterials,
@@ -165,37 +198,42 @@ export default function ArtisanRequestsPage() {
         notes: quoteNotes.trim() || undefined,
       });
 
-      const now = new Date().toISOString();
       setSentQuotes((prev) => ({
         ...prev,
-        [quoteTarget.id]: {
-          id: `qt-prov-${quoteTarget.id}`,
-          request_id: quoteTarget.id,
-          artisan_id: quoteTarget.artisan_id,
-          amount_ngn: amount,
-          materials_included: quoteMaterials,
-          estimated_duration: quoteDuration.trim() || 'Same day',
-          breakdown: quoteBreakdown.trim() || 'Labour and inspection.',
-          notes: quoteNotes.trim() || null,
-          status: 'pending',
-          created_at: now,
-          updated_at: now,
-        },
+        [quoteTarget.id]: [res.quotation, ...(prev[quoteTarget.id] ?? [])],
       }));
 
-      setInfoMsg(res.message);
+      setSuccessMsg(res.message);
       setQuoteTarget(null);
+      await loadRequests();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to send quotation.');
     } finally {
       setQuoteSubmitting(false);
     }
   }
 
+  async function handleSendMessage(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !detailTarget || !newMessage.trim()) return;
+    setSendingMessage(true);
+    try {
+      const created = await sendRequestMessage(token, detailTarget.id, newMessage.trim());
+      setMessagesByRequest((prev) => ({
+        ...prev,
+        [detailTarget.id]: [...(prev[detailTarget.id] ?? []), created],
+      }));
+      setNewMessage('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to send message.');
+    } finally {
+      setSendingMessage(false);
+    }
+  }
+
   const attachments = detailTarget ? getAttachmentsForRequest() : [];
-  const detailQuotes = detailTarget
-    ? sentQuotes[detailTarget.id]
-      ? [sentQuotes[detailTarget.id]]
-      : getQuotationsForRequest(detailTarget.id)
-    : [];
+  const detailQuotes = detailTarget ? (sentQuotes[detailTarget.id] ?? []) : [];
+  const detailMessages = detailTarget ? (messagesByRequest[detailTarget.id] ?? []) : [];
 
   return (
     <ArtisanDashboardLayout
@@ -274,26 +312,107 @@ export default function ArtisanRequestsPage() {
 
                 <div className="space-y-2">
                   <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                    Active Quotation
+                    Sent Quotations
                   </p>
-                  {detailQuotes.map((q) => (
-                    <div
-                      key={q.id}
-                      className="rounded-xl border border-line bg-canvas p-3.5 text-xs space-y-1.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-bold text-ink tabular-nums">
-                          {formatNgn(q.amount_ngn)}
-                        </span>
-                        <StatusBadge status={q.status} size="sm" />
-                      </div>
-                      <p className="text-ink-secondary">{q.breakdown}</p>
-                      <p className="text-ink-muted">
-                        Est. duration: {q.estimated_duration} ·{' '}
-                        {q.materials_included ? 'Materials included' : 'Labour only'}
-                      </p>
+                  {loadingThread ? (
+                    <div className="flex items-center gap-2 py-1 text-xs text-ink-muted">
+                      <Spinner size="sm" label="Loading quotations" />
+                      <span>Loading quotations…</span>
                     </div>
-                  ))}
+                  ) : detailQuotes.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-line bg-canvas p-3.5 text-xs text-ink-secondary">
+                      No itemized quotation sent yet. Click <strong>Send / Revise Quotation</strong>{' '}
+                      below to share your price breakdown with the customer.
+                    </div>
+                  ) : (
+                    detailQuotes.map((q) => (
+                      <div
+                        key={q.id}
+                        className="rounded-xl border border-line bg-canvas p-3.5 text-xs space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-ink tabular-nums">
+                            {formatNgn(q.amount_ngn)}
+                          </span>
+                          <StatusBadge status={q.status} size="sm" />
+                        </div>
+                        <p className="text-ink-secondary">{q.breakdown}</p>
+                        <p className="text-ink-muted">
+                          Est. duration: {q.estimated_duration} ·{' '}
+                          {q.materials_included ? 'Materials included' : 'Labour only'}
+                        </p>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                {/* Direct Customer Conversation */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                      Customer Messages
+                    </p>
+                    {detailTarget.customer?.phone && (
+                      <a
+                        href={`tel:${detailTarget.customer.phone}`}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                      >
+                        <PhoneIcon size={12} />
+                        Call {detailTarget.customer.phone}
+                      </a>
+                    )}
+                  </div>
+
+                  <div className="max-h-56 overflow-y-auto space-y-2.5 rounded-xl border border-line bg-canvas p-3">
+                    {loadingThread ? (
+                      <div className="flex items-center gap-2 py-1 text-xs text-ink-muted">
+                        <Spinner size="sm" label="Loading conversation" />
+                        <span>Loading conversation…</span>
+                      </div>
+                    ) : detailMessages.length === 0 ? (
+                      <p className="text-xs text-ink-muted">
+                        No messages yet. Ask clarifying questions or confirm your arrival time below.
+                      </p>
+                    ) : (
+                      detailMessages.map((msg) => {
+                        const isMine = msg.sender_role === 'provider';
+                        return (
+                          <div
+                            key={msg.id}
+                            className={`rounded-xl px-3 py-2 text-xs ${
+                              isMine
+                                ? 'ml-6 bg-brand text-white'
+                                : 'mr-6 border border-line bg-surface text-ink'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 opacity-80 text-[10px] mb-0.5">
+                              <span className="font-semibold">{msg.sender_name}</span>
+                              <span>
+                                {new Date(msg.created_at).toLocaleTimeString('en-NG', {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            </div>
+                            <p className="leading-relaxed whitespace-pre-wrap">{msg.body}</p>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  <form onSubmit={handleSendMessage} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={newMessage}
+                      onChange={(e) => setNewMessage(e.target.value)}
+                      placeholder="Reply to customer (questions, arrival time, materials)…"
+                      className="flex-1 min-h-[40px] rounded-xl border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+                    />
+                    <Button type="submit" size="sm" loading={sendingMessage}>
+                      Send
+                    </Button>
+                  </form>
                 </div>
 
                 <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
@@ -492,7 +611,7 @@ export default function ArtisanRequestsPage() {
                 const isInProgress = r.status === 'in_progress';
                 const isCompleted = r.status === 'completed';
                 const isUpdating = updatingId === r.id;
-                const customQuote = sentQuotes[r.id];
+                const customQuote = sentQuotes[r.id]?.[0];
 
                 return (
                   <Card key={r.id} padding="md" className="space-y-4">
@@ -591,10 +710,10 @@ export default function ArtisanRequestsPage() {
                           type="button"
                           variant="outline"
                           size="sm"
-                          leftIcon={<FileTextIcon size={13} />}
+                          leftIcon={<MessageSquareIcon size={13} />}
                           onClick={() => setDetailTarget(r)}
                         >
-                          Attachments &amp; Scope
+                          Messages &amp; Details
                         </Button>
 
                         {(isPending || isAccepted) && (
@@ -602,6 +721,7 @@ export default function ArtisanRequestsPage() {
                             type="button"
                             variant="secondary"
                             size="sm"
+                            leftIcon={<FileTextIcon size={13} />}
                             onClick={() => openQuoteModal(r)}
                           >
                             {customQuote ? 'Revise Quote' : 'Send Quote'}

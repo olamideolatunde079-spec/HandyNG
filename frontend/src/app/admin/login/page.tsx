@@ -9,6 +9,7 @@ import BrandLogo from '@/components/ui/BrandLogo';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
+import { LoadingState } from '@/components/ui/LoadingState';
 import { EyeIcon, EyeOffIcon, LockIcon, ShieldCheckIcon } from '@/components/ui/Icons';
 
 function getSafeAdminRedirect(rawRedirect: string | null): string {
@@ -182,11 +183,7 @@ function AdminLoginForm() {
 export default function AdminLoginPage() {
   return (
     <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-canvas">
-          <span className="h-6 w-6 animate-spin rounded-full border-2 border-brand border-t-transparent" />
-        </div>
-      }
+      fallback={<LoadingState fullScreen label="Loading Admin Console…" />}
     >
       <AdminLoginForm />
     </Suspense>

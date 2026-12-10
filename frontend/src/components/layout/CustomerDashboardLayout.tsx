@@ -17,6 +17,7 @@ import {
   StarIcon,
   UserIcon,
   UsersIcon,
+  WrenchIcon,
 } from '@/components/ui/Icons';
 
 const CORE_NAV: DashboardNavItem[] = [
@@ -131,8 +132,8 @@ export default function CustomerDashboardLayout({
       href: '/artisan/dashboard',
       label: 'Provider Studio',
       shortLabel: 'Provider',
-      icon: <BriefcaseIcon size={18} />,
-      section: 'Switch Workspace',
+      icon: <WrenchIcon size={18} />,
+      section: 'Provider Mode',
     });
   }
 

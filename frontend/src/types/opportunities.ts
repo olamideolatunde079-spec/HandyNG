@@ -54,8 +54,81 @@ export interface JobPublicationRequest {
   is_demonstration: boolean;
 }
 
+export type BusinessPlanId = 'starter' | 'growth' | 'spotlight';
+
+export type VisibilityTier = 'standard' | 'featured' | 'spotlight';
+
+export interface BusinessSubscriptionPlan {
+  id: BusinessPlanId;
+  name: string;
+  tagline: string;
+  price_ngn: number;
+  duration_days: number;
+  duration_label: string;
+  post_limit: number;
+  visibility_tier: VisibilityTier;
+  visibility_rank: number;
+  visibility_label: string;
+  highlights: string[];
+}
+
+export const BUSINESS_SUBSCRIPTION_PLANS: BusinessSubscriptionPlan[] = [
+  {
+    id: 'starter',
+    name: 'Starter Storefront',
+    tagline: 'Entry visibility for local workshops and shops',
+    price_ngn: 10000,
+    duration_days: 14,
+    duration_label: '14 days',
+    post_limit: 2,
+    visibility_tier: 'standard',
+    visibility_rank: 1,
+    visibility_label: 'Standard Directory Visibility',
+    highlights: [
+      'Up to 2 sponsored ad posts per 14-day period',
+      'Standard placement in relevant service categories',
+      'Verified business badge after admin approval',
+    ],
+  },
+  {
+    id: 'growth',
+    name: 'Featured Business',
+    tagline: 'Higher category placement and extended monthly window',
+    price_ngn: 25000,
+    duration_days: 30,
+    duration_label: '30 days',
+    post_limit: 5,
+    visibility_tier: 'featured',
+    visibility_rank: 2,
+    visibility_label: 'Featured Priority Placement',
+    highlights: [
+      'Up to 5 sponsored ad posts per 30-day period',
+      'Featured priority ranking above Starter listings',
+      'Category banner & store spotlight badge',
+    ],
+  },
+  {
+    id: 'spotlight',
+    name: 'Top Spotlight Pro',
+    tagline: 'Maximum visibility across homepage and category feeds',
+    price_ngn: 50000,
+    duration_days: 30,
+    duration_label: '30 days',
+    post_limit: 12,
+    visibility_tier: 'spotlight',
+    visibility_rank: 3,
+    visibility_label: 'Top Homepage & Directory Spotlight',
+    highlights: [
+      'Up to 12 sponsored ad posts per 30-day period',
+      'Top Spotlight placement ahead of all lower tiers',
+      'Priority review & multi-location reach across Taraba & Nigeria',
+    ],
+  },
+];
+
 export interface BusinessProfile {
   id: string;
+  user_id?: string | null;
   name: string;
   category: string;
   owner_name: string;
@@ -66,8 +139,22 @@ export interface BusinessProfile {
   contact_phone: string;
   contact_email: string | null;
   logo_url?: string | null;
-  status: 'active' | 'pending_review' | 'suspended';
+  status: 'active' | 'pending_review' | 'suspended' | 'rejected';
   active_ads_count: number;
+  plan_id?: BusinessPlanId | null;
+  plan_name?: string | null;
+  plan_price_ngn?: number;
+  visibility_tier?: VisibilityTier;
+  visibility_rank?: number;
+  post_limit?: number;
+  posts_used_in_period?: number;
+  period_duration_days?: number;
+  period_starts_at?: string | null;
+  period_ends_at?: string | null;
+  payment_status?: PaymentConfirmationStatus;
+  payment_reference?: string | null;
+  payment_method?: string | null;
+  admin_notes?: string | null;
   created_at: string;
   is_demonstration: boolean;
 }
@@ -102,6 +189,9 @@ export interface AdvertisementRequest {
   target_location: string;
   duration_label: string;
   fee_ngn: number;
+  plan_id?: BusinessPlanId | null;
+  visibility_tier?: VisibilityTier;
+  visibility_rank?: number;
   submitted_at: string;
   scheduled_start?: string | null;
   expires_at?: string | null;

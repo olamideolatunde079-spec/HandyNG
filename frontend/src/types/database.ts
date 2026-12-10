@@ -2,6 +2,8 @@
  * Frontend database entity types — mirrors the backend schema types.
  */
 
+import type { CapabilityId } from './capabilities';
+
 export type UserRole = 'customer' | 'artisan' | 'admin';
 export type VerificationStatus = 'pending' | 'verified' | 'rejected';
 export type PricingType = 'fixed' | 'starting_from' | 'negotiable' | 'inspection_required';
@@ -30,6 +32,8 @@ export interface Profile {
   city: string | null;
   state: string | null;
   address: string | null;
+  lga?: string | null;
+  capabilities?: CapabilityId[] | null;
   created_at: string;
   updated_at: string;
 }

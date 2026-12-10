@@ -8,6 +8,7 @@ import { PublicHeader } from '@/components/layout';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
+import { LoadingState } from '@/components/ui/LoadingState';
 import { CheckIcon, EyeIcon, EyeOffIcon } from '@/components/ui/Icons';
 
 function validatePasswords(password: string, confirmPassword: string) {
@@ -147,9 +148,8 @@ function ResetPasswordForm() {
       <main className="flex flex-1 items-center justify-center px-4 py-8 sm:py-12">
         <div className="w-full max-w-md">
           {checkingSession ? (
-            <div className="rounded-2xl bg-surface border border-line shadow-card p-8 text-center">
-              <span className="mx-auto mb-3 block h-7 w-7 animate-spin rounded-full border-2 border-brand border-t-transparent" />
-              <p className="text-sm text-ink-secondary">Verifying your reset link…</p>
+            <div className="rounded-2xl bg-surface border border-line shadow-card p-6">
+              <LoadingState label="Verifying your reset link…" className="py-4" />
             </div>
           ) : completed ? (
             <div className="rounded-2xl bg-surface border border-line shadow-card p-6 sm:p-8 text-center">
@@ -274,11 +274,7 @@ function ResetPasswordForm() {
 export default function ResetPasswordPage() {
   return (
     <Suspense
-      fallback={
-        <div className="min-h-screen bg-canvas flex items-center justify-center">
-          <span className="h-7 w-7 animate-spin rounded-full border-2 border-brand border-t-transparent" />
-        </div>
-      }
+      fallback={<LoadingState fullScreen label="Loading password reset…" />}
     >
       <ResetPasswordForm />
     </Suspense>

@@ -1,74 +1,83 @@
-import type { Metadata } from 'next';
+'use client';
+
+import { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { fetchCategories } from '@/services/categories';
 import { ServiceCategory } from '@/types/database';
-import { ApiRequestError } from '@/lib/api';
-import { PublicLayout } from '@/components/layout';
+import MarketplaceProtectedGuard from '@/components/auth/MarketplaceProtectedGuard';
 import ServicesDiscoveryClient from '@/components/discovery/ServicesDiscoveryClient';
 import { ArrowRightIcon } from '@/components/ui/Icons';
+import { LoadingState } from '@/components/ui';
 
-export const metadata: Metadata = {
-  title: 'Browse Services',
-  description:
-    'Explore local service categories on HandyNG across Jalingo, Taraba State and Nigeria.',
-};
+function ServicesContent() {
+  const searchParams = useSearchParams();
+  const [categories, setCategories] = useState<ServiceCategory[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
-async function getCategories(): Promise<{ categories: ServiceCategory[]; loadError: boolean }> {
-  try {
-    const categories = await fetchCategories();
-    return { categories, loadError: false };
-  } catch (err) {
-    if (err instanceof ApiRequestError) {
-      console.error('[services]', err.message);
-    }
-    return { categories: [], loadError: true };
-  }
-}
+  useEffect(() => {
+    let active = true;
+    fetchCategories()
+      .then((cats) => {
+        if (active) setCategories(cats);
+      })
+      .catch(() => {
+        if (active) setLoadError(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-export default async function ServicesPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string>>;
-}) {
-  const sp = await searchParams;
-  const { categories, loadError } = await getCategories();
+  const search =
+    searchParams.get('search') ??
+    searchParams.get('service') ??
+    searchParams.get('category') ??
+    '';
+  const location = searchParams.get('location') ?? '';
 
   return (
-    <PublicLayout>
-      {/* Page Header */}
-      <section className="border-b border-line bg-surface">
-        <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
-          <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-            <div className="max-w-2xl">
-              <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">
-                Browse Service Categories
-              </h1>
-              <p className="mt-2 text-sm sm:text-base text-ink-secondary leading-relaxed">
-                Select a trade category to see artisans offering services in that field, or filter
-                by keyword and preferred location.
-              </p>
-            </div>
-
-            <Link
-              href="/artisans"
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-line-strong bg-surface px-4 py-2.5 text-sm font-semibold text-ink hover:bg-brand-subtle hover:border-brand-border transition-colors self-start md:self-auto whitespace-nowrap"
-            >
-              <span>Browse Artisan Directory</span>
-              <ArrowRightIcon size={16} />
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Main Content */}
-      <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+    <MarketplaceProtectedGuard
+      title="Browse Services"
+      subtitle="Explore local service categories across Jalingo, Taraba State and Nigeria"
+      headerActions={
+        <Link
+          href="/artisans"
+          className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-canvas transition-colors"
+        >
+          <span>Browse Artisans Directory</span>
+          <ArrowRightIcon size={14} />
+        </Link>
+      }
+    >
+      {loading ? (
+        <LoadingState label="Loading service categories…" />
+      ) : (
         <ServicesDiscoveryClient
           categories={categories}
-          initialSearch={sp.search ?? sp.service ?? sp.category ?? ''}
-          initialLocation={sp.location ?? ''}
+          initialSearch={search}
+          initialLocation={location}
           loadError={loadError}
         />
-      </section>
-    </PublicLayout>
+      )}
+    </MarketplaceProtectedGuard>
+  );
+}
+
+export default function ServicesPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-canvas">
+          <LoadingState label="Loading services…" />
+        </div>
+      }
+    >
+      <ServicesContent />
+    </Suspense>
   );
 }

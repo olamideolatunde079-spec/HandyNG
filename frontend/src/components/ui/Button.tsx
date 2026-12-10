@@ -1,4 +1,5 @@
 import { ButtonHTMLAttributes, ReactNode } from 'react';
+import { Spinner } from './LoadingState';
 
 export type ButtonVariant =
   | 'primary'
@@ -63,9 +64,10 @@ export default function Button({
       {...props}
     >
       {loading ? (
-        <span
-          className="h-4 w-4 animate-spin motion-reduce:animate-none rounded-full border-2 border-current border-t-transparent shrink-0"
-          aria-hidden="true"
+        <Spinner
+          size="xs"
+          tone={variant === 'primary' || variant === 'danger' || variant === 'destructive' ? 'light' : 'brand'}
+          label="Loading"
         />
       ) : (
         leftIcon && <span className="shrink-0 flex items-center">{leftIcon}</span>

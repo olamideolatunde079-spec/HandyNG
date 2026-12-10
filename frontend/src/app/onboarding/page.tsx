@@ -40,7 +40,7 @@ import {
   getCapabilityDefinition,
 } from '@/types/capabilities';
 import { submitOnboardingProfile } from '@/services/capabilities';
-import { updateMyProfile, uploadAvatar } from '@/services/profile';
+import { uploadAvatar } from '@/services/profile';
 import { NIGERIA_STATES_SUGGESTIONS, TARABA_LOCATIONS } from '@/lib/categoryMedia';
 
 function CapabilityIcon({ id }: { id: CapabilityId }) {
@@ -173,83 +173,78 @@ export default function OnboardingPage() {
     setNotice('');
     setSubmitting(true);
     try {
-      if (token) {
-        await updateMyProfile(token, {
-          first_name: firstName.trim(),
-          last_name: lastName.trim(),
-          phone: phone.trim() || null,
-          state: stateName.trim() || null,
-          city: city.trim() || null,
-          address: address.trim() || null,
-        }).catch(() => null);
-        await refreshProfile();
-      }
-
       const combinedCaps = Array.from(
         new Set<CapabilityId>(['find_services', ...capabilities, ...selectedCaps])
       );
 
-      const res = await submitOnboardingProfile(token, {
-        personal: {
-          first_name: firstName.trim(),
-          last_name: lastName.trim(),
-          phone: phone.trim(),
-          state: stateName.trim(),
-          lga: lga.trim(),
-          city: city.trim(),
-          address: address.trim(),
-          avatar_selected: Boolean(profile?.avatar_url),
+      const res = await submitOnboardingProfile(
+        token,
+        {
+          personal: {
+            first_name: firstName.trim(),
+            last_name: lastName.trim(),
+            phone: phone.trim(),
+            state: stateName.trim(),
+            lga: lga.trim(),
+            city: city.trim(),
+            address: address.trim(),
+            avatar_selected: Boolean(profile?.avatar_url),
+          },
+          capabilities: combinedCaps,
+          setup: {
+            ...(selectedCaps.includes('offer_services')
+              ? {
+                  offer_services: {
+                    business_name: providerBizName.trim(),
+                    primary_category: providerCategory,
+                    years_experience: providerYears,
+                    bio: providerBio.trim(),
+                  },
+                }
+              : {}),
+            ...(selectedCaps.includes('find_employment')
+              ? {
+                  find_employment: {
+                    trade_focus: empTradeFocus.trim(),
+                    experience_level: empExpLevel,
+                    preferred_type: empType,
+                  },
+                }
+              : {}),
+            ...(selectedCaps.includes('hire_workers')
+              ? {
+                  hire_workers: {
+                    employer_name: hireEmployerName.trim(),
+                    hiring_need: hireNeed.trim(),
+                    location: hireLocation.trim(),
+                  },
+                }
+              : {}),
+            ...(selectedCaps.includes('business')
+              ? {
+                  business: {
+                    business_name: bizName.trim(),
+                    category: bizCategory,
+                    location: bizLocation.trim(),
+                    contact_phone: bizPhone.trim(),
+                  },
+                }
+              : {}),
+          },
         },
-        capabilities: combinedCaps,
-        setup: {
-          ...(selectedCaps.includes('offer_services')
-            ? {
-                offer_services: {
-                  business_name: providerBizName.trim(),
-                  primary_category: providerCategory,
-                  years_experience: providerYears,
-                  bio: providerBio.trim(),
-                },
-              }
-            : {}),
-          ...(selectedCaps.includes('find_employment')
-            ? {
-                find_employment: {
-                  trade_focus: empTradeFocus.trim(),
-                  experience_level: empExpLevel,
-                  preferred_type: empType,
-                },
-              }
-            : {}),
-          ...(selectedCaps.includes('hire_workers')
-            ? {
-                hire_workers: {
-                  employer_name: hireEmployerName.trim(),
-                  hiring_need: hireNeed.trim(),
-                  location: hireLocation.trim(),
-                },
-              }
-            : {}),
-          ...(selectedCaps.includes('business')
-            ? {
-                business: {
-                  business_name: bizName.trim(),
-                  category: bizCategory,
-                  location: bizLocation.trim(),
-                  contact_phone: bizPhone.trim(),
-                },
-              }
-            : {}),
-        },
-      });
+        profile?.user_id
+      );
 
+      await refreshProfile();
       setCompleted(true);
       setNotice(
-        selectedCaps.length > 0
-          ? res.message
-          : 'Your personal profile details have been updated on HandyNG.'
+        selectedCaps.includes('offer_services')
+          ? 'Your profile and Offer Services capability are now active! You can post services and receive requests in Provider Studio.'
+          : res.message || 'Your HandyNG account setup has been saved.'
       );
-      showToast({ message: 'Personal profile saved.', variant: 'success' });
+      showToast({ message: 'Account setup saved.', variant: 'success' });
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Unable to save onboarding details.');
     } finally {
       setSubmitting(false);
     }
@@ -862,9 +857,8 @@ export default function OnboardingPage() {
                 <div className="rounded-xl border border-brand-border bg-brand-subtle/50 p-4 text-xs text-ink-secondary flex items-start gap-2.5">
                   <ShieldCheckIcon size={16} className="mt-0.5 shrink-0 text-brand" />
                   <p>
-                    Your personal details save immediately to your account profile. Extended
-                    capability setup cards are validated here and ready for backend capability
-                    persistence endpoints.
+                    Your personal profile, selected capabilities, and provider workspace details will
+                    activate immediately when you save.
                   </p>
                 </div>
               )}
@@ -880,14 +874,26 @@ export default function OnboardingPage() {
                 </Button>
                 <div className="flex flex-wrap items-center gap-3">
                   {completed ? (
-                    <Button
-                      type="button"
-                      size="lg"
-                      onClick={() => router.push('/dashboard')}
-                      rightIcon={<ArrowRightIcon size={16} />}
-                    >
-                      Go to Account Hub
-                    </Button>
+                    <>
+                      {combinedActiveOrSelected.includes('offer_services') && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="lg"
+                          onClick={() => router.push('/artisan/services')}
+                        >
+                          Post My Services
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        size="lg"
+                        onClick={() => router.push('/dashboard')}
+                        rightIcon={<ArrowRightIcon size={16} />}
+                      >
+                        Go to Account Hub
+                      </Button>
+                    </>
                   ) : (
                     <Button
                       type="button"

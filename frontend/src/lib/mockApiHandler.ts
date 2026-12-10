@@ -30,6 +30,138 @@ interface ParsedUser {
   last_name: string;
 }
 
+import { CapabilityId, deriveCapabilitiesFromProfile } from '@/types/capabilities';
+import type { RequestQuotation } from '@/types/marketplace';
+import {
+  AdPlacementType,
+  AdvertisementRequest,
+  BUSINESS_SUBSCRIPTION_PLANS,
+  BusinessPlanId,
+  BusinessProfile,
+} from '@/types/opportunities';
+
+function computeBusinessQuotaState(
+  business: BusinessProfile | null,
+  advertisements: AdvertisementRequest[]
+): {
+  postsUsed: number;
+  postLimit: number;
+  isExpired: boolean;
+  canPost: boolean;
+  lockReason: string | null;
+} {
+  if (!business || !business.plan_id) {
+    return {
+      postsUsed: 0,
+      postLimit: 0,
+      isExpired: false,
+      canPost: false,
+      lockReason:
+        'Select a paid business subscription plan, submit payment details, and await administrator approval before posting advertisements.',
+    };
+  }
+
+  const periodStart = business.period_starts_at ?? '';
+  const postsUsed = advertisements.filter(
+    (a) =>
+      a.business_id === business.id &&
+      a.status !== 'rejected' &&
+      (!periodStart || a.submitted_at >= periodStart)
+  ).length;
+  const postLimit = business.post_limit ?? 0;
+  const isExpired = business.period_ends_at
+    ? Date.now() > Date.parse(business.period_ends_at)
+    : false;
+
+  if (business.status === 'suspended') {
+    return {
+      postsUsed,
+      postLimit,
+      isExpired,
+      canPost: false,
+      lockReason: 'Your business account is currently suspended. Contact administrator support.',
+    };
+  }
+  if (business.status === 'rejected') {
+    return {
+      postsUsed,
+      postLimit,
+      isExpired,
+      canPost: false,
+      lockReason:
+        business.admin_notes ||
+        'Your subscription request was rejected by an administrator. Update your payment details and re-submit.',
+    };
+  }
+  if (business.payment_status !== 'confirmed' || business.status !== 'active') {
+    return {
+      postsUsed,
+      postLimit,
+      isExpired,
+      canPost: false,
+      lockReason:
+        'Payment verification and administrator approval are required before your business can post advertisements.',
+    };
+  }
+  if (isExpired) {
+    return {
+      postsUsed,
+      postLimit,
+      isExpired: true,
+      canPost: false,
+      lockReason:
+        'Your current subscription period has ended. Renew or upgrade your plan to continue posting.',
+    };
+  }
+  if (postsUsed >= postLimit) {
+    return {
+      postsUsed,
+      postLimit,
+      isExpired: false,
+      canPost: false,
+      lockReason: `You have used all ${postLimit} advertisement posts included in your current period. Upgrade to a higher visibility plan for a higher post limit.`,
+    };
+  }
+
+  return {
+    postsUsed,
+    postLimit,
+    isExpired: false,
+    canPost: true,
+    lockReason: null,
+  };
+}
+
+function ensureArtisanProfile(
+  userId: string,
+  firstName: string,
+  lastName: string
+): ArtisanProfile {
+  const db = getMockDb();
+  let ap = db.artisanProfiles.find((a) => a.user_id === userId);
+  if (!ap) {
+    const now = new Date().toISOString();
+    ap = {
+      id: `art-${userId}`,
+      user_id: userId,
+      business_name: `${firstName} ${lastName}`.trim() || 'HandyNG Service Provider',
+      bio: null,
+      years_experience: null,
+      verification_status: 'pending',
+      verification_submitted_at: null,
+      verified_at: null,
+      service_radius: 15,
+      average_rating: 0,
+      total_reviews: 0,
+      completed_jobs: 0,
+      created_at: now,
+      updated_at: now,
+    };
+    db.artisanProfiles.push(ap);
+  }
+  return ap;
+}
+
 export function resolveUserFromAuth(authHeader?: string | null): ParsedUser | null {
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
@@ -61,29 +193,15 @@ export function resolveUserFromAuth(authHeader?: string | null): ParsedUser | nu
       city: null,
       state: null,
       address: null,
+      capabilities: role === 'artisan' ? ['find_services', 'offer_services'] : ['find_services'],
       created_at: now,
       updated_at: now,
     };
     db.profiles.push(prof);
   }
 
-  if (role === 'artisan' && !db.artisanProfiles.some((a) => a.user_id === id)) {
-    db.artisanProfiles.push({
-      id: `art-${id}`,
-      user_id: id,
-      business_name: `${first_name} ${last_name}`.trim(),
-      bio: null,
-      years_experience: null,
-      verification_status: 'pending',
-      verification_submitted_at: null,
-      verified_at: null,
-      service_radius: 15,
-      average_rating: 0,
-      total_reviews: 0,
-      completed_jobs: 0,
-      created_at: now,
-      updated_at: now,
-    });
+  if (role === 'artisan' || prof.capabilities?.includes('offer_services')) {
+    ensureArtisanProfile(id, prof.first_name, prof.last_name);
   }
 
   return { id, role: prof.role, email, first_name: prof.first_name, last_name: prof.last_name };
@@ -155,6 +273,113 @@ export function handleMockApiRequest(
       profile.updated_at = new Date().toISOString();
       return ok(profile, 'Profile updated');
     }
+  }
+
+  // ── Account Capabilities & Unified Onboarding ────────────────
+  if (path === '/users/me/capabilities' && upperMethod === 'POST') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    const profile = db.profiles.find((p) => p.user_id === user.id);
+    if (!profile) return fail(404, 'NOT_FOUND', 'Profile not found');
+
+    const incoming = Array.isArray(body.capabilities)
+      ? (body.capabilities as CapabilityId[])
+      : [];
+    const current = deriveCapabilitiesFromProfile(profile);
+    const merged = Array.from(new Set<CapabilityId>(['find_services', ...current, ...incoming]));
+    profile.capabilities = merged;
+    profile.updated_at = new Date().toISOString();
+
+    if (merged.includes('offer_services')) {
+      ensureArtisanProfile(user.id, profile.first_name, profile.last_name);
+    }
+
+    return ok({ profile, capabilities: merged }, 'Capabilities activated');
+  }
+
+  if (path.startsWith('/users/me/capabilities/') && upperMethod === 'DELETE') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    const profile = db.profiles.find((p) => p.user_id === user.id);
+    if (!profile) return fail(404, 'NOT_FOUND', 'Profile not found');
+
+    const capId = decodeURIComponent(path.slice('/users/me/capabilities/'.length)) as CapabilityId;
+    if (capId === 'find_services') {
+      return fail(400, 'BAD_REQUEST', 'Find Services is always enabled on every HandyNG account');
+    }
+
+    const current = deriveCapabilitiesFromProfile(profile);
+    const next = current.filter((c) => c !== capId);
+    if (!next.includes('find_services')) next.unshift('find_services');
+    profile.capabilities = next;
+    profile.updated_at = new Date().toISOString();
+
+    return ok({ profile, capabilities: next }, 'Capability deactivated');
+  }
+
+  if (path === '/onboarding' && upperMethod === 'POST') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    const profile = db.profiles.find((p) => p.user_id === user.id);
+    if (!profile) return fail(404, 'NOT_FOUND', 'Profile not found');
+
+    const personal = (body.personal && typeof body.personal === 'object'
+      ? body.personal
+      : {}) as Record<string, unknown>;
+    if (typeof personal.first_name === 'string' && personal.first_name.trim()) {
+      profile.first_name = personal.first_name.trim();
+    }
+    if (typeof personal.last_name === 'string' && personal.last_name.trim()) {
+      profile.last_name = personal.last_name.trim();
+    }
+    if (typeof personal.phone === 'string') {
+      profile.phone = personal.phone.trim() || null;
+    }
+    if (typeof personal.state === 'string') {
+      profile.state = personal.state.trim() || null;
+    }
+    if (typeof personal.lga === 'string') {
+      profile.lga = personal.lga.trim() || null;
+    }
+    if (typeof personal.city === 'string') {
+      profile.city = personal.city.trim() || null;
+    }
+    if (typeof personal.address === 'string') {
+      profile.address = personal.address.trim() || null;
+    }
+
+    const incomingCaps = Array.isArray(body.capabilities)
+      ? (body.capabilities as CapabilityId[])
+      : [];
+    const currentCaps = deriveCapabilitiesFromProfile(profile);
+    const mergedCaps = Array.from(
+      new Set<CapabilityId>(['find_services', ...currentCaps, ...incomingCaps])
+    );
+    profile.capabilities = mergedCaps;
+    profile.updated_at = new Date().toISOString();
+
+    if (mergedCaps.includes('offer_services')) {
+      const ap = ensureArtisanProfile(user.id, profile.first_name, profile.last_name);
+      const setup = (body.setup && typeof body.setup === 'object'
+        ? body.setup
+        : {}) as Record<string, unknown>;
+      const offerSetup = (setup.offer_services && typeof setup.offer_services === 'object'
+        ? setup.offer_services
+        : {}) as Record<string, unknown>;
+      if (typeof offerSetup.business_name === 'string' && offerSetup.business_name.trim()) {
+        ap.business_name = offerSetup.business_name.trim();
+      }
+      if (typeof offerSetup.bio === 'string' && offerSetup.bio.trim()) {
+        ap.bio = offerSetup.bio.trim();
+      }
+      if (offerSetup.years_experience !== undefined && offerSetup.years_experience !== '') {
+        const yrs = Number(offerSetup.years_experience);
+        if (!Number.isNaN(yrs)) ap.years_experience = yrs;
+      }
+      ap.updated_at = new Date().toISOString();
+    }
+
+    return ok({ profile, capabilities: mergedCaps }, 'Onboarding profile and capabilities saved');
   }
 
   // ── Artisans ─────────────────────────────────────────────────
@@ -402,15 +627,34 @@ export function handleMockApiRequest(
   if (path === '/services/me' && upperMethod === 'GET') {
     const user = resolveUserFromAuth(authHeader);
     if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
-    const ap = db.artisanProfiles.find((a) => a.user_id === user.id);
+    const prof = db.profiles.find((p) => p.user_id === user.id);
+    const ap =
+      db.artisanProfiles.find((a) => a.user_id === user.id) ??
+      (prof?.capabilities?.includes('offer_services')
+        ? ensureArtisanProfile(user.id, prof.first_name, prof.last_name)
+        : null);
     if (!ap) return fail(404, 'ARTISAN_PROFILE_NOT_FOUND', 'Artisan profile not found');
-    return ok(db.services.filter((s) => s.artisan_id === ap.id));
+    const enriched = db.services
+      .filter((s) => s.artisan_id === ap.id)
+      .map((s) => {
+        const cat = SEED_CATEGORIES.find((c) => c.id === s.category_id);
+        return {
+          ...s,
+          service_categories: cat ? { name: cat.name, icon: cat.icon } : null,
+        };
+      });
+    return ok(enriched);
   }
 
   if (path === '/services' && upperMethod === 'POST') {
     const user = resolveUserFromAuth(authHeader);
     if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
-    const ap = db.artisanProfiles.find((a) => a.user_id === user.id);
+    const prof = db.profiles.find((p) => p.user_id === user.id);
+    const ap =
+      db.artisanProfiles.find((a) => a.user_id === user.id) ??
+      (prof?.capabilities?.includes('offer_services')
+        ? ensureArtisanProfile(user.id, prof.first_name, prof.last_name)
+        : null);
     if (!ap) return fail(404, 'ARTISAN_PROFILE_NOT_FOUND', 'Artisan profile not found');
 
     const now = new Date().toISOString();
@@ -428,7 +672,15 @@ export function handleMockApiRequest(
       updated_at: now,
     };
     db.services.push(created);
-    return ok(created, 'Service created', 201);
+    const cat = SEED_CATEGORIES.find((c) => c.id === created.category_id);
+    return ok(
+      {
+        ...created,
+        service_categories: cat ? { name: cat.name, icon: cat.icon } : null,
+      },
+      'Service created',
+      201
+    );
   }
 
   if (path.startsWith('/services/') && (upperMethod === 'PATCH' || upperMethod === 'DELETE')) {
@@ -446,7 +698,14 @@ export function handleMockApiRequest(
     const existing = db.services.find((s) => s.id === id && s.artisan_id === ap.id);
     if (!existing) return fail(404, 'NOT_FOUND', 'Service not found');
     Object.assign(existing, body, { updated_at: new Date().toISOString() });
-    return ok(existing, 'Service updated');
+    const cat = SEED_CATEGORIES.find((c) => c.id === existing.category_id);
+    return ok(
+      {
+        ...existing,
+        service_categories: cat ? { name: cat.name, icon: cat.icon } : null,
+      },
+      'Service updated'
+    );
   }
 
   // ── Service Requests ─────────────────────────────────────────
@@ -530,6 +789,108 @@ export function handleMockApiRequest(
       };
       db.requests.unshift(created);
       return ok(created, 'Service request created', 201);
+    }
+  }
+
+  // ── Request Quotations & Messages ────────────────────────────
+  if (path.startsWith('/requests/') && path.endsWith('/quotations')) {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    const reqId = path.slice('/requests/'.length, -'/quotations'.length);
+    const reqItem = db.requests.find((r) => r.id === reqId);
+    if (!reqItem) return fail(404, 'NOT_FOUND', 'Request not found');
+
+    if (upperMethod === 'GET') {
+      const list = db.quotations
+        .filter((q) => q.request_id === reqId)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return ok(list);
+    }
+
+    if (upperMethod === 'POST') {
+      const now = new Date().toISOString();
+      const amount = Number(body.amount_ngn ?? 0);
+      if (!amount || amount <= 0) {
+        return fail(400, 'BAD_REQUEST', 'Quotation amount must be greater than zero');
+      }
+      const created: RequestQuotation = {
+        id: `qt-${Date.now()}`,
+        request_id: reqId,
+        artisan_id: reqItem.artisan_id,
+        amount_ngn: amount,
+        materials_included: Boolean(body.materials_included),
+        estimated_duration: String(body.estimated_duration ?? 'Same day'),
+        breakdown: String(body.breakdown ?? 'Labour and inspection'),
+        notes: body.notes ? String(body.notes) : null,
+        status: 'pending',
+        created_at: now,
+        updated_at: now,
+      };
+      db.quotations.unshift(created);
+      reqItem.estimated_price = amount;
+      reqItem.updated_at = now;
+      return ok(created, 'Quotation sent to customer', 201);
+    }
+  }
+
+  if (path.startsWith('/quotations/') && upperMethod === 'PATCH') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    const qId = path.slice('/quotations/'.length);
+    const quote = db.quotations.find((q) => q.id === qId);
+    if (!quote) return fail(404, 'NOT_FOUND', 'Quotation not found');
+
+    const decision = body.status === 'accepted' ? 'accepted' : 'declined';
+    const now = new Date().toISOString();
+    quote.status = decision;
+    quote.updated_at = now;
+
+    if (decision === 'accepted') {
+      const reqItem = db.requests.find((r) => r.id === quote.request_id);
+      if (reqItem) {
+        reqItem.estimated_price = quote.amount_ngn;
+        if (reqItem.status === 'pending') {
+          reqItem.status = 'accepted';
+        }
+        reqItem.updated_at = now;
+      }
+    }
+    return ok(quote, `Quotation ${decision}`);
+  }
+
+  if (path.startsWith('/requests/') && path.endsWith('/messages')) {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    const reqId = path.slice('/requests/'.length, -'/messages'.length);
+    const reqItem = db.requests.find((r) => r.id === reqId);
+    if (!reqItem) return fail(404, 'NOT_FOUND', 'Request not found');
+
+    if (upperMethod === 'GET') {
+      const msgs = db.messages
+        .filter((m) => m.request_id === reqId)
+        .sort((a, b) => a.created_at.localeCompare(b.created_at));
+      return ok(msgs);
+    }
+
+    if (upperMethod === 'POST') {
+      const text = typeof body.body === 'string' ? body.body.trim() : '';
+      if (!text) return fail(400, 'BAD_REQUEST', 'Message text is required');
+      const art = db.artisanProfiles.find((a) => a.id === reqItem.artisan_id);
+      const isProvider = art?.user_id === user.id;
+      const now = new Date().toISOString();
+      const created = {
+        id: `msg-${Date.now()}`,
+        request_id: reqId,
+        sender_id: user.id,
+        sender_role: (isProvider ? 'provider' : 'customer') as 'customer' | 'provider',
+        sender_name: isProvider
+          ? art?.business_name || `${user.first_name} ${user.last_name}`.trim()
+          : `${user.first_name} ${user.last_name}`.trim(),
+        body: text,
+        created_at: now,
+      };
+      db.messages.push(created);
+      return ok(created, 'Message sent', 201);
     }
   }
 
@@ -717,6 +1078,384 @@ export function handleMockApiRequest(
       }
       return ok(vr, 'Verification reviewed');
     }
+  }
+
+  // ── Published Ads (Ranked by Visibility Tier) ────────────────
+  if (path === '/ads/published' && upperMethod === 'GET') {
+    const published = db.advertisements
+      .filter((a) => a.status === 'published')
+      .sort(
+        (a, b) =>
+          (b.visibility_rank ?? 1) - (a.visibility_rank ?? 1) ||
+          b.submitted_at.localeCompare(a.submitted_at)
+      );
+    return ok(published);
+  }
+
+  // ── Business Workspace & Paid Subscriptions ──────────────────
+  if (path === '/business/me') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+
+    if (upperMethod === 'GET') {
+      const biz = db.businesses.find((b) => b.user_id === user.id) ?? null;
+      const quota = computeBusinessQuotaState(biz, db.advertisements);
+      if (biz) {
+        biz.posts_used_in_period = quota.postsUsed;
+        biz.active_ads_count = db.advertisements.filter(
+          (a) => a.business_id === biz.id && a.status === 'published'
+        ).length;
+      }
+      const ads = biz
+        ? db.advertisements
+            .filter((a) => a.business_id === biz.id)
+            .sort((a, b) => b.submitted_at.localeCompare(a.submitted_at))
+        : [];
+      return ok({
+        business: biz,
+        ads,
+        can_post: quota.canPost,
+        lock_reason: quota.lockReason,
+        posts_used: quota.postsUsed,
+        post_limit: quota.postLimit,
+        is_expired: quota.isExpired,
+        plans: BUSINESS_SUBSCRIPTION_PLANS,
+      });
+    }
+
+    if (upperMethod === 'PUT' || upperMethod === 'PATCH') {
+      const now = new Date().toISOString();
+      let biz = db.businesses.find((b) => b.user_id === user.id);
+      const name = String(body.name ?? '').trim();
+      const category = String(body.category ?? '').trim();
+      const location = String(body.location ?? '').trim();
+      const contactPhone = String(body.contact_phone ?? '').trim();
+      const description = String(body.description ?? '').trim();
+
+      if (!name || !location || !contactPhone) {
+        return fail(400, 'BAD_REQUEST', 'Store name, shop location, and business phone are required');
+      }
+
+      if (!biz) {
+        biz = {
+          id: `biz-${user.id}-${Date.now()}`,
+          user_id: user.id,
+          name,
+          category: category || 'Local Supplier & Retail',
+          owner_name: `${user.first_name} ${user.last_name}`.trim() || 'Business Owner',
+          location,
+          city: String(body.city ?? 'Jalingo').trim() || 'Jalingo',
+          state: String(body.state ?? 'Taraba').trim() || 'Taraba',
+          description,
+          contact_phone: contactPhone,
+          contact_email: body.contact_email ? String(body.contact_email).trim() : null,
+          logo_url: typeof body.logo_url === 'string' ? body.logo_url : null,
+          status: 'pending_review',
+          active_ads_count: 0,
+          plan_id: null,
+          plan_name: null,
+          plan_price_ngn: 0,
+          visibility_tier: 'standard',
+          visibility_rank: 1,
+          post_limit: 0,
+          posts_used_in_period: 0,
+          period_duration_days: 0,
+          period_starts_at: null,
+          period_ends_at: null,
+          payment_status: 'awaiting_payment',
+          payment_reference: null,
+          payment_method: null,
+          admin_notes: null,
+          created_at: now,
+          is_demonstration: false,
+        };
+        db.businesses.unshift(biz);
+      } else {
+        biz.name = name;
+        biz.category = category || biz.category;
+        biz.location = location;
+        if (typeof body.city === 'string' && body.city.trim()) biz.city = body.city.trim();
+        if (typeof body.state === 'string' && body.state.trim()) biz.state = body.state.trim();
+        biz.description = description;
+        biz.contact_phone = contactPhone;
+        biz.contact_email = body.contact_email ? String(body.contact_email).trim() : null;
+        if (typeof body.logo_url === 'string' || body.logo_url === null) {
+          biz.logo_url = body.logo_url as string | null;
+        }
+      }
+      return ok(biz, 'Business profile saved');
+    }
+  }
+
+  if (path === '/business/subscribe' && upperMethod === 'POST') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+
+    const planId = String(body.plan_id ?? '') as BusinessPlanId;
+    const plan = BUSINESS_SUBSCRIPTION_PLANS.find((p) => p.id === planId);
+    if (!plan) return fail(400, 'BAD_REQUEST', 'Select a valid business visibility plan');
+
+    const paymentRef = String(body.payment_reference ?? '').trim();
+    if (!paymentRef) {
+      return fail(400, 'BAD_REQUEST', 'Enter your payment or bank transfer reference to submit for verification');
+    }
+
+    const name = String(body.name ?? '').trim();
+    const location = String(body.location ?? '').trim();
+    const contactPhone = String(body.contact_phone ?? '').trim();
+    if (!name || !location || !contactPhone) {
+      return fail(400, 'BAD_REQUEST', 'Business name, shop address, and phone number are required');
+    }
+
+    const now = new Date().toISOString();
+    let biz = db.businesses.find((b) => b.user_id === user.id);
+    if (!biz) {
+      biz = {
+        id: `biz-${user.id}-${Date.now()}`,
+        user_id: user.id,
+        name,
+        category: String(body.category ?? 'Local Supplier & Retail').trim() || 'Local Supplier & Retail',
+        owner_name: `${user.first_name} ${user.last_name}`.trim() || 'Business Owner',
+        location,
+        city: String(body.city ?? 'Jalingo').trim() || 'Jalingo',
+        state: String(body.state ?? 'Taraba').trim() || 'Taraba',
+        description: String(body.description ?? '').trim(),
+        contact_phone: contactPhone,
+        contact_email: body.contact_email ? String(body.contact_email).trim() : null,
+        logo_url: typeof body.logo_url === 'string' ? body.logo_url : null,
+        status: 'pending_review',
+        active_ads_count: 0,
+        created_at: now,
+        is_demonstration: false,
+      };
+      db.businesses.unshift(biz);
+    } else {
+      biz.name = name;
+      if (typeof body.category === 'string' && body.category.trim()) biz.category = body.category.trim();
+      biz.location = location;
+      if (typeof body.description === 'string') biz.description = body.description.trim();
+      biz.contact_phone = contactPhone;
+      if (body.contact_email !== undefined) {
+        biz.contact_email = body.contact_email ? String(body.contact_email).trim() : null;
+      }
+    }
+
+    // Apply selected subscription tier in pending approval & payment verification state
+    biz.plan_id = plan.id;
+    biz.plan_name = plan.name;
+    biz.plan_price_ngn = plan.price_ngn;
+    biz.visibility_tier = plan.visibility_tier;
+    biz.visibility_rank = plan.visibility_rank;
+    biz.post_limit = plan.post_limit;
+    biz.period_duration_days = plan.duration_days;
+    biz.period_starts_at = null;
+    biz.period_ends_at = null;
+    biz.posts_used_in_period = 0;
+    biz.payment_status = 'payment_verification_pending';
+    biz.payment_reference = paymentRef;
+    biz.payment_method = String(body.payment_method ?? 'Bank Transfer').trim() || 'Bank Transfer';
+    biz.status = 'pending_review';
+    biz.admin_notes = `Subscribed to ${plan.name} (₦${plan.price_ngn.toLocaleString()}). Awaiting admin payment verification & approval.`;
+
+    return ok(
+      biz,
+      `Submitted ${plan.name} subscription (${paymentRef}). Ad posting unlocks once an administrator confirms payment and approves your business.`,
+      201
+    );
+  }
+
+  if (path === '/business/ads') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    const biz = db.businesses.find((b) => b.user_id === user.id) ?? null;
+
+    if (upperMethod === 'GET') {
+      if (!biz) return ok([]);
+      return ok(
+        db.advertisements
+          .filter((a) => a.business_id === biz.id)
+          .sort((a, b) => b.submitted_at.localeCompare(a.submitted_at))
+      );
+    }
+
+    if (upperMethod === 'POST') {
+      const quota = computeBusinessQuotaState(biz, db.advertisements);
+      if (!biz || !quota.canPost) {
+        return fail(403, 'SUBSCRIPTION_REQUIRED', quota.lockReason ?? 'Active paid and admin-approved subscription required.');
+      }
+
+      const title = String(body.title ?? '').trim();
+      if (!title) return fail(400, 'BAD_REQUEST', 'Advertisement title is required');
+
+      const now = new Date().toISOString();
+      const plan = BUSINESS_SUBSCRIPTION_PLANS.find((p) => p.id === biz.plan_id);
+      const created: AdvertisementRequest = {
+        id: `ad-${Date.now()}`,
+        business_id: biz.id,
+        business_name: biz.name,
+        contact_name: String(body.contact_name ?? biz.owner_name).trim() || biz.owner_name,
+        contact_phone: String(body.contact_phone ?? biz.contact_phone).trim() || biz.contact_phone,
+        contact_email: body.contact_email
+          ? String(body.contact_email).trim()
+          : biz.contact_email,
+        ad_type: (body.ad_type as AdPlacementType) || 'shop_spotlight',
+        title,
+        headline: String(body.headline ?? title).trim() || title,
+        description: String(body.description ?? '').trim(),
+        banner_url: typeof body.banner_url === 'string' ? body.banner_url : null,
+        target_location: String(body.target_location ?? biz.location).trim() || biz.location,
+        duration_label: plan?.duration_label ?? `${biz.period_duration_days ?? 30} days`,
+        fee_ngn: biz.plan_price_ngn ?? 0,
+        plan_id: biz.plan_id ?? null,
+        visibility_tier: biz.visibility_tier ?? 'standard',
+        visibility_rank: biz.visibility_rank ?? 1,
+        submitted_at: now,
+        scheduled_start: body.scheduled_start ? String(body.scheduled_start) : null,
+        expires_at: biz.period_ends_at ?? null,
+        payment_status: 'confirmed',
+        status: 'pending',
+        admin_notes: null,
+        is_demonstration: false,
+      };
+
+      db.advertisements.unshift(created);
+      biz.posts_used_in_period = quota.postsUsed + 1;
+      return ok(created, 'Advertisement submitted for administrator review & publication', 201);
+    }
+  }
+
+  // ── Admin Businesses & Advertisements Moderation ─────────────
+  if (path === '/admin/businesses' && upperMethod === 'GET') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    if (user.role !== 'admin') return fail(403, 'FORBIDDEN', 'Admin access required');
+
+    const sorted = [...db.businesses].map((biz) => {
+      const quota = computeBusinessQuotaState(biz, db.advertisements);
+      return {
+        ...biz,
+        posts_used_in_period: quota.postsUsed,
+        active_ads_count: db.advertisements.filter(
+          (a) => a.business_id === biz.id && a.status === 'published'
+        ).length,
+      };
+    });
+    return ok(sorted);
+  }
+
+  if (path.startsWith('/admin/businesses/') && upperMethod === 'PATCH') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    if (user.role !== 'admin') return fail(403, 'FORBIDDEN', 'Admin access required');
+
+    const id = decodeURIComponent(path.slice('/admin/businesses/'.length));
+    const biz = db.businesses.find((b) => b.id === id);
+    if (!biz) return fail(404, 'NOT_FOUND', 'Business not found');
+
+    const action = String(body.action ?? '');
+    const notes = typeof body.admin_notes === 'string' && body.admin_notes.trim()
+      ? body.admin_notes.trim()
+      : null;
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+
+    if (action === 'approve' || action === 'approve_and_confirm_payment') {
+      if (!biz.plan_id) {
+        return fail(400, 'BAD_REQUEST', 'Business must select a subscription plan before activation');
+      }
+      const plan = BUSINESS_SUBSCRIPTION_PLANS.find((p) => p.id === biz.plan_id);
+      const days = plan?.duration_days ?? biz.period_duration_days ?? 30;
+      biz.payment_status = 'confirmed';
+      biz.status = 'active';
+      biz.period_starts_at = nowIso;
+      biz.period_ends_at = new Date(nowMs + days * 86_400_000).toISOString();
+      biz.posts_used_in_period = 0;
+      biz.admin_notes =
+        notes ?? `Payment confirmed and ${biz.plan_name ?? 'subscription'} approved (${biz.post_limit ?? 0} posts / ${days} days).`;
+      return ok(biz, `Approved "${biz.name}" — posting unlocked for ${days} days`);
+    }
+
+    if (action === 'reject') {
+      biz.status = 'rejected';
+      biz.admin_notes = notes ?? 'Subscription payment or store details rejected by administrator.';
+      return ok(biz, `Rejected "${biz.name}"`);
+    }
+
+    if (action === 'suspend') {
+      biz.status = 'suspended';
+      biz.admin_notes = notes ?? 'Business account suspended by administrator.';
+      return ok(biz, `Suspended "${biz.name}"`);
+    }
+
+    return fail(400, 'BAD_REQUEST', 'Unsupported business moderation action');
+  }
+
+  if (path === '/admin/advertisements' && upperMethod === 'GET') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    if (user.role !== 'admin') return fail(403, 'FORBIDDEN', 'Admin access required');
+
+    const list = [...db.advertisements].sort(
+      (a, b) =>
+        (b.visibility_rank ?? 1) - (a.visibility_rank ?? 1) ||
+        b.submitted_at.localeCompare(a.submitted_at)
+    );
+    return ok(list);
+  }
+
+  if (path.startsWith('/admin/advertisements/') && upperMethod === 'PATCH') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    if (user.role !== 'admin') return fail(403, 'FORBIDDEN', 'Admin access required');
+
+    const id = decodeURIComponent(path.slice('/admin/advertisements/'.length));
+    const ad = db.advertisements.find((a) => a.id === id);
+    if (!ad) return fail(404, 'NOT_FOUND', 'Advertisement not found');
+
+    const action = String(body.action ?? '');
+    const notes = typeof body.admin_notes === 'string' && body.admin_notes.trim()
+      ? body.admin_notes.trim()
+      : null;
+    const nowIso = new Date().toISOString();
+
+    if (action === 'confirm_payment') {
+      ad.payment_status = 'confirmed';
+      if (ad.status === 'awaiting_payment' || ad.status === 'payment_verification_pending') {
+        ad.status = 'approved';
+      }
+      if (notes) ad.admin_notes = notes;
+      return ok(ad, `Confirmed payment for "${ad.title}"`);
+    }
+
+    if (action === 'publish') {
+      ad.payment_status = 'confirmed';
+      ad.status = 'published';
+      ad.scheduled_start = ad.scheduled_start ?? nowIso;
+      if (notes) ad.admin_notes = notes;
+      const biz = db.businesses.find((b) => b.id === ad.business_id);
+      if (biz) {
+        biz.active_ads_count = db.advertisements.filter(
+          (a) => a.business_id === biz.id && a.status === 'published'
+        ).length;
+      }
+      return ok(ad, `Approved and published "${ad.title}"`);
+    }
+
+    if (action === 'reject') {
+      ad.status = 'rejected';
+      ad.admin_notes = notes ?? 'Rejected by administrator.';
+      const biz = db.businesses.find((b) => b.id === ad.business_id);
+      if (biz) {
+        const quota = computeBusinessQuotaState(biz, db.advertisements);
+        biz.posts_used_in_period = quota.postsUsed;
+        biz.active_ads_count = db.advertisements.filter(
+          (a) => a.business_id === biz.id && a.status === 'published'
+        ).length;
+      }
+      return ok(ad, `Rejected "${ad.title}"`);
+    }
+
+    return fail(400, 'BAD_REQUEST', 'Unsupported advertisement moderation action');
   }
 
   return fail(404, 'NOT_FOUND', `Route not found: ${upperMethod} ${path}`);

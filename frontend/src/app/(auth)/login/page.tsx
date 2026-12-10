@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, FormEvent, Suspense } from 'react';
+import { useState, useEffect, FormEvent, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
@@ -8,6 +8,7 @@ import { getSupabaseClient } from '@/lib/supabase';
 import Input from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import Alert from '@/components/ui/Alert';
+import { LoadingState } from '@/components/ui/LoadingState';
 import { EyeIcon, EyeOffIcon } from '@/components/ui/Icons';
 
 // ── Types ──────────────────────────────────────────────────────
@@ -69,7 +70,13 @@ function validate(fields: FormFields): FormErrors {
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { signIn } = useAuth();
+  const { user, profile, signIn } = useAuth();
+
+  useEffect(() => {
+    if (user && profile) {
+      router.replace(profile.role === 'admin' ? '/admin' : '/dashboard');
+    }
+  }, [user, profile, router]);
 
   const justRegistered = searchParams.get('registered') === '1';
   const requestedRedirect = searchParams.get('redirect');
@@ -248,8 +255,8 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="rounded-2xl bg-surface border border-line shadow-card p-8 flex justify-center">
-          <span className="h-6 w-6 animate-spin rounded-full border-2 border-brand border-t-transparent" />
+        <div className="rounded-2xl bg-surface border border-line shadow-card p-6">
+          <LoadingState label="Loading login…" className="py-4" />
         </div>
       }
     >

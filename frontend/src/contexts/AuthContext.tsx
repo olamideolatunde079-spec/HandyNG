@@ -13,6 +13,11 @@ import {
 
 import { Session, User, AuthError } from '@supabase/supabase-js';
 import { getSupabaseClient } from '@/lib/supabase';
+import { fetchMyProfile } from '@/services/profile';
+import {
+  activateAccountCapabilities,
+  readStoredCapabilities,
+} from '@/services/capabilities';
 import { UserRole } from '@/types/database';
 import { CapabilityId, deriveCapabilitiesFromProfile } from '@/types/capabilities';
 import { ALL_ADMIN_PERMISSIONS, AdminPermission, AdminTier } from '@/types/marketplace';
@@ -94,21 +99,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Fetch profile separately from authentication events.
   const fetchProfile = useCallback(
-    async (userId: string): Promise<AuthProfile | null> => {
-      const { data, error } = await getSupabaseClient()
-        .from('profiles')
-        .select(
-          'id, user_id, first_name, last_name, role, avatar_url, phone, city, state, address'
-        )
-        .eq('user_id', userId)
-        .single();
+    async (userId: string, accessToken?: string | null): Promise<AuthProfile | null> => {
+      let resolved: AuthProfile | null = null;
 
-      if (error || !data) {
-        console.error('Could not load user profile:', error?.message);
-        return null;
+      if (accessToken) {
+        try {
+          const apiProfile = await fetchMyProfile(accessToken);
+          resolved = apiProfile as AuthProfile;
+        } catch {
+          // Fallback to Supabase table lookup below
+        }
       }
 
-      return data as AuthProfile;
+      if (!resolved) {
+        const { data, error } = await getSupabaseClient()
+          .from('profiles')
+          .select(
+            'id, user_id, first_name, last_name, role, avatar_url, phone, city, state, address'
+          )
+          .eq('user_id', userId)
+          .single();
+
+        if (error || !data) {
+          console.error('Could not load user profile:', error?.message);
+          return null;
+        }
+        resolved = data as AuthProfile;
+      }
+
+      const storedCaps = readStoredCapabilities(userId);
+      if (storedCaps && storedCaps.length > 0) {
+        const merged = Array.from(
+          new Set<CapabilityId>([
+            ...(resolved.capabilities ?? []),
+            ...storedCaps,
+          ])
+        );
+        const serverMissing = merged.some(
+          (cap) => !(resolved?.capabilities ?? []).includes(cap)
+        );
+        resolved = { ...resolved, capabilities: merged };
+        if (serverMissing && accessToken) {
+          void activateAccountCapabilities(accessToken, merged, userId).catch(() => null);
+        }
+      }
+
+      return resolved;
     },
     []
   );
@@ -119,14 +155,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (!userId) return;
 
-    const profile = await fetchProfile(userId);
+    const profile = await fetchProfile(userId, state.session?.access_token);
 
     setState((prev) => {
       if (prev.user?.id !== userId) return prev;
 
       return { ...prev, profile };
     });
-  }, [state.user?.id, fetchProfile]);
+  }, [state.user?.id, state.session?.access_token, fetchProfile]);
 
   // ── Authentication initialization ────────────────────────────
 
@@ -203,6 +239,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const userId = state.user?.id;
+    const accessToken = state.session?.access_token;
 
     if (!userId) {
       setState((prev) => ({
@@ -215,7 +252,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     let active = true;
 
-    fetchProfile(userId).then((profile) => {
+    fetchProfile(userId, accessToken).then((profile) => {
       if (!active) return;
 
       setState((prev) => {
@@ -228,7 +265,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [state.user?.id, fetchProfile]);
+  }, [state.user?.id, state.session?.access_token, fetchProfile]);
 
   // ── Registration ─────────────────────────────────────────────
 

@@ -1,21 +1,6 @@
+import { api } from '@/lib/api';
+import type { RequestMessage } from '@/lib/mockStore';
 import type { DisputeRecord, RequestAttachment, RequestQuotation } from '@/types/marketplace';
-
-const DEMO_QUOTATIONS: RequestQuotation[] = [
-  {
-    id: 'qt-1',
-    request_id: 'req-1',
-    artisan_id: 'art-1',
-    amount_ngn: 18500,
-    materials_included: true,
-    estimated_duration: '2 – 3 hours',
-    breakdown:
-      'Includes replacement PVC elbow joint, PTFE seal tape, sink trap inspection, and labour.',
-    notes: 'Available same afternoon in Jalingo once confirmed.',
-    status: 'accepted',
-    created_at: '2026-02-18T09:15:00.000Z',
-    updated_at: '2026-02-18T11:00:00.000Z',
-  },
-];
 
 const DEMO_ATTACHMENTS: RequestAttachment[] = [
   {
@@ -58,58 +43,83 @@ export const DEMO_DISPUTES: DisputeRecord[] = [
   },
 ];
 
-export function getQuotationsForRequest(requestId: string): RequestQuotation[] {
-  const matched = DEMO_QUOTATIONS.filter((q) => q.request_id === requestId);
-  if (matched.length > 0) return matched;
-  return [
-    {
-      id: `qt-preview-${requestId}`,
-      request_id: requestId,
-      artisan_id: 'art-preview',
-      amount_ngn: 15000,
-      materials_included: false,
-      estimated_duration: 'Half day (3 – 4 hours)',
-      breakdown: 'Standard inspection, fault isolation, and workmanship.',
-      notes: 'Materials billed separately if replacements are required on site.',
-      status: 'pending',
-      created_at: '2026-02-19T10:00:00.000Z',
-      updated_at: '2026-02-19T10:00:00.000Z',
-    },
-  ];
-}
-
 export function getAttachmentsForRequest(): RequestAttachment[] {
   return DEMO_ATTACHMENTS.map((a) => ({ ...a }));
 }
 
-export async function submitQuotationPreview(_input: {
-  request_id: string;
-  amount_ngn: number;
-  materials_included: boolean;
-  estimated_duration: string;
-  breakdown: string;
-  notes?: string;
-}): Promise<{ ok: false; persisted: false; unavailable: true; message: string }> {
+export async function fetchQuotationsForRequest(
+  token: string,
+  requestId: string
+): Promise<RequestQuotation[]> {
+  const res = await api.get<RequestQuotation[]>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/quotations`,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  return res.data;
+}
+
+export async function submitQuotation(
+  token: string,
+  input: {
+    request_id: string;
+    amount_ngn: number;
+    materials_included: boolean;
+    estimated_duration: string;
+    breakdown: string;
+    notes?: string;
+  }
+): Promise<{ ok: true; quotation: RequestQuotation; message: string }> {
+  const res = await api.post<RequestQuotation>(
+    `/api/v1/requests/${encodeURIComponent(input.request_id)}/quotations`,
+    input,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
   return {
-    ok: false,
-    persisted: false,
-    unavailable: true,
-    message:
-      'Quotation persistence requires the backend quotations endpoint. Preview updated in this view.',
+    ok: true,
+    quotation: res.data,
+    message: res.message || 'Quotation sent to customer.',
   };
 }
 
-export async function respondToQuotationPreview(
-  _quotationId: string,
-  _decision: 'accepted' | 'declined'
-): Promise<{ ok: false; persisted: false; unavailable: true; message: string }> {
+export async function respondToQuotation(
+  token: string,
+  quotationId: string,
+  decision: 'accepted' | 'declined'
+): Promise<{ ok: true; quotation: RequestQuotation; message: string }> {
+  const res = await api.patch<RequestQuotation>(
+    `/api/v1/quotations/${encodeURIComponent(quotationId)}`,
+    { status: decision },
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
   return {
-    ok: false,
-    persisted: false,
-    unavailable: true,
-    message:
-      'Quotation acceptance/decline persistence will connect to the backend quotations API.',
+    ok: true,
+    quotation: res.data,
+    message: res.message || `Quotation ${decision}.`,
   };
+}
+
+export async function fetchRequestMessages(
+  token: string,
+  requestId: string
+): Promise<RequestMessage[]> {
+  const res = await api.get<RequestMessage[]>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/messages`,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  return res.data;
+}
+
+export async function sendRequestMessage(
+  token: string,
+  requestId: string,
+  body: string
+): Promise<RequestMessage> {
+  const res = await api.post<RequestMessage>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/messages`,
+    { body },
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  return res.data;
 }
 
 export async function submitDisputePreview(_input: {

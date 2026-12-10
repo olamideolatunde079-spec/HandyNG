@@ -1,9 +1,13 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArtisanProfile, PricingType, Service } from '@/types/database';
-import { getPublishedAdvertisements } from '@/services/opportunities';
+import {
+  fetchPublishedAdvertisements,
+  getPublishedAdvertisements,
+} from '@/services/opportunities';
+import type { AdvertisementRequest } from '@/types/opportunities';
 import {
   Badge,
   Card,
@@ -78,11 +82,21 @@ export default function CategoryDetailClient({
   const [sortBy, setSortBy] = useState<'rating' | 'price_asc' | 'price_desc'>('rating');
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [page, setPage] = useState(1);
+  const [publishedAds, setPublishedAds] = useState<AdvertisementRequest[]>(() =>
+    getPublishedAdvertisements()
+  );
 
-  const sponsoredAd = useMemo(() => {
-    const ads = getPublishedAdvertisements();
-    return ads[0] ?? null;
+  useEffect(() => {
+    let active = true;
+    fetchPublishedAdvertisements().then((ads) => {
+      if (active && ads.length > 0) setPublishedAds(ads);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
+
+  const sponsoredAd = publishedAds[0] ?? null;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -294,7 +308,11 @@ export default function CategoryDetailClient({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="info" size="sm">
-                  Sponsored
+                  {sponsoredAd.visibility_tier === 'spotlight'
+                    ? 'Top Spotlight'
+                    : sponsoredAd.visibility_tier === 'featured'
+                    ? 'Featured Ad'
+                    : 'Sponsored'}
                 </Badge>
                 <span className="text-xs font-medium text-ink-muted">
                   {sponsoredAd.business_name} · {sponsoredAd.target_location}
