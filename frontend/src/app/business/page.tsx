@@ -21,11 +21,7 @@ export default function PublicBusinessPage() {
     <PublicLayout>
       <section className="border-b border-line bg-surface">
         <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 sm:py-14">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-brand-border bg-brand-light px-3 py-1 text-xs font-semibold text-brand">
-            <BuildingIcon size={13} />
-            <span>Business &amp; Sponsored Placements</span>
-          </div>
-          <h1 className="mt-4 text-3xl font-bold tracking-tight text-ink sm:text-4xl">
+          <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">
             Grow Your Local Business Across Taraba State
           </h1>
           <p className="mt-3 max-w-2xl text-base text-ink-secondary leading-relaxed">

@@ -99,10 +99,7 @@ export default async function ServiceCategoryPage({
 
           <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-12">
             <div className="md:col-span-8">
-              <span className="inline-block rounded-full border border-brand-border bg-brand-light px-3 py-1 text-xs font-semibold text-brand">
-                Service Category
-              </span>
-              <h1 className="mt-3 text-3xl font-bold tracking-tight text-ink sm:text-4xl">
+              <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">
                 {category.name}
               </h1>
               {category.description && (

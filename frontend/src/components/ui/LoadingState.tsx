@@ -1,3 +1,6 @@
+import Image from 'next/image';
+import { HANDYNG_LOGO_URL } from '@/components/ui/BrandLogo';
+
 export function Spinner({
   size = 'md',
   className = '',
@@ -7,18 +10,27 @@ export function Spinner({
   className?: string;
   label?: string;
 }) {
-  const sizes = {
-    sm: 'h-4 w-4 border-2',
-    md: 'h-7 w-7 border-2',
-    lg: 'h-10 w-10 border-[3px]',
+  const dimensions = {
+    sm: 28,
+    md: 44,
+    lg: 64,
   };
+  const d = dimensions[size];
 
   return (
-    <span
+    <div
       role="status"
       aria-label={label}
-      className={`inline-block animate-spin motion-reduce:animate-none rounded-full border-brand border-t-transparent ${sizes[size]} ${className}`}
-    />
+      className={`inline-flex items-center justify-center animate-pulse motion-reduce:animate-none ${className}`}
+    >
+      <Image
+        src={HANDYNG_LOGO_URL}
+        alt="HandyNG loading"
+        width={d}
+        height={d}
+        className="object-contain animate-bounce motion-reduce:animate-none"
+      />
+    </div>
   );
 }
 

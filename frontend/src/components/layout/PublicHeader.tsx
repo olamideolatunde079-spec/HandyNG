@@ -137,13 +137,13 @@ export default function PublicHeader() {
           </button>
         </div>
 
-        {/* Mobile / tablet navigation drawer (rendered directly inside sticky header so it is never clipped or offset) */}
+        {/* Mobile / tablet navigation dropdown at top right corner */}
         {mobileOpen && (
           <div
             id="public-mobile-menu"
             role="dialog"
             aria-label="Mobile navigation menu"
-            className="border-t border-line bg-surface px-4 pb-5 pt-3 shadow-elevated max-h-[calc(100dvh-5rem)] overflow-y-auto lg:hidden"
+            className="absolute right-4 top-full z-50 mt-2 w-72 max-w-[90vw] rounded-2xl border border-line bg-surface p-4 shadow-elevated lg:hidden"
           >
             <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
               {NAV_LINKS.map((item) => {

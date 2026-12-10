@@ -197,18 +197,13 @@ export default async function HomePage() {
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
             {/* Hero Copy & Search */}
             <div className="lg:col-span-7">
-              <div className="inline-flex items-center gap-2 rounded-full border border-brand-border bg-brand-light px-3.5 py-1.5 text-xs font-semibold text-brand">
-                <MapPinIcon size={14} />
-                <span>Launching in Jalingo, Taraba State &middot; Built for Nigeria</span>
-              </div>
+
 
               <h1 className="mt-5 text-3xl font-bold tracking-tight text-ink sm:text-4xl lg:text-5xl leading-[1.15]">
                 Find Trusted Professionals for Every Job.
               </h1>
 
-              <p className="mt-3 text-base font-semibold text-brand">
-                Connecting You to Trusted Hands &mdash; Find. Trust. Get It Done.
-              </p>
+
 
               <p className="mt-3 max-w-2xl text-base text-ink-secondary leading-relaxed">
                 Discover skilled plumbers, electricians, tailors, mechanics, and home service

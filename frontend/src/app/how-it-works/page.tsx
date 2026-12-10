@@ -103,10 +103,7 @@ export default function HowItWorksPage() {
       <section className="border-b border-line bg-surface">
         <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
           <div className="max-w-3xl">
-            <span className="inline-block rounded-full border border-brand-border bg-brand-light px-3.5 py-1 text-xs font-semibold text-brand">
-              Find. Trust. Get It Done.
-            </span>
-            <h1 className="mt-4 text-3xl font-bold tracking-tight text-ink sm:text-4xl">
+            <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">
               How HandyNG Works
             </h1>
             <p className="mt-3 text-base text-ink-secondary leading-relaxed">

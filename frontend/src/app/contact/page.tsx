@@ -23,10 +23,7 @@ export default function ContactPage() {
       <section className="border-b border-line bg-surface">
         <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-14">
           <div className="max-w-2xl">
-            <span className="inline-block rounded-full border border-brand-border bg-brand-light px-3.5 py-1 text-xs font-semibold text-brand">
-              Contact &amp; Support
-            </span>
-            <h1 className="mt-4 text-3xl font-bold tracking-tight text-ink sm:text-4xl">
+            <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">
               Get in Touch with HandyNG
             </h1>
             <p className="mt-3 text-base text-ink-secondary leading-relaxed">

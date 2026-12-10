@@ -2,8 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PublicLayout } from '@/components/layout';
 import Alert from '@/components/ui/Alert';
-import Badge from '@/components/ui/Badge';
-import { ArrowRightIcon, BriefcaseIcon, ShieldCheckIcon } from '@/components/ui/Icons';
+import { ArrowRightIcon, ShieldCheckIcon } from '@/components/ui/Icons';
 import JobsDiscoveryClient from '@/components/discovery/JobsDiscoveryClient';
 import { getPublishedJobs } from '@/services/opportunities';
 
@@ -22,17 +21,7 @@ export default function JobsPage() {
         <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-2xl">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="primary" size="md" icon={<BriefcaseIcon size={13} />}>
-                  Employment Marketplace
-                </Badge>
-                {isDemonstration && (
-                  <Badge variant="neutral" size="md">
-                    Demonstration listings
-                  </Badge>
-                )}
-              </div>
-              <h1 className="mt-3 text-3xl font-bold tracking-tight text-ink sm:text-4xl">
+              <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl">
                 Local Job Vacancies in Taraba &amp; Nigeria
               </h1>
               <p className="mt-2.5 text-sm sm:text-base text-ink-secondary leading-relaxed">
