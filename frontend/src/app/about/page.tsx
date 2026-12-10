@@ -102,7 +102,7 @@ export default function AboutPage() {
                 href="/register"
                 className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover transition-colors"
               >
-                <span>Create Free Account</span>
+                <span>Create Account</span>
                 <ArrowRightIcon size={16} />
               </Link>
               <Link

@@ -9,8 +9,6 @@ import {
   ArrowRightIcon,
   BriefcaseIcon,
   BuildingIcon,
-  CheckCircleIcon,
-  ClipboardIcon,
   MapPinIcon,
   MegaphoneIcon,
   MessageSquareIcon,
@@ -22,6 +20,11 @@ import {
   WrenchIcon,
 } from '@/components/ui/Icons';
 import { ArtisanCard, CategoryCarousel } from '@/components/discovery';
+import {
+  HomeDirectoryPreviewHeader,
+  HomeFinalCtaSection,
+  HomeHeroAuthActions,
+} from '@/components/home/HomeAuthSections';
 import { HERO_SAMPLE_IMAGES, TARABA_LOCATIONS } from '@/lib/categoryMedia';
 import { getPublishedAdvertisements, getPublishedJobs } from '@/services/opportunities';
 
@@ -207,11 +210,6 @@ export default async function HomePage() {
         <div className="relative mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20 lg:py-24">
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
             <div className="lg:col-span-7 space-y-6">
-              <div className="inline-flex items-center gap-2 rounded-xl border border-brand-border bg-brand-light px-3.5 py-1.5 text-xs font-semibold text-brand">
-                <MapPinIcon size={14} />
-                <span>Launching in Jalingo &amp; Taraba State · Direct Settlement Marketplace</span>
-              </div>
-
               <h1 className="text-3xl font-bold tracking-tight text-ink sm:text-5xl lg:text-[3.25rem] leading-[1.12]">
                 Find Trusted Hands, Local Jobs &amp; Businesses in Taraba.
               </h1>
@@ -272,21 +270,7 @@ export default async function HomePage() {
                 </div>
               </form>
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Link
-                  href="/register"
-                  className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3 text-sm font-semibold text-white hover:bg-brand-hover transition-colors shadow-sm"
-                >
-                  <span>Create Free Account</span>
-                  <ArrowRightIcon size={16} />
-                </Link>
-                <Link
-                  href="/login"
-                  className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-brand-border bg-surface px-6 py-3 text-sm font-semibold text-brand hover:bg-brand-light transition-colors"
-                >
-                  <span>Sign In to Browse</span>
-                </Link>
-              </div>
+              <HomeHeroAuthActions />
             </div>
 
             {/* Hero Visual Container */}
@@ -371,27 +355,7 @@ export default async function HomePage() {
       {/* ── Curated Sample Previews ───────────────────────────── */}
       <section className="py-14 sm:py-16">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-10">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <Badge variant="primary" size="sm">
-                Curated Preview · Sign in for Full Directory
-              </Badge>
-              <h2 className="mt-2 text-2xl font-bold text-ink sm:text-3xl">
-                Sample Providers, Vacancies &amp; Local Businesses
-              </h2>
-              <p className="mt-1 text-sm text-ink-secondary">
-                Create an account or sign in to view full artisan portfolios, phone contacts, and all
-                Taraba job vacancies.
-              </p>
-            </div>
-            <Link
-              href="/artisans"
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline whitespace-nowrap"
-            >
-              <span>Unlock Full Directory</span>
-              <ArrowRightIcon size={15} />
-            </Link>
-          </div>
+          <HomeDirectoryPreviewHeader />
 
           {sampleArtisans.length > 0 && (
             <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
@@ -589,41 +553,7 @@ export default async function HomePage() {
       </section>
 
       {/* ── Final Registration CTA ───────────────────────────── */}
-      <section className="bg-brand py-16 sm:py-20 text-white">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
-            <div className="max-w-2xl">
-              <div className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-1 text-xs font-medium text-white">
-                <CheckCircleIcon size={14} />
-                <span>Serving Jalingo, Wukari, Bali, Zing &amp; all across Nigeria</span>
-              </div>
-              <h2 className="mt-4 text-2xl font-bold sm:text-4xl tracking-tight">
-                Ready to connect directly with trusted local hands?
-              </h2>
-              <p className="mt-3 text-sm sm:text-base text-white/85 leading-relaxed">
-                Create one free HandyNG account to browse services, start your 1-month Artisan Trial,
-                explore job openings, or promote your local business.
-              </p>
-            </div>
-
-            <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
-              <Link
-                href="/register"
-                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-white px-7 py-3 text-sm font-semibold text-brand hover:bg-brand-subtle transition-colors whitespace-nowrap shadow-md"
-              >
-                <span>Get Started</span>
-                <ArrowRightIcon size={16} />
-              </Link>
-              <Link
-                href="/login"
-                className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-white/30 px-7 py-3 text-sm font-semibold text-white hover:bg-white/10 transition-colors whitespace-nowrap"
-              >
-                Log In
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
+      <HomeFinalCtaSection />
     </PublicLayout>
   );
 }
