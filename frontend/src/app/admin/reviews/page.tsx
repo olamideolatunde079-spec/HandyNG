@@ -8,13 +8,16 @@ import {
   Badge,
   Button,
   DataTable,
+  LoadingState,
   Modal,
   PageHeader,
   SearchBar,
   StatusBadge,
   TableColumn,
+  Textarea,
 } from '@/components/ui';
 import { StarIcon } from '@/components/ui/Icons';
+import { useRequireAuth } from '@/hooks/useRequireAuth';
 import {
   AdminReviewRecord,
   getAdminReviews,
@@ -22,9 +25,14 @@ import {
 } from '@/services/admin';
 
 export default function AdminReviewsPage() {
+  const { authorized } = useRequireAuth({
+    role: 'admin',
+    adminPermission: 'can_moderate_reviews_reports',
+  });
   const reviews = useMemo(() => getAdminReviews(), []);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<AdminReviewRecord | null>(null);
+  const [reasonNote, setReasonNote] = useState('');
   const [notice, setNotice] = useState('');
 
   const filtered = useMemo(() => {
@@ -42,6 +50,7 @@ export default function AdminReviewsPage() {
     const res = await submitAdminModerationAction(label);
     setNotice(res.message);
     setSelected(null);
+    setReasonNote('');
   }
 
   const columns: TableColumn<AdminReviewRecord>[] = [
@@ -111,7 +120,10 @@ export default function AdminReviewsPage() {
       title="Reviews Moderation"
       subtitle="Audit verified customer reviews for policy compliance and fairness"
     >
-      <div className="space-y-6">
+      {!authorized ? (
+        <LoadingState label="Verifying moderation permissions…" />
+      ) : (
+        <div className="space-y-6">
         <PageHeader
           title="Customer Reviews"
           description="Inspect feedback submitted after completed service requests."
@@ -155,12 +167,24 @@ export default function AdminReviewsPage() {
                   {selected.comment ?? 'No written review comment.'}
                 </p>
               </div>
+              <Textarea
+                label="Moderation Reason (Required)"
+                rows={2}
+                value={reasonNote}
+                onChange={(e) => setReasonNote(e.target.value)}
+                placeholder="Document policy violation or audit context…"
+              />
               <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => void handleModeration(`Flag review ${selected.id} for follow-up`)}
+                  disabled={!reasonNote.trim()}
+                  onClick={() =>
+                    void handleModeration(
+                      `Flag review ${selected.id} (${reasonNote.trim()})`
+                    )
+                  }
                 >
                   Flag Review
                 </Button>
@@ -168,7 +192,12 @@ export default function AdminReviewsPage() {
                   type="button"
                   variant="destructive"
                   size="sm"
-                  onClick={() => void handleModeration(`Hide review ${selected.id}`)}
+                  disabled={!reasonNote.trim()}
+                  onClick={() =>
+                    void handleModeration(
+                      `Hide review ${selected.id} (${reasonNote.trim()})`
+                    )
+                  }
                 >
                   Hide Review
                 </Button>
@@ -176,7 +205,8 @@ export default function AdminReviewsPage() {
             </div>
           )}
         </Modal>
-      </div>
+        </div>
+      )}
     </AdminDashboardLayout>
   );
 }

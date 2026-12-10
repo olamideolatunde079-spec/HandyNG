@@ -9,6 +9,7 @@ import {
   Button,
   Card,
   DataTable,
+  LoadingState,
   Modal,
   PageHeader,
   SearchBar,
@@ -17,9 +18,14 @@ import {
   TableColumn,
 } from '@/components/ui';
 import type { ServiceWithArtisan } from '@/components/discovery/CategoryDetailClient';
+import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { fetchAdminServices, submitAdminModerationAction } from '@/services/admin';
 
 export default function AdminServicesPage() {
+  const { authorized } = useRequireAuth({
+    role: 'admin',
+    adminPermission: 'can_moderate_reviews_reports',
+  });
   const [services, setServices] = useState<ServiceWithArtisan[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -124,7 +130,10 @@ export default function AdminServicesPage() {
       title="Service Listings"
       subtitle="Audit published service offerings and pricing clarity"
     >
-      <div className="space-y-6">
+      {!authorized ? (
+        <LoadingState label="Verifying moderation permissions…" />
+      ) : (
+        <div className="space-y-6">
         <PageHeader
           title="Published Service Listings"
           description="Monitor service titles, descriptions, and pricing compliance."
@@ -226,7 +235,8 @@ export default function AdminServicesPage() {
             </div>
           )}
         </Modal>
-      </div>
+        </div>
+      )}
     </AdminDashboardLayout>
   );
 }

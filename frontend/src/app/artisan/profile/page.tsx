@@ -15,16 +15,32 @@ import {
   updateMyProfile,
 } from '@/services/profile';
 import { fetchArtisanProfile } from '@/services/artisans';
-import { ArtisanProfile, ServiceArea } from '@/types/database';
-import Input, { Textarea } from '@/components/ui/Input';
-import Button from '@/components/ui/Button';
-import Alert from '@/components/ui/Alert';
-import Card from '@/components/ui/Card';
-import { StatusBadge } from '@/components/ui/Badge';
-import { LoadingState } from '@/components/ui/LoadingState';
-import ImagePlaceholder from '@/components/ui/ImagePlaceholder';
+import { fetchCategories } from '@/services/categories';
 import {
+  DEFAULT_WORKING_HOURS,
+  SUGGESTED_TRADE_SKILLS,
+  savePortfolioItemPreview,
+} from '@/services/portfolio';
+import { ArtisanProfile, ServiceArea, ServiceCategory } from '@/types/database';
+import type { WorkingHoursDay } from '@/types/marketplace';
+import {
+  Alert,
+  Button,
+  Card,
+  ConfirmDialog,
+  ImageGallery,
+  Input,
+  LoadingState,
+  Modal,
+  Select,
+  StatusBadge,
+  Textarea,
+} from '@/components/ui';
+import {
+  ArrowDownIcon,
   ArrowRightIcon,
+  ArrowUpIcon,
+  ImageIcon,
   MapPinIcon,
   PlusIcon,
   ShieldCheckIcon,
@@ -47,6 +63,7 @@ export default function ArtisanProfilePage() {
 
   const [artisan, setArtisan] = useState<ArtisanProfile | null>(null);
   const [areas, setAreas] = useState<ServiceArea[]>([]);
+  const [categories, setCategories] = useState<ServiceCategory[]>([]);
   const [portfolio, setPortfolio] = useState<PortfolioSample[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -63,6 +80,17 @@ export default function ArtisanProfilePage() {
     years_experience: '',
     service_radius: '',
   });
+  const [availabilityStatus, setAvailabilityStatus] = useState<'available' | 'busy' | 'unavailable'>(
+    'available'
+  );
+  const [selectedSkills, setSelectedSkills] = useState<string[]>([
+    'Fault Diagnostics',
+    'Emergency Repairs',
+  ]);
+  const [customSkill, setCustomSkill] = useState('');
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [workingHours, setWorkingHours] = useState<WorkingHoursDay[]>(DEFAULT_WORKING_HOURS);
+
   const [newArea, setNewArea] = useState({
     city: 'Jalingo',
     state: 'Taraba',
@@ -70,12 +98,20 @@ export default function ArtisanProfilePage() {
     radius_km: '20',
   });
 
+  // Portfolio add/remove/reorder modal
+  const [portfolioModalOpen, setPortfolioModalOpen] = useState(false);
+  const [sampleTitle, setSampleTitle] = useState('');
+  const [sampleDesc, setSampleDesc] = useState('');
+  const [samplePreviewUrl, setSamplePreviewUrl] = useState<string | null>(null);
+  const [deleteSampleTarget, setDeleteSampleTarget] = useState<PortfolioSample | null>(null);
+
   const [saving, setSaving] = useState(false);
   const [savingArea, setSavingArea] = useState(false);
   const [removingAreaId, setRemovingAreaId] = useState<string | null>(null);
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
   const [areaFeedback, setAreaFeedback] = useState('');
+  const [portfolioNotice, setPortfolioNotice] = useState('');
 
   useEffect(() => {
     if (!token) return;
@@ -83,11 +119,13 @@ export default function ArtisanProfilePage() {
     Promise.all([
       fetchMyArtisanProfile(token).catch(() => null),
       fetchMyServiceAreas(token).catch(() => [] as ServiceArea[]),
+      fetchCategories().catch(() => [] as ServiceCategory[]),
     ])
-      .then(async ([ap, areaRows]) => {
+      .then(async ([ap, areaRows, catRows]) => {
         if (!active) return;
         setArtisan(ap);
         setAreas(areaRows);
+        setCategories(catRows);
         if (ap) {
           setBiz({
             business_name: ap.business_name ?? '',
@@ -99,7 +137,7 @@ export default function ArtisanProfilePage() {
             const fullPublic = await fetchArtisanProfile(ap.id);
             if (active) setPortfolio(fullPublic.portfolio ?? []);
           } catch {
-            // Public portfolio optional
+            // optional
           }
         }
       })
@@ -133,6 +171,27 @@ export default function ArtisanProfilePage() {
       setBiz((prev) => ({ ...prev, [key]: e.target.value }));
   }
 
+  function toggleSkill(skill: string) {
+    setSelectedSkills((prev) =>
+      prev.includes(skill) ? prev.filter((item) => item !== skill) : [...prev, skill]
+    );
+  }
+
+  function handleAddCustomSkill() {
+    const trimmed = customSkill.trim();
+    if (!trimmed) return;
+    if (!selectedSkills.includes(trimmed)) {
+      setSelectedSkills((prev) => [...prev, trimmed]);
+    }
+    setCustomSkill('');
+  }
+
+  function toggleCategory(catName: string) {
+    setSelectedCategories((prev) =>
+      prev.includes(catName) ? prev.filter((c) => c !== catName) : [...prev, catName]
+    );
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!token) return;
@@ -164,7 +223,9 @@ export default function ArtisanProfilePage() {
       await refreshProfile();
       const updated = await fetchMyArtisanProfile(token);
       setArtisan(updated);
-      setSuccess('Business and personal profile updated successfully.');
+      setSuccess(
+        'Personal & business profile saved. Availability, skills, and working hours are updated in this session preview (connect extended provider fields on the backend to persist them).'
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update profile.');
     } finally {
@@ -217,6 +278,55 @@ export default function ArtisanProfilePage() {
     }
   }
 
+  async function handleAddPortfolioSample(e: FormEvent) {
+    e.preventDefault();
+    if (!sampleTitle.trim() || !samplePreviewUrl) return;
+    const res = await savePortfolioItemPreview({
+      title: sampleTitle.trim(),
+      description: sampleDesc.trim() || null,
+      image_url: samplePreviewUrl,
+      updated_at: new Date().toISOString(),
+    });
+    setPortfolio((prev) => [
+      ...prev,
+      {
+        id: `sample-${Date.now()}`,
+        artisan_id: 'current',
+        title: sampleTitle.trim(),
+        description: sampleDesc.trim() || null,
+        image_url: samplePreviewUrl,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    ]);
+    setPortfolioNotice(res.message);
+    setSampleTitle('');
+    setSampleDesc('');
+    setSamplePreviewUrl(null);
+    setPortfolioModalOpen(false);
+  }
+
+  function movePortfolioItem(index: number, direction: -1 | 1) {
+    const nextIdx = index + direction;
+    if (nextIdx < 0 || nextIdx >= portfolio.length) return;
+    setPortfolio((prev) => {
+      const copy = [...prev];
+      const [moved] = copy.splice(index, 1);
+      copy.splice(nextIdx, 0, moved);
+      return copy;
+    });
+    setPortfolioNotice(
+      'Portfolio order updated in this session preview. Reorder persistence awaits backend portfolio API.'
+    );
+  }
+
+  function confirmDeletePortfolio() {
+    if (!deleteSampleTarget) return;
+    setPortfolio((prev) => prev.filter((item) => item.id !== deleteSampleTarget.id));
+    setDeleteSampleTarget(null);
+    setPortfolioNotice('Work sample removed from session preview.');
+  }
+
   const displayName =
     biz.business_name.trim() ||
     (profile ? `${profile.first_name} ${profile.last_name}`.trim() : 'Artisan');
@@ -224,10 +334,13 @@ export default function ArtisanProfilePage() {
 
   return (
     <ArtisanDashboardLayout
-      title="Business Profile"
-      subtitle="Keep your personal details, trade summary, and coverage areas up to date"
+      title="Business Profile & Portfolio"
+      subtitle="Manage your trading profile, working hours, trade skills, coverage areas, and work samples"
       headerActions={
-        artisan ? <StatusBadge status={artisan.verification_status} /> : undefined
+        <div className="flex items-center gap-2">
+          <StatusBadge status={availabilityStatus} size="sm" />
+          {artisan ? <StatusBadge status={artisan.verification_status} size="sm" /> : null}
+        </div>
       }
     >
       {!initialized || loading || !profile ? (
@@ -235,7 +348,6 @@ export default function ArtisanProfilePage() {
       ) : (
         <div className="mx-auto max-w-3xl space-y-6">
           <Card padding="none" className="overflow-hidden">
-            {/* Initials-based identity header (never human avatar photos) */}
             <div className="flex flex-col items-center gap-5 border-b border-line bg-canvas/70 px-6 py-7 sm:flex-row">
               <div
                 aria-hidden="true"
@@ -247,6 +359,7 @@ export default function ArtisanProfilePage() {
                 <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
                   <p className="text-base font-semibold text-ink">{displayName}</p>
                   {artisan && <StatusBadge status={artisan.verification_status} size="sm" />}
+                  <StatusBadge status={availabilityStatus} size="sm" />
                 </div>
                 {user?.email && <p className="mt-1 text-xs text-ink-muted">{user.email}</p>}
                 {artisan && (
@@ -293,7 +406,7 @@ export default function ArtisanProfilePage() {
                   type="tel"
                   value={base.phone}
                   onChange={setB('phone')}
-                  hint="Optional — helps customers reach you after a request is accepted"
+                  hint="Helps customers reach you after a request is accepted"
                 />
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Input label="City" type="text" value={base.city} onChange={setB('city')} />
@@ -301,29 +414,42 @@ export default function ArtisanProfilePage() {
                 </div>
               </div>
 
-              {/* Business info */}
+              {/* Business info & Availability */}
               <div className="space-y-4 border-t border-line pt-6">
-                <h2 className="text-sm font-semibold text-ink">Business Information</h2>
-                <Input
-                  label="Business / trading name"
-                  type="text"
-                  value={biz.business_name}
-                  onChange={setA('business_name')}
-                  hint="Leave blank to display your full name"
-                />
+                <h2 className="text-sm font-semibold text-ink">Business &amp; Availability</h2>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Input
+                    label="Business / trading name"
+                    type="text"
+                    value={biz.business_name}
+                    onChange={setA('business_name')}
+                    hint="Leave blank to display your full name"
+                  />
+                  <Select
+                    label="Booking Availability"
+                    value={availabilityStatus}
+                    onChange={(e) =>
+                      setAvailabilityStatus(
+                        e.target.value as 'available' | 'busy' | 'unavailable'
+                      )
+                    }
+                  >
+                    <option value="available">Available for New Requests</option>
+                    <option value="busy">Limited / Busy</option>
+                    <option value="unavailable">Temporarily Unavailable</option>
+                  </Select>
+                </div>
 
                 <div>
                   <Textarea
-                    label="Bio"
+                    label="Trade Bio"
                     rows={4}
                     maxLength={1000}
                     value={biz.bio}
                     onChange={setA('bio')}
-                    placeholder="Describe your experience, skills, and what customers can expect…"
+                    placeholder="Describe your experience, certifications, and what customers can expect…"
                   />
-                  <p className="mt-1 text-right text-xs text-ink-muted">
-                    {biz.bio.length}/1000
-                  </p>
+                  <p className="mt-1 text-right text-xs text-ink-muted">{biz.bio.length}/1000</p>
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -334,7 +460,6 @@ export default function ArtisanProfilePage() {
                     max="80"
                     value={biz.years_experience}
                     onChange={setA('years_experience')}
-                    hint="e.g. 7"
                   />
                   <Input
                     label="Service radius (km)"
@@ -343,8 +468,134 @@ export default function ArtisanProfilePage() {
                     max="500"
                     value={biz.service_radius}
                     onChange={setA('service_radius')}
-                    hint="How far you are willing to travel"
                   />
+                </div>
+              </div>
+
+              {/* Categories & Skills */}
+              <div className="space-y-4 border-t border-line pt-6">
+                <h2 className="text-sm font-semibold text-ink">Trade Categories &amp; Skills</h2>
+
+                {categories.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium text-ink-secondary">Primary Categories</p>
+                    <div className="flex flex-wrap gap-2">
+                      {categories.map((cat) => {
+                        const active = selectedCategories.includes(cat.name);
+                        return (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => toggleCategory(cat.name)}
+                            className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+                              active
+                                ? 'border-brand bg-brand text-white'
+                                : 'border-line bg-canvas text-ink-secondary hover:text-ink'
+                            }`}
+                          >
+                            {cat.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-ink-secondary">Specialties &amp; Skills</p>
+                  <div className="flex flex-wrap gap-2">
+                    {Array.from(new Set([...SUGGESTED_TRADE_SKILLS, ...selectedSkills])).map(
+                      (skill) => {
+                        const active = selectedSkills.includes(skill);
+                        return (
+                          <button
+                            key={skill}
+                            type="button"
+                            onClick={() => toggleSkill(skill)}
+                            className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+                              active
+                                ? 'border-brand-border bg-brand-light text-brand'
+                                : 'border-line bg-canvas text-ink-muted hover:text-ink'
+                            }`}
+                          >
+                            {skill}
+                          </button>
+                        );
+                      }
+                    )}
+                  </div>
+                  <div className="flex gap-2 pt-1">
+                    <Input
+                      type="text"
+                      value={customSkill}
+                      onChange={(e) => setCustomSkill(e.target.value)}
+                      placeholder="Add another trade skill…"
+                    />
+                    <Button type="button" variant="outline" size="sm" onClick={handleAddCustomSkill}>
+                      Add Skill
+                    </Button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Working Hours */}
+              <div className="space-y-3 border-t border-line pt-6">
+                <h2 className="text-sm font-semibold text-ink">Weekly Working Hours</h2>
+                <div className="space-y-2">
+                  {workingHours.map((row, idx) => (
+                    <div
+                      key={row.day}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-canvas px-3 py-2 text-xs"
+                    >
+                      <label className="flex items-center gap-2 font-medium text-ink min-w-[110px]">
+                        <input
+                          type="checkbox"
+                          checked={row.enabled}
+                          onChange={(e) =>
+                            setWorkingHours((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, enabled: e.target.checked } : item
+                              )
+                            )
+                          }
+                          className="h-4 w-4 rounded border-line-strong text-brand focus:ring-brand"
+                        />
+                        <span>{row.day}</span>
+                      </label>
+
+                      {row.enabled ? (
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="time"
+                            value={row.open}
+                            onChange={(e) =>
+                              setWorkingHours((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, open: e.target.value } : item
+                                )
+                              )
+                            }
+                            className="rounded-lg border border-line-strong bg-surface px-2 py-1 text-xs text-ink"
+                          />
+                          <span className="text-ink-muted">to</span>
+                          <input
+                            type="time"
+                            value={row.close}
+                            onChange={(e) =>
+                              setWorkingHours((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, close: e.target.value } : item
+                                )
+                              )
+                            }
+                            className="rounded-lg border border-line-strong bg-surface px-2 py-1 text-xs text-ink"
+                          />
+                        </div>
+                      ) : (
+                        <span className="text-ink-muted italic">Closed</span>
+                      )}
+                    </div>
+                  ))}
                 </div>
               </div>
 
@@ -356,7 +607,7 @@ export default function ArtisanProfilePage() {
                   Back to overview
                 </Link>
                 <Button type="submit" loading={saving} disabled={!token}>
-                  Save changes
+                  Save Profile Changes
                 </Button>
               </div>
             </form>
@@ -462,50 +713,205 @@ export default function ArtisanProfilePage() {
             </form>
           </Card>
 
-          {/* Portfolio / Work Samples */}
+          {/* Portfolio Management */}
           <Card padding="md" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
               <div>
                 <h2 className="text-base font-semibold text-ink">Work Samples / Portfolio</h2>
                 <p className="text-xs text-ink-muted">
-                  Photos of completed trade projects displayed on your public artisan profile.
+                  Add, reorder, or remove photos of completed trade work shown on your public profile.
                 </p>
               </div>
-              {artisan && (
-                <Link
-                  href={`/artisans/${artisan.id}`}
-                  className="text-xs font-semibold text-brand hover:underline"
-                >
-                  View public profile &rarr;
-                </Link>
-              )}
+              <Button
+                type="button"
+                size="sm"
+                leftIcon={<PlusIcon size={14} />}
+                onClick={() => setPortfolioModalOpen(true)}
+              >
+                Add Work Sample
+              </Button>
             </div>
 
-            {portfolio.length > 0 ? (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
-                {portfolio.map((sample) => (
-                  <div key={sample.id} className="space-y-2 rounded-xl border border-line p-2.5">
-                    <ImagePlaceholder
-                      src={sample.image_url}
-                      alt={sample.title}
-                      aspectRatio="4:3"
-                      rounded="lg"
-                    />
-                    <p className="text-sm font-medium text-ink">{sample.title}</p>
-                    {sample.description && (
-                      <p className="text-xs text-ink-muted line-clamp-2">{sample.description}</p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <Alert variant="info">
-                Self-service portfolio photo uploads are awaiting backend storage endpoint
-                integration. Any existing work samples stored on your profile appear automatically on
-                your public listing.
+            {portfolioNotice && (
+              <Alert variant="info" onClose={() => setPortfolioNotice('')}>
+                {portfolioNotice}
               </Alert>
             )}
+
+            {portfolio.length > 0 ? (
+              <div className="space-y-4">
+                <ImageGallery
+                  columns={3}
+                  items={portfolio.map((s) => ({
+                    id: s.id,
+                    image_url: s.image_url,
+                    caption: s.title,
+                    description: s.description,
+                  }))}
+                />
+
+                <div className="space-y-2 pt-2 border-t border-line">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                    Manage &amp; Reorder Samples
+                  </p>
+                  {portfolio.map((sample, idx) => (
+                    <div
+                      key={sample.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-canvas px-3 py-2"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <img
+                          src={sample.image_url}
+                          alt={sample.title}
+                          className="h-10 w-12 shrink-0 rounded-lg object-cover border border-line"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-ink truncate">{sample.title}</p>
+                          {sample.description && (
+                            <p className="text-[11px] text-ink-muted truncate max-w-xs">
+                              {sample.description}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={idx === 0}
+                          aria-label={`Move ${sample.title} up`}
+                          onClick={() => movePortfolioItem(idx, -1)}
+                        >
+                          <ArrowUpIcon size={13} />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={idx === portfolio.length - 1}
+                          aria-label={`Move ${sample.title} down`}
+                          onClick={() => movePortfolioItem(idx, 1)}
+                        >
+                          <ArrowDownIcon size={13} />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Delete ${sample.title}`}
+                          onClick={() => setDeleteSampleTarget(sample)}
+                          className="text-status-error hover:bg-status-error-bg"
+                        >
+                          <TrashIcon size={13} />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-dashed border-line-strong bg-canvas/60 p-6 text-center space-y-2">
+                <p className="text-sm font-medium text-ink">No portfolio samples yet</p>
+                <p className="text-xs text-ink-secondary">
+                  Upload completed installation or repair photos to build instant trust with customers.
+                </p>
+              </div>
+            )}
           </Card>
+
+          <Modal
+            open={portfolioModalOpen}
+            onClose={() => setPortfolioModalOpen(false)}
+            title="Add Work Sample"
+            description="Showcase a completed project on your public provider profile."
+            size="md"
+          >
+            <form onSubmit={handleAddPortfolioSample} className="space-y-4">
+              <Input
+                label="Project Caption / Title"
+                required
+                value={sampleTitle}
+                onChange={(e) => setSampleTitle(e.target.value)}
+                placeholder="e.g. 5kVA Solar Inverter Installation in GRA"
+              />
+              <Textarea
+                label="Work Summary (Optional)"
+                rows={2}
+                value={sampleDesc}
+                onChange={(e) => setSampleDesc(e.target.value)}
+                placeholder="Briefly describe scope, materials used, and completion result."
+              />
+
+              <div className="space-y-2">
+                <span className="text-sm font-medium text-ink">
+                  Project Photo <span className="text-status-error">*</span>
+                </span>
+                {samplePreviewUrl ? (
+                  <div className="space-y-2">
+                    <img
+                      src={samplePreviewUrl}
+                      alt="Preview"
+                      className="h-44 w-full rounded-xl object-cover border border-line"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSamplePreviewUrl(null)}
+                    >
+                      Choose Another Image
+                    </Button>
+                  </div>
+                ) : (
+                  <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line-strong bg-canvas/50 px-4 py-6 text-center hover:border-brand-border">
+                    <ImageIcon size={20} className="text-brand" />
+                    <span className="text-xs font-medium text-ink">
+                      Click to upload JPEG, PNG, or WEBP
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      required
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) setSamplePreviewUrl(URL.createObjectURL(f));
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-line pt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPortfolioModalOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" disabled={!sampleTitle.trim() || !samplePreviewUrl}>
+                  Add to Portfolio
+                </Button>
+              </div>
+            </form>
+          </Modal>
+
+          <ConfirmDialog
+            open={Boolean(deleteSampleTarget)}
+            onClose={() => setDeleteSampleTarget(null)}
+            onConfirm={confirmDeletePortfolio}
+            destructive
+            title="Remove work sample?"
+            description={
+              deleteSampleTarget
+                ? `Remove "${deleteSampleTarget.title}" from your portfolio gallery?`
+                : ''
+            }
+            confirmLabel="Remove"
+          />
 
           {artisan && artisan.verification_status !== 'verified' && (
             <Card padding="md" className="border-status-warning-border bg-status-warning-bg/50">

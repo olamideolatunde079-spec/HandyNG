@@ -456,13 +456,16 @@ export function handleMockApiRequest(
 
     if (upperMethod === 'GET') {
       const statusFilter = params.get('status') as RequestStatus | null;
+      const scope = params.get('scope');
       const myArtisan = db.artisanProfiles.find((a) => a.user_id === user.id);
 
-      let list = db.requests.filter((r) =>
-        user.role === 'artisan' && myArtisan
+      let list = db.requests.filter((r) => {
+        if (scope === 'customer') return r.customer_id === user.id;
+        if (scope === 'provider') return myArtisan ? r.artisan_id === myArtisan.id : false;
+        return user.role === 'artisan' && myArtisan
           ? r.artisan_id === myArtisan.id
-          : r.customer_id === user.id
-      );
+          : r.customer_id === user.id;
+      });
 
       if (statusFilter) {
         list = list.filter((r) => r.status === statusFilter);

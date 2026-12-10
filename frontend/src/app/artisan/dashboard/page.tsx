@@ -6,12 +6,11 @@ import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthToken } from '@/hooks/useAuthToken';
 import { ArtisanDashboardLayout } from '@/components/layout';
-import Alert from '@/components/ui/Alert';
-import { StatusBadge } from '@/components/ui/Badge';
-import Card, { StatCard } from '@/components/ui/Card';
-import { LoadingState } from '@/components/ui/LoadingState';
+import { Alert, Badge, Card, LoadingState, StatCard, StatusBadge, formatNgn } from '@/components/ui';
 import {
   ArrowRightIcon,
+  BanknoteIcon,
+  BellIcon,
   BriefcaseIcon,
   CheckCircleIcon,
   ClipboardIcon,
@@ -24,6 +23,8 @@ import {
 import { fetchMyArtisanProfile, fetchMyServiceAreas } from '@/services/profile';
 import { fetchMyServices } from '@/services/artisanServices';
 import { fetchMyRequests, PopulatedServiceRequest } from '@/services/requests';
+import { getArtisanEarningsSummary } from '@/services/payments';
+import { getNotificationsForScope } from '@/services/notifications';
 import { ArtisanProfile, Service, ServiceArea } from '@/types/database';
 
 export default function ArtisanDashboardPage() {
@@ -38,6 +39,9 @@ export default function ArtisanDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const earningsSummary = getArtisanEarningsSummary();
+  const unreadAlerts = getNotificationsForScope('provider').filter((n) => !n.read).length;
+
   useEffect(() => {
     if (!initialized || !token) return;
     let active = true;
@@ -48,7 +52,7 @@ export default function ArtisanDashboardPage() {
       fetchMyArtisanProfile(token).catch(() => null),
       fetchMyServices(token).catch(() => [] as Service[]),
       fetchMyServiceAreas(token).catch(() => [] as ServiceArea[]),
-      fetchMyRequests(token).catch(() => [] as PopulatedServiceRequest[]),
+      fetchMyRequests(token, undefined, 'provider').catch(() => [] as PopulatedServiceRequest[]),
     ])
       .then(([ap, svcs, ars, reqs]) => {
         if (!active) return;
@@ -109,10 +113,11 @@ export default function ArtisanDashboardPage() {
 
   return (
     <ArtisanDashboardLayout
-      title={profile ? `Welcome, ${profile.first_name}` : 'Service Provider Overview'}
-      subtitle="Manage your service listings, incoming requests, and verification status"
+      title={profile ? `Welcome, ${profile.first_name}` : 'Provider Studio'}
+      subtitle="Manage incoming service requests, quotations, earnings, and verification"
       headerActions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge status="available" size="sm" />
           {artisanProfile && (
             <Link
               href={`/artisans/${artisanProfile.id}`}
@@ -132,7 +137,7 @@ export default function ArtisanDashboardPage() {
       }
     >
       {!initialized || !profile || loading ? (
-        <LoadingState label="Loading service provider overview…" />
+        <LoadingState label="Loading provider studio…" />
       ) : (
         <div className="space-y-6">
           {error && <Alert variant="error">{error}</Alert>}
@@ -176,10 +181,9 @@ export default function ArtisanDashboardPage() {
           <Card padding="md" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold text-ink">Profile Completion</h2>
+                <h2 className="text-sm font-semibold text-ink">Provider Readiness</h2>
                 <p className="text-xs text-ink-muted">
-                  Complete all steps so customers in Jalingo and Taraba State can trust and book
-                  your services.
+                  Complete your profile, service areas, and verification to rank higher across Jalingo &amp; Taraba State.
                 </p>
               </div>
               <span className="text-sm font-bold text-brand tabular-nums">{completionPct}%</span>
@@ -222,14 +226,14 @@ export default function ArtisanDashboardPage() {
             <StatCard
               label="Completed Jobs"
               value={completedJobs}
-              helper="Marked complete"
+              helper={`${activeServicesCount} active services listed`}
               icon={<CheckCircleIcon size={20} />}
             />
             <StatCard
-              label="Active Services"
-              value={activeServicesCount}
-              helper={`${services.length} total listed`}
-              icon={<BriefcaseIcon size={20} />}
+              label="Completed Earnings"
+              value={formatNgn(earningsSummary.completedEarningsNgn)}
+              helper={`${formatNgn(earningsSummary.pendingSettlementNgn)} pending settlement`}
+              icon={<BanknoteIcon size={20} />}
             />
             <StatCard
               label="Customer Rating"
@@ -250,7 +254,7 @@ export default function ArtisanDashboardPage() {
                 <div>
                   <h2 className="text-base font-semibold text-ink">Incoming Service Requests</h2>
                   <p className="text-xs text-ink-muted">
-                    Latest job requests submitted by customers.
+                    Review client briefs, send quotations, and update job milestones.
                   </p>
                 </div>
                 <Link
@@ -315,7 +319,17 @@ export default function ArtisanDashboardPage() {
                 >
                   <span className="flex items-center gap-2.5">
                     <ClipboardIcon size={17} className="text-brand" />
-                    <span>Service Requests</span>
+                    <span>Incoming Requests</span>
+                  </span>
+                  <ArrowRightIcon size={15} className="text-ink-muted" />
+                </Link>
+                <Link
+                  href="/artisan/earnings"
+                  className="flex items-center justify-between rounded-xl border border-line bg-canvas px-4 py-3 text-sm font-medium text-ink hover:border-brand-border hover:bg-brand-subtle transition-colors"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <BanknoteIcon size={17} className="text-brand" />
+                    <span>Earnings &amp; Payouts</span>
                   </span>
                   <ArrowRightIcon size={15} className="text-ink-muted" />
                 </Link>
@@ -330,14 +344,20 @@ export default function ArtisanDashboardPage() {
                   <ArrowRightIcon size={15} className="text-ink-muted" />
                 </Link>
                 <Link
-                  href="/artisan/verification"
+                  href="/artisan/notifications"
                   className="flex items-center justify-between rounded-xl border border-line bg-canvas px-4 py-3 text-sm font-medium text-ink hover:border-brand-border hover:bg-brand-subtle transition-colors"
                 >
                   <span className="flex items-center gap-2.5">
-                    <ShieldCheckIcon size={17} className="text-brand" />
-                    <span>Verification</span>
+                    <BellIcon size={17} className="text-brand" />
+                    <span>Notifications</span>
                   </span>
-                  <ArrowRightIcon size={15} className="text-ink-muted" />
+                  {unreadAlerts > 0 ? (
+                    <Badge variant="primary" size="sm">
+                      {unreadAlerts}
+                    </Badge>
+                  ) : (
+                    <ArrowRightIcon size={15} className="text-ink-muted" />
+                  )}
                 </Link>
                 <Link
                   href="/artisan/profile"
@@ -345,7 +365,7 @@ export default function ArtisanDashboardPage() {
                 >
                   <span className="flex items-center gap-2.5">
                     <UserIcon size={17} className="text-brand" />
-                    <span>Business Profile</span>
+                    <span>Profile &amp; Portfolio</span>
                   </span>
                   <ArrowRightIcon size={15} className="text-ink-muted" />
                 </Link>

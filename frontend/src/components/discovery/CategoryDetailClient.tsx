@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArtisanProfile, PricingType, Service } from '@/types/database';
+import { getPublishedAdvertisements } from '@/services/opportunities';
 import {
   Badge,
   Card,
@@ -14,6 +15,7 @@ import {
 import {
   ArrowRightIcon,
   MapPinIcon,
+  MegaphoneIcon,
   SearchIcon,
   ShieldCheckIcon,
   StarIcon,
@@ -69,17 +71,39 @@ export default function CategoryDetailClient({
   initialLocation = '',
 }: CategoryDetailClientProps) {
   const [search, setSearch] = useState('');
+  const [locationFilter, setLocationFilter] = useState(initialLocation);
   const [pricingFilter, setPricingFilter] = useState<string>('');
+  const [minPrice, setMinPrice] = useState('');
+  const [maxPrice, setMaxPrice] = useState('');
+  const [sortBy, setSortBy] = useState<'rating' | 'price_asc' | 'price_desc'>('rating');
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [page, setPage] = useState(1);
 
+  const sponsoredAd = useMemo(() => {
+    const ads = getPublishedAdvertisements();
+    return ads[0] ?? null;
+  }, []);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return services.filter((item) => {
+    const loc = locationFilter.trim().toLowerCase();
+    const min = minPrice.trim() ? Number(minPrice) : null;
+    const max = maxPrice.trim() ? Number(maxPrice) : null;
+
+    const matched = services.filter((item) => {
       const artisan = item.artisan_profiles;
       if (!artisan) return false;
       if (verifiedOnly && artisan.verification_status !== 'verified') return false;
       if (pricingFilter && item.pricing_type !== pricingFilter) return false;
+      if (min != null && !Number.isNaN(min) && (item.price_from ?? 0) < min) return false;
+      if (max != null && !Number.isNaN(max) && item.price_from != null && item.price_from > max) {
+        return false;
+      }
+      if (loc) {
+        const text = `${item.name} ${item.description ?? ''} ${artisan.business_name ?? ''}`.toLowerCase();
+        // Keep items that mention the area or have broad service radius
+        if (!text.includes(loc) && (artisan.service_radius ?? 0) < 5) return false;
+      }
       if (!q) return true;
       return (
         item.name.toLowerCase().includes(q) ||
@@ -87,19 +111,36 @@ export default function CategoryDetailClient({
         (artisan.business_name ?? '').toLowerCase().includes(q)
       );
     });
-  }, [services, search, pricingFilter, verifiedOnly]);
+
+    return [...matched].sort((a, b) => {
+      if (sortBy === 'price_asc') {
+        return (a.price_from ?? Number.MAX_SAFE_INTEGER) - (b.price_from ?? Number.MAX_SAFE_INTEGER);
+      }
+      if (sortBy === 'price_desc') {
+        return (b.price_from ?? -1) - (a.price_from ?? -1);
+      }
+      return (
+        Number(b.artisan_profiles?.average_rating ?? 0) -
+        Number(a.artisan_profiles?.average_rating ?? 0)
+      );
+    });
+  }, [services, search, locationFilter, pricingFilter, minPrice, maxPrice, sortBy, verifiedOnly]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const paginated = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
-  const artisanDirectoryHref = initialLocation.trim()
-    ? `/artisans?category=${encodeURIComponent(categorySlug)}&location=${encodeURIComponent(initialLocation.trim())}`
+  const artisanDirectoryHref = locationFilter.trim()
+    ? `/artisans?category=${encodeURIComponent(categorySlug)}&location=${encodeURIComponent(locationFilter.trim())}`
     : `/artisans?category=${encodeURIComponent(categorySlug)}`;
 
   function resetFilters() {
     setSearch('');
+    setLocationFilter('');
     setPricingFilter('');
+    setMinPrice('');
+    setMaxPrice('');
+    setSortBy('rating');
     setVerifiedOnly(false);
     setPage(1);
   }
@@ -108,22 +149,36 @@ export default function CategoryDetailClient({
     <div className="space-y-6">
       {/* Filter bar */}
       <Card padding="md">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-end">
-          <div className="md:col-span-5">
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
+          <div className="lg:col-span-3">
             <Input
-              label={`Search ${categoryName} listings`}
+              label={`Search ${categoryName}`}
               type="text"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="Search service title or artisan business..."
+              placeholder="Service or business..."
               leftIcon={<SearchIcon size={16} />}
             />
           </div>
 
-          <div className="md:col-span-4">
+          <div className="lg:col-span-2">
+            <Input
+              label="Location"
+              type="text"
+              value={locationFilter}
+              onChange={(e) => {
+                setLocationFilter(e.target.value);
+                setPage(1);
+              }}
+              placeholder="e.g. Jalingo"
+              leftIcon={<MapPinIcon size={16} />}
+            />
+          </div>
+
+          <div className="lg:col-span-2">
             <Select
               label="Pricing type"
               value={pricingFilter}
@@ -132,7 +187,7 @@ export default function CategoryDetailClient({
                 setPage(1);
               }}
             >
-              <option value="">All pricing types</option>
+              <option value="">All pricing</option>
               <option value="fixed">Fixed price</option>
               <option value="starting_from">Starting from</option>
               <option value="negotiable">Negotiable</option>
@@ -140,8 +195,48 @@ export default function CategoryDetailClient({
             </Select>
           </div>
 
-          <div className="md:col-span-3 flex flex-col justify-end">
-            <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm font-medium text-ink hover:border-brand-border transition-colors">
+          <div className="lg:col-span-1">
+            <Input
+              label="Min (₦)"
+              type="number"
+              min={0}
+              value={minPrice}
+              onChange={(e) => {
+                setMinPrice(e.target.value);
+                setPage(1);
+              }}
+              placeholder="0"
+            />
+          </div>
+
+          <div className="lg:col-span-1">
+            <Input
+              label="Max (₦)"
+              type="number"
+              min={0}
+              value={maxPrice}
+              onChange={(e) => {
+                setMaxPrice(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Any"
+            />
+          </div>
+
+          <div className="lg:col-span-2">
+            <Select
+              label="Sort by"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as 'rating' | 'price_asc' | 'price_desc')}
+            >
+              <option value="rating">Top Rated</option>
+              <option value="price_asc">Price: Low to High</option>
+              <option value="price_desc">Price: High to Low</option>
+            </Select>
+          </div>
+
+          <div className="lg:col-span-1 flex flex-col justify-end">
+            <label className="flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-line bg-canvas px-2.5 py-2 text-xs font-medium text-ink hover:border-brand-border transition-colors">
               <input
                 type="checkbox"
                 checked={verifiedOnly}
@@ -151,7 +246,7 @@ export default function CategoryDetailClient({
                 }}
                 className="h-4 w-4 rounded border-line-strong text-brand focus:ring-brand"
               />
-              <span>Verified only</span>
+              <span>Verified</span>
             </label>
           </div>
         </div>
@@ -164,7 +259,7 @@ export default function CategoryDetailClient({
           </p>
 
           <div className="flex flex-wrap items-center gap-4">
-            {(search || pricingFilter || verifiedOnly) && (
+            {(search || locationFilter || pricingFilter || minPrice || maxPrice || verifiedOnly) && (
               <button
                 type="button"
                 onClick={resetFilters}
@@ -179,15 +274,45 @@ export default function CategoryDetailClient({
             >
               <MapPinIcon size={15} />
               <span>
-                {initialLocation.trim()
-                  ? `Filter ${categoryName} artisans in ${initialLocation.trim()}`
-                  : `Filter ${categoryName} artisans by location`}
+                {locationFilter.trim()
+                  ? `Filter ${categoryName} artisans in ${locationFilter.trim()}`
+                  : `Browse ${categoryName} artisans`}
               </span>
               <ArrowRightIcon size={14} />
             </Link>
           </div>
         </div>
       </Card>
+
+      {/* Approved Sponsored Category Placement */}
+      {sponsoredAd && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-brand-border bg-brand-subtle/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand border border-brand-border">
+              <MegaphoneIcon size={18} />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="info" size="sm">
+                  Sponsored
+                </Badge>
+                <span className="text-xs font-medium text-ink-muted">
+                  {sponsoredAd.business_name} · {sponsoredAd.target_location}
+                </span>
+              </div>
+              <p className="mt-1 text-sm font-semibold text-ink">{sponsoredAd.title}</p>
+              <p className="text-xs text-ink-secondary">{sponsoredAd.headline}</p>
+            </div>
+          </div>
+          <Link
+            href="/business"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-brand-border bg-surface px-3.5 py-2 text-xs font-semibold text-brand hover:bg-brand-light transition-colors"
+          >
+            <span>Promote Your Store</span>
+            <ArrowRightIcon size={13} />
+          </Link>
+        </div>
+      )}
 
       {/* Listings */}
       {services.length === 0 ? (

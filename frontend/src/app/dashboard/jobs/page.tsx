@@ -4,55 +4,34 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { CustomerDashboardLayout } from '@/components/layout';
-import Alert from '@/components/ui/Alert';
-import Badge from '@/components/ui/Badge';
-import Button from '@/components/ui/Button';
-import Card from '@/components/ui/Card';
-import { LoadingState } from '@/components/ui/LoadingState';
-import {
-  ArrowRightIcon,
-  BriefcaseIcon,
-  MapPinIcon,
-  PhoneIcon,
-  StarIcon,
-} from '@/components/ui/Icons';
+import { Alert, Badge, Card, EmptyState, LoadingState, Tabs } from '@/components/ui';
+import { ReportListingButton, SaveJobButton } from '@/components/discovery';
+import { readSavedJobIds } from '@/components/discovery/SaveJobButton';
+import { ArrowRightIcon, BriefcaseIcon, MapPinIcon, PhoneIcon } from '@/components/ui/Icons';
 import { getPublishedJobs } from '@/services/opportunities';
-
-const SAVED_JOBS_STORAGE_KEY = 'handyng_saved_jobs_v1';
 
 export default function DashboardJobsPage() {
   const { initialized } = useRequireAuth();
   const { items: jobs, isDemonstration } = getPublishedJobs();
   const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [activeTab, setActiveTab] = useState<string>('all');
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(SAVED_JOBS_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) setSavedIds(parsed.filter((x) => typeof x === 'string'));
-      }
-    } catch {
-      // Ignore storage access errors
+    setSavedIds(readSavedJobIds());
+    function handleStorage() {
+      setSavedIds(readSavedJobIds());
     }
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
   }, []);
 
-  function toggleSaved(jobId: string) {
-    setSavedIds((prev) => {
-      const next = prev.includes(jobId) ? prev.filter((id) => id !== jobId) : [...prev, jobId];
-      try {
-        window.localStorage.setItem(SAVED_JOBS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
-  }
+  const displayedJobs =
+    activeTab === 'saved' ? jobs.filter((job) => savedIds.includes(job.id)) : jobs;
 
   return (
     <CustomerDashboardLayout
       title="Employment Workspace"
-      subtitle="Browse published local vacancies and contact employers directly"
+      subtitle="Browse published local vacancies, manage saved jobs, and contact employers directly"
       headerActions={
         <Link
           href="/jobs"
@@ -68,14 +47,33 @@ export default function DashboardJobsPage() {
         <div className="space-y-6">
           <Alert variant="info">
             {isDemonstration
-              ? 'Vacancies shown below are demonstration previews while the backend employment API is completed. You can bookmark vacancies in your browser and inspect direct employer contact instructions.'
+              ? 'Vacancies shown below are demonstration previews while the backend employment API is completed. Bookmark jobs across the directory and inspect direct employer contact instructions.'
               : 'Browse verified local vacancies and contact employers directly.'}
           </Alert>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {jobs.map((job) => {
-              const isSaved = savedIds.includes(job.id);
-              return (
+          <Tabs
+            value={activeTab}
+            onChange={(next) => {
+              setSavedIds(readSavedJobIds());
+              setActiveTab(next);
+            }}
+            items={[
+              { value: 'all', label: 'All Published Jobs', count: jobs.length },
+              { value: 'saved', label: 'Saved Jobs', count: jobs.filter((j) => savedIds.includes(j.id)).length },
+            ]}
+          />
+
+          {displayedJobs.length === 0 ? (
+            <EmptyState
+              icon={<BriefcaseIcon size={24} />}
+              title="No saved jobs yet"
+              description="Save any job listing from the employment directory or this list to keep track of vacancies."
+              actionLabel="Browse All Jobs"
+              onAction={() => setActiveTab('all')}
+            />
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {displayedJobs.map((job) => (
                 <Card key={job.id} padding="md" className="flex flex-col gap-3.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -86,20 +84,7 @@ export default function DashboardJobsPage() {
                         {job.category}
                       </Badge>
                     </div>
-                    <Button
-                      type="button"
-                      variant={isSaved ? 'secondary' : 'ghost'}
-                      size="sm"
-                      leftIcon={
-                        <StarIcon
-                          size={14}
-                          className={isSaved ? 'fill-brand text-brand' : 'text-ink-muted'}
-                        />
-                      }
-                      onClick={() => toggleSaved(job.id)}
-                    >
-                      {isSaved ? 'Saved' : 'Save'}
-                    </Button>
+                    <SaveJobButton jobId={job.id} jobTitle={job.title} />
                   </div>
 
                   <div>
@@ -124,18 +109,26 @@ export default function DashboardJobsPage() {
                       <PhoneIcon size={13} className="text-brand" />
                       <span>{job.contact_phone}</span>
                     </span>
-                    <Link
-                      href={`/jobs/${job.id}`}
-                      className="inline-flex items-center gap-1 font-semibold text-brand hover:underline"
-                    >
-                      <span>View details</span>
-                      <ArrowRightIcon size={13} />
-                    </Link>
+                    <div className="flex items-center gap-2">
+                      <ReportListingButton
+                        targetType="job"
+                        targetId={job.id}
+                        targetLabel={job.title}
+                        label="Report"
+                      />
+                      <Link
+                        href={`/jobs/${job.id}`}
+                        className="inline-flex items-center gap-1 font-semibold text-brand hover:underline"
+                      >
+                        <span>View details</span>
+                        <ArrowRightIcon size={13} />
+                      </Link>
+                    </div>
                   </div>
                 </Card>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          )}
 
           <Card padding="md" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">

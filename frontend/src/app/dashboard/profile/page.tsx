@@ -13,6 +13,7 @@ import Alert from '@/components/ui/Alert';
 import AvatarUpload from '@/components/ui/AvatarUpload';
 import Badge from '@/components/ui/Badge';
 import Card from '@/components/ui/Card';
+import ProfileCompletionIndicator from '@/components/ui/ProfileCompletionIndicator';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { getCapabilityDefinition } from '@/types/capabilities';
 
@@ -51,7 +52,7 @@ export default function CustomerProfilePage() {
       phone: profile.phone ?? '',
       city: profile.city ?? '',
       state: profile.state ?? '',
-      address: '',
+      address: profile.address ?? '',
     });
   }, [profile]);
 
@@ -99,6 +100,16 @@ export default function CustomerProfilePage() {
         <LoadingState label="Loading your profile…" />
       ) : (
         <div className="mx-auto max-w-3xl space-y-6">
+          <ProfileCompletionIndicator
+            fields={[
+              { label: 'First & Last Name', completed: Boolean(form.first_name && form.last_name) },
+              { label: 'Phone Number', completed: Boolean(form.phone) },
+              { label: 'City & State', completed: Boolean(form.city && form.state) },
+              { label: 'Street Address', completed: Boolean(form.address) },
+              { label: 'Profile Photo', completed: Boolean(profile.avatar_url) },
+            ]}
+          />
+
           <Card padding="none" className="overflow-hidden">
             {/* Avatar section */}
             <div className="flex flex-col items-center gap-2 border-b border-line bg-canvas/70 px-6 py-8">

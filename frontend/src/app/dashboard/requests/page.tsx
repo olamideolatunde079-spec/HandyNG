@@ -3,130 +3,181 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
-import { useAuth } from '@/contexts/AuthContext';
 import { useAuthToken } from '@/hooks/useAuthToken';
 import { CustomerDashboardLayout } from '@/components/layout';
-import Alert from '@/components/ui/Alert';
-import Badge, { StatusBadge } from '@/components/ui/Badge';
-import Button from '@/components/ui/Button';
-import Card from '@/components/ui/Card';
-import EmptyState from '@/components/ui/EmptyState';
-import { LoadingState } from '@/components/ui/LoadingState';
-import Modal, { ConfirmDialog } from '@/components/ui/Modal';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  ConfirmDialog,
+  EmptyState,
+  ImageGallery,
+  LoadingState,
+  Modal,
+  StatusBadge,
+  Textarea,
+  Timeline,
+  formatNgn,
+} from '@/components/ui';
+import type { TimelineStep } from '@/components/ui';
 import {
   CheckCircleIcon,
   ClipboardIcon,
+  CreditCardIcon,
   MapPinIcon,
+  ShieldAlertIcon,
   ShieldCheckIcon,
+  StarIcon,
 } from '@/components/ui/Icons';
+import Input from '@/components/ui/Input';
 import {
   fetchMyRequests,
   updateServiceRequestStatus,
   PopulatedServiceRequest,
 } from '@/services/requests';
+import {
+  getAttachmentsForRequest,
+  getQuotationsForRequest,
+  respondToQuotationPreview,
+  submitDisputePreview,
+} from '@/services/quotations';
 import { RequestStatus } from '@/types/database';
+import type { RequestQuotation } from '@/types/marketplace';
 import { getInitials } from '@/lib/categoryMedia';
 
-type DisplayRequestStatus = RequestStatus | 'disputed';
+type DisplayRequestStatus =
+  | RequestStatus
+  | 'quotes_received'
+  | 'awaiting_payment'
+  | 'disputed';
 
 const STATUS_TABS: Array<{ label: string; value: DisplayRequestStatus | 'all' }> = [
   { label: 'All', value: 'all' },
   { label: 'Pending', value: 'pending' },
+  { label: 'Quotes Received', value: 'quotes_received' },
   { label: 'Accepted', value: 'accepted' },
+  { label: 'Awaiting Payment', value: 'awaiting_payment' },
   { label: 'In Progress', value: 'in_progress' },
   { label: 'Completed', value: 'completed' },
-  { label: 'Rejected', value: 'rejected' },
-  { label: 'Cancelled', value: 'cancelled' },
   { label: 'Disputed', value: 'disputed' },
+  { label: 'Cancelled', value: 'cancelled' },
 ];
 
-const FLOW_STEPS: Array<{ key: RequestStatus; label: string }> = [
-  { key: 'pending', label: 'Pending' },
-  { key: 'accepted', label: 'Accepted' },
-  { key: 'in_progress', label: 'In Progress' },
-  { key: 'completed', label: 'Completed' },
-];
+function buildRequestTimeline(status: DisplayRequestStatus, createdAt: string): TimelineStep[] {
+  const submittedDate = new Date(createdAt).toLocaleDateString('en-NG', {
+    day: 'numeric',
+    month: 'short',
+  });
 
-function RequestProgressStepper({ status }: { status: DisplayRequestStatus }) {
   if (status === 'rejected' || status === 'cancelled' || status === 'disputed') {
-    return (
-      <div className="flex items-center gap-2 rounded-xl border border-line bg-canvas px-3 py-2 text-xs text-ink-secondary">
-        <StatusBadge status={status} size="sm" />
-        <span>
-          {status === 'rejected'
-            ? 'Declined by the service provider. You may submit a new request to another artisan.'
+    return [
+      { id: 'submitted', label: 'Request Submitted', timestamp: submittedDate, state: 'completed' },
+      {
+        id: 'terminal',
+        label:
+          status === 'rejected'
+            ? 'Declined by Provider'
             : status === 'cancelled'
-              ? 'This service request was cancelled.'
-              : 'This request is flagged for dispute review.'}
-        </span>
-      </div>
-    );
+              ? 'Cancelled by Customer'
+              : 'Dispute Opened',
+        description:
+          status === 'disputed'
+            ? 'Payment settlement is held while an administrator reviews evidence.'
+            : 'Request workflow closed.',
+        state: 'issue',
+      },
+    ];
   }
 
-  const currentIdx = FLOW_STEPS.findIndex((step) => step.key === status);
+  const stageOrder: DisplayRequestStatus[] = [
+    'pending',
+    'quotes_received',
+    'accepted',
+    'awaiting_payment',
+    'in_progress',
+    'completed',
+  ];
+  const currentIdx = Math.max(0, stageOrder.indexOf(status));
 
-  return (
-    <div className="grid grid-cols-4 gap-2" aria-label="Request progress">
-      {FLOW_STEPS.map((step, idx) => {
-        const reached = idx <= currentIdx;
-        return (
-          <div key={step.key} className="space-y-1">
-            <div
-              className={`h-1.5 rounded-full ${reached ? 'bg-brand' : 'bg-line'}`}
-            />
-            <p
-              className={`text-[11px] truncate ${
-                idx === currentIdx
-                  ? 'font-semibold text-brand'
-                  : reached
-                    ? 'font-medium text-ink'
-                    : 'text-ink-muted'
-              }`}
-            >
-              {step.label}
-            </p>
-          </div>
-        );
-      })}
-    </div>
-  );
+  const stages: Array<{ id: DisplayRequestStatus; label: string; desc: string }> = [
+    { id: 'pending', label: 'Request Submitted', desc: 'Sent to service provider for review.' },
+    { id: 'quotes_received', label: 'Quotation Shared', desc: 'Review itemized labour and materials.' },
+    { id: 'accepted', label: 'Quote Accepted', desc: 'Scope and schedule confirmed.' },
+    { id: 'awaiting_payment', label: 'Payment Checkout', desc: 'Authorize service payment.' },
+    { id: 'in_progress', label: 'Work In Progress', desc: 'Provider is executing the job.' },
+    { id: 'completed', label: 'Completed', desc: 'Confirmed complete and ready for review.' },
+  ];
+
+  return stages.map((stage, idx) => ({
+    id: stage.id,
+    label: stage.label,
+    description: stage.desc,
+    timestamp: idx === 0 ? submittedDate : undefined,
+    state: idx < currentIdx ? 'completed' : idx === currentIdx ? 'current' : 'upcoming',
+  }));
 }
 
 export default function CustomerRequestsPage() {
   const { initialized } = useRequireAuth();
-  const { profile } = useAuth();
   const token = useAuthToken();
 
   const [requests, setRequests] = useState<PopulatedServiceRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+
   const [activeTab, setActiveTab] = useState<DisplayRequestStatus | 'all'>('all');
   const [cancelTarget, setCancelTarget] = useState<PopulatedServiceRequest | null>(null);
   const [detailTarget, setDetailTarget] = useState<PopulatedServiceRequest | null>(null);
-  const [cancelling, setCancelling] = useState(false);
+  const [disputeTarget, setDisputeTarget] = useState<PopulatedServiceRequest | null>(null);
 
-  const isLegacyArtisan = profile?.role === 'artisan';
+  const [cancelling, setCancelling] = useState(false);
+  const [completingId, setCompletingId] = useState<string | null>(null);
+  const [quoteOverrides, setQuoteOverrides] = useState<Record<string, RequestQuotation['status']>>(
+    {}
+  );
+  const [disputedIds, setDisputedIds] = useState<Record<string, boolean>>({});
+  const [disputeReason, setDisputeReason] = useState('');
+  const [disputeDesc, setDisputeDesc] = useState('');
+  const [submittingDispute, setSubmittingDispute] = useState(false);
 
   const loadRequests = useCallback(async () => {
     if (!token) return;
     try {
       setLoading(true);
       setError(null);
-      const filter =
-        activeTab === 'all' || activeTab === 'disputed' ? undefined : activeTab;
-      const data = await fetchMyRequests(token, filter);
-      setRequests(
-        activeTab === 'disputed'
-          ? data.filter((item) => (item.status as string) === 'disputed')
-          : data
+      const isExtendedFilter =
+        activeTab === 'all' ||
+        activeTab === 'quotes_received' ||
+        activeTab === 'awaiting_payment' ||
+        activeTab === 'disputed';
+      const data = await fetchMyRequests(
+        token,
+        isExtendedFilter ? undefined : activeTab,
+        'customer'
       );
+
+      if (activeTab === 'disputed') {
+        setRequests(
+          data.filter(
+            (item) => (item.status as string) === 'disputed' || disputedIds[item.id]
+          )
+        );
+      } else if (activeTab === 'quotes_received') {
+        setRequests(data.filter((item) => item.status === 'pending' && item.estimated_price != null));
+      } else if (activeTab === 'awaiting_payment') {
+        setRequests(data.filter((item) => item.status === 'accepted'));
+      } else {
+        setRequests(data);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load your service requests');
     } finally {
       setLoading(false);
     }
-  }, [token, activeTab]);
+  }, [token, activeTab, disputedIds]);
 
   useEffect(() => {
     if (initialized && token) {
@@ -140,7 +191,7 @@ export default function CustomerRequestsPage() {
       setCancelling(true);
       setError(null);
       await updateServiceRequestStatus(token, cancelTarget.id, { status: 'cancelled' });
-      setSuccessMsg('Request successfully cancelled');
+      setSuccessMsg('Service request cancelled.');
       setCancelTarget(null);
       await loadRequests();
     } catch (err) {
@@ -150,10 +201,59 @@ export default function CustomerRequestsPage() {
     }
   }
 
+  async function handleConfirmCompletion(req: PopulatedServiceRequest) {
+    if (!token) return;
+    try {
+      setCompletingId(req.id);
+      setError(null);
+      await updateServiceRequestStatus(token, req.id, { status: 'completed' });
+      setSuccessMsg(`"${req.title}" marked as completed. You can now leave a review.`);
+      setDetailTarget(null);
+      await loadRequests();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to mark request as completed');
+    } finally {
+      setCompletingId(null);
+    }
+  }
+
+  async function handleQuotationDecision(
+    quotation: RequestQuotation,
+    decision: 'accepted' | 'declined'
+  ) {
+    const res = await respondToQuotationPreview(quotation.id, decision);
+    setQuoteOverrides((prev) => ({ ...prev, [quotation.id]: decision }));
+    setInfoMsg(res.message);
+  }
+
+  async function handleSubmitDispute(e: React.FormEvent) {
+    e.preventDefault();
+    if (!disputeTarget || !disputeReason.trim() || !disputeDesc.trim()) return;
+    setSubmittingDispute(true);
+    try {
+      const res = await submitDisputePreview({
+        request_id: disputeTarget.id,
+        reason: disputeReason.trim(),
+        description: disputeDesc.trim(),
+      });
+      setDisputedIds((prev) => ({ ...prev, [disputeTarget.id]: true }));
+      setInfoMsg(res.message);
+      setDisputeTarget(null);
+      setDetailTarget(null);
+      setDisputeReason('');
+      setDisputeDesc('');
+    } finally {
+      setSubmittingDispute(false);
+    }
+  }
+
+  const detailQuotes = detailTarget ? getQuotationsForRequest(detailTarget.id) : [];
+  const detailAttachments = detailTarget ? getAttachmentsForRequest() : [];
+
   return (
     <CustomerDashboardLayout
       title="My Service Requests"
-      subtitle="Track quotations, workflow stages, and service progress with local artisans"
+      subtitle="Track quotations, workflow milestones, payments, and completed jobs"
       headerActions={
         <Link
           href="/artisans"
@@ -182,28 +282,66 @@ export default function CustomerRequestsPage() {
             confirmLabel="Cancel request"
           />
 
+          {/* Open Dispute Modal */}
+          <Modal
+            open={Boolean(disputeTarget)}
+            onClose={() => setDisputeTarget(null)}
+            title="Open Service Dispute"
+            description={
+              disputeTarget
+                ? `Report an issue or billing disagreement for "${disputeTarget.title}".`
+                : undefined
+            }
+            size="md"
+          >
+            <form onSubmit={handleSubmitDispute} className="space-y-4">
+              <Input
+                label="Dispute Reason"
+                required
+                value={disputeReason}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDisputeReason(e.target.value)}
+                placeholder="e.g. Work incomplete or differs from agreed quotation"
+              />
+              <Textarea
+                label="Detailed Explanation"
+                required
+                rows={4}
+                value={disputeDesc}
+                onChange={(e) => setDisputeDesc(e.target.value)}
+                placeholder="Explain what happened, timeline, and requested resolution."
+              />
+              <div className="flex justify-end gap-2 border-t border-line pt-4">
+                <Button type="button" variant="outline" size="sm" onClick={() => setDisputeTarget(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="danger" size="sm" loading={submittingDispute}>
+                  Submit Dispute
+                </Button>
+              </div>
+            </form>
+          </Modal>
+
+          {/* Detail Modal */}
           <Modal
             open={Boolean(detailTarget)}
             onClose={() => setDetailTarget(null)}
             title={detailTarget?.title ?? 'Request Details'}
-            description="Full job scope, quotation, and service workflow"
+            description="Full scope, timeline, attachments, quotations, and payment options"
             size="lg"
           >
             {detailTarget && (
-              <div className="space-y-5">
-                <RequestProgressStepper status={detailTarget.status} />
-
+              <div className="space-y-6">
                 <div className="grid grid-cols-1 gap-3 rounded-xl border border-line bg-canvas p-4 sm:grid-cols-2">
                   <div>
                     <p className="text-xs text-ink-muted">Location</p>
                     <p className="mt-0.5 text-sm font-medium text-ink">{detailTarget.location}</p>
                   </div>
                   <div>
-                    <p className="text-xs text-ink-muted">Estimated Budget / Quotation</p>
+                    <p className="text-xs text-ink-muted">Agreed / Estimated Price</p>
                     <p className="mt-0.5 text-sm font-semibold text-ink tabular-nums">
                       {detailTarget.estimated_price != null
-                        ? `₦${Number(detailTarget.estimated_price).toLocaleString()}`
-                        : 'To be agreed with provider'}
+                        ? formatNgn(Number(detailTarget.estimated_price))
+                        : 'Pending quotation'}
                     </p>
                   </div>
                   <div>
@@ -223,11 +361,23 @@ export default function CustomerRequestsPage() {
                     </p>
                   </div>
                   <div>
-                    <p className="text-xs text-ink-muted">Service</p>
+                    <p className="text-xs text-ink-muted">Service Category</p>
                     <p className="mt-0.5 text-sm font-medium text-ink">
                       {detailTarget.service?.name ?? 'General Service Request'}
                     </p>
                   </div>
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted mb-2">
+                    Workflow Progress
+                  </p>
+                  <Timeline
+                    steps={buildRequestTimeline(
+                      disputedIds[detailTarget.id] ? 'disputed' : detailTarget.status,
+                      detailTarget.created_at
+                    )}
+                  />
                 </div>
 
                 <div>
@@ -239,41 +389,156 @@ export default function CustomerRequestsPage() {
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
-                  <Link
-                    href={`/artisans/${detailTarget.artisan_id}`}
-                    className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-canvas"
-                  >
-                    View Provider Profile
-                  </Link>
-                  <Button type="button" size="sm" onClick={() => setDetailTarget(null)}>
-                    Close
-                  </Button>
+                {/* Quotations */}
+                <div className="space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                    Provider Quotations (Preview)
+                  </p>
+                  {detailQuotes.map((q) => {
+                    const effectiveStatus = quoteOverrides[q.id] ?? q.status;
+                    return (
+                      <div
+                        key={q.id}
+                        className="rounded-xl border border-line bg-canvas p-4 space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-base font-bold text-ink tabular-nums">
+                            {formatNgn(q.amount_ngn)}
+                          </p>
+                          <StatusBadge status={effectiveStatus} size="sm" />
+                        </div>
+                        <p className="text-xs text-ink-secondary leading-relaxed">{q.breakdown}</p>
+                        <div className="flex flex-wrap gap-3 text-xs text-ink-muted">
+                          <span>Duration: {q.estimated_duration}</span>
+                          <span>•</span>
+                          <span>
+                            {q.materials_included ? 'Materials included' : 'Labour only'}
+                          </span>
+                        </div>
+                        {q.notes && <p className="text-xs text-ink-muted italic">{q.notes}</p>}
+
+                        {effectiveStatus === 'pending' && (
+                          <div className="flex flex-wrap gap-2 pt-2 border-t border-line">
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => handleQuotationDecision(q, 'accepted')}
+                            >
+                              Accept Quotation
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleQuotationDecision(q, 'declined')}
+                            >
+                              Decline
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Reference Attachments */}
+                <div className="space-y-2.5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                    Job Photos &amp; Completion Evidence
+                  </p>
+                  <ImageGallery
+                    columns={2}
+                    items={detailAttachments.map((att) => ({
+                      id: att.id,
+                      image_url: att.url,
+                      caption: att.name,
+                      description:
+                        att.kind === 'completion_evidence'
+                          ? 'Provider completion evidence'
+                          : 'Customer issue attachment',
+                    }))}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+                  <div className="flex flex-wrap gap-2">
+                    {(detailTarget.status === 'accepted' ||
+                      detailTarget.status === 'in_progress') && (
+                      <>
+                        <Link
+                          href={`/dashboard/payments?request_id=${detailTarget.id}&amount=${detailTarget.estimated_price ?? 15000}&title=${encodeURIComponent(detailTarget.title)}`}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors"
+                        >
+                          <CreditCardIcon size={14} />
+                          Proceed to Payment
+                        </Link>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          loading={completingId === detailTarget.id}
+                          onClick={() => handleConfirmCompletion(detailTarget)}
+                        >
+                          Confirm Completion
+                        </Button>
+                      </>
+                    )}
+
+                    {(detailTarget.status === 'in_progress' ||
+                      detailTarget.status === 'completed') &&
+                      !disputedIds[detailTarget.id] && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          leftIcon={<ShieldAlertIcon size={14} />}
+                          onClick={() => setDisputeTarget(detailTarget)}
+                          className="border-status-error-border text-status-error hover:bg-status-error-bg"
+                        >
+                          Open Dispute
+                        </Button>
+                      )}
+
+                    {detailTarget.status === 'completed' && (
+                      <Link
+                        href={`/dashboard/reviews?request_id=${detailTarget.id}`}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-brand-border bg-brand-light px-4 py-2 text-xs font-semibold text-brand hover:bg-brand-subtle"
+                      >
+                        <StarIcon size={14} />
+                        Leave a Review
+                      </Link>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={`/artisans/${detailTarget.artisan_id}`}
+                      className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-canvas"
+                    >
+                      Provider Profile
+                    </Link>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setDetailTarget(null)}>
+                      Close
+                    </Button>
+                  </div>
                 </div>
               </div>
             )}
           </Modal>
-
-          {isLegacyArtisan && (
-            <Alert variant="info">
-              Your account currently routes <code>/api/v1/requests</code> to your incoming Service
-              Provider jobs. Visit{' '}
-              <Link href="/artisan/requests" className="font-semibold text-brand hover:underline">
-                Incoming Service Requests
-              </Link>{' '}
-              to respond to client jobs.
-            </Alert>
-          )}
 
           {error && (
             <Alert variant="error" onClose={() => setError(null)}>
               {error}
             </Alert>
           )}
-
           {successMsg && (
             <Alert variant="success" onClose={() => setSuccessMsg(null)}>
               {successMsg}
+            </Alert>
+          )}
+          {infoMsg && (
+            <Alert variant="info" onClose={() => setInfoMsg(null)}>
+              {infoMsg}
             </Alert>
           )}
 
@@ -300,7 +565,6 @@ export default function CustomerRequestsPage() {
             })}
           </div>
 
-          {/* Requests List */}
           {loading ? (
             <LoadingState label="Loading your requests…" />
           ) : requests.length === 0 ? (
@@ -310,7 +574,7 @@ export default function CustomerRequestsPage() {
               description={
                 activeTab === 'all'
                   ? "You haven't requested any services yet. Find trusted artisans in your area."
-                  : `You don't have any requests in "${activeTab.replace('_', ' ')}" status.`
+                  : `You don't have any requests in "${activeTab.replace(/_/g, ' ')}" status.`
               }
               actionLabel="Browse Artisans"
               actionHref="/artisans"
@@ -323,17 +587,18 @@ export default function CustomerRequestsPage() {
                   (`${r.artisan?.user?.first_name ?? ''} ${r.artisan?.user?.last_name ?? ''}`.trim() ||
                     'Artisan');
                 const initials = getInitials(artisanName);
-                const canCancel =
-                  !isLegacyArtisan && (r.status === 'pending' || r.status === 'accepted');
-                const isAccepted = r.status === 'accepted' || r.status === 'in_progress';
+                const effectiveStatus: DisplayRequestStatus = disputedIds[r.id]
+                  ? 'disputed'
+                  : r.status;
+                const canCancel = r.status === 'pending' || r.status === 'accepted';
+                const canPay = r.status === 'accepted' || r.status === 'in_progress';
 
                 return (
                   <Card key={r.id} padding="md" className="flex flex-col gap-4">
-                    {/* Top row */}
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                          <StatusBadge status={r.status} size="sm" />
+                          <StatusBadge status={effectiveStatus} size="sm" />
                           {r.service && (
                             <Badge variant="neutral" size="sm">
                               {r.service.name}
@@ -354,19 +619,17 @@ export default function CustomerRequestsPage() {
                         <div className="text-right">
                           <span className="text-xs text-ink-muted">Budget / Quotation</span>
                           <p className="text-base font-bold text-ink tabular-nums">
-                            ₦{Number(r.estimated_price).toLocaleString()}
+                            {formatNgn(Number(r.estimated_price))}
                           </p>
                         </div>
                       )}
                     </div>
 
-                    <RequestProgressStepper status={r.status} />
-
-                    <p className="text-sm text-ink-secondary leading-relaxed whitespace-pre-line">
+                    <p className="text-sm text-ink-secondary leading-relaxed line-clamp-2">
                       {r.description}
                     </p>
 
-                    <div className="flex flex-wrap items-center gap-4 text-xs text-ink-muted pt-3 border-t border-line">
+                    <div className="flex flex-wrap items-center gap-4 text-xs text-ink-muted pt-2 border-t border-line">
                       <span className="inline-flex items-center gap-1.5">
                         <MapPinIcon size={14} className="text-brand" />
                         {r.location}
@@ -378,14 +641,12 @@ export default function CustomerRequestsPage() {
                             weekday: 'short',
                             month: 'short',
                             day: 'numeric',
-                            year: 'numeric',
                           })}
                         </span>
                       )}
                       {r.preferred_time && <span>Time: {r.preferred_time.slice(0, 5)}</span>}
                     </div>
 
-                    {/* Artisan initials avatar + Actions */}
                     <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-line">
                       <div className="flex items-center gap-3">
                         <div
@@ -406,7 +667,7 @@ export default function CustomerRequestsPage() {
                               <ShieldCheckIcon size={14} className="text-brand" />
                             )}
                           </div>
-                          {isAccepted && r.artisan?.user?.phone && (
+                          {canPay && r.artisan?.user?.phone && (
                             <p className="text-xs font-medium text-brand mt-0.5">
                               {r.artisan.user.phone}
                             </p>
@@ -421,8 +682,18 @@ export default function CustomerRequestsPage() {
                           size="sm"
                           onClick={() => setDetailTarget(r)}
                         >
-                          View Details
+                          Details &amp; Quotes
                         </Button>
+
+                        {canPay && (
+                          <Link
+                            href={`/dashboard/payments?request_id=${r.id}&amount=${r.estimated_price ?? 15000}&title=${encodeURIComponent(r.title)}`}
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover transition-colors"
+                          >
+                            <CreditCardIcon size={13} />
+                            Pay Now
+                          </Link>
+                        )}
 
                         {canCancel && (
                           <Button
@@ -432,21 +703,21 @@ export default function CustomerRequestsPage() {
                             onClick={() => setCancelTarget(r)}
                             className="border-status-error-border text-status-error hover:bg-status-error-bg"
                           >
-                            Cancel Request
+                            Cancel
                           </Button>
                         )}
 
-                        {r.status === 'completed' && !isLegacyArtisan && (
+                        {r.status === 'completed' && (
                           <>
                             <Badge
                               variant="success"
                               size="md"
                               icon={<CheckCircleIcon size={13} />}
                             >
-                              Service Completed
+                              Completed
                             </Badge>
                             <Link
-                              href="/dashboard/reviews"
+                              href={`/dashboard/reviews?request_id=${r.id}`}
                               className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-brand-border bg-brand-light px-3 py-1.5 text-xs font-semibold text-brand hover:bg-brand-subtle transition-colors"
                             >
                               Leave a Review

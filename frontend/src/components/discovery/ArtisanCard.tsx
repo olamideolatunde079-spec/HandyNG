@@ -58,6 +58,9 @@ export default function ArtisanCard({ artisan }: ArtisanCardProps) {
                   Verified
                 </Badge>
               )}
+              <Badge variant="success" size="sm" dot>
+                Available
+              </Badge>
             </div>
 
             {showPersonalSubtitle && (

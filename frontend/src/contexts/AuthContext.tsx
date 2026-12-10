@@ -15,6 +15,7 @@ import { Session, User, AuthError } from '@supabase/supabase-js';
 import { getSupabaseClient } from '@/lib/supabase';
 import { UserRole } from '@/types/database';
 import { CapabilityId, deriveCapabilitiesFromProfile } from '@/types/capabilities';
+import { ALL_ADMIN_PERMISSIONS, AdminPermission, AdminTier } from '@/types/marketplace';
 
 // ── Types ──────────────────────────────────────────────────────
 
@@ -28,6 +29,11 @@ export interface AuthProfile {
   phone: string | null;
   city: string | null;
   state: string | null;
+  address: string | null;
+  lga?: string | null;
+  capabilities?: CapabilityId[] | null;
+  admin_tier?: AdminTier | null;
+  admin_permissions?: AdminPermission[] | null;
 }
 
 interface AuthState {
@@ -40,6 +46,9 @@ interface AuthState {
 
 interface AuthContextValue extends AuthState {
   capabilities: CapabilityId[];
+  adminTier: AdminTier | null;
+  adminPermissions: AdminPermission[];
+  hasAdminPermission: (permission: AdminPermission) => boolean;
 
   signUp: (
     email: string,
@@ -89,7 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { data, error } = await getSupabaseClient()
         .from('profiles')
         .select(
-          'id, user_id, first_name, last_name, role, avatar_url, phone, city, state'
+          'id, user_id, first_name, last_name, role, avatar_url, phone, city, state, address'
         )
         .eq('user_id', userId)
         .single();
@@ -305,11 +314,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const capabilities = deriveCapabilitiesFromProfile(state.profile);
 
+  const isAdmin = state.profile?.role === 'admin';
+  const adminTier: AdminTier | null = isAdmin
+    ? (state.profile?.admin_tier ??
+      ((state.user?.app_metadata?.admin_tier as AdminTier | undefined) || 'super_admin'))
+    : null;
+  const adminPermissions: AdminPermission[] = isAdmin
+    ? adminTier === 'super_admin'
+      ? ALL_ADMIN_PERMISSIONS
+      : (state.profile?.admin_permissions ??
+        (Array.isArray(state.user?.app_metadata?.admin_permissions)
+          ? (state.user.app_metadata.admin_permissions as AdminPermission[])
+          : []))
+    : [];
+
+  const hasAdminPermission = useCallback(
+    (permission: AdminPermission) => {
+      if (!isAdmin) return false;
+      if (adminTier === 'super_admin') return true;
+      return adminPermissions.includes(permission);
+    },
+    [isAdmin, adminTier, adminPermissions]
+  );
+
   return (
     <AuthContext.Provider
       value={{
         ...state,
         capabilities,
+        adminTier,
+        adminPermissions,
+        hasAdminPermission,
         signUp,
         signIn,
         signOut,

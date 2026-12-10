@@ -8,13 +8,16 @@ import {
   Button,
   Card,
   Input,
+  LoadingState,
   PageHeader,
   Select,
 } from '@/components/ui';
 import { ShieldCheckIcon } from '@/components/ui/Icons';
+import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { submitAdminModerationAction } from '@/services/admin';
 
 export default function AdminSettingsPage() {
+  const { authorized } = useRequireAuth({ role: 'admin', adminTier: 'super_admin' });
   const [launchCity, setLaunchCity] = useState('Jalingo, Taraba State');
   const [verificationPolicy, setVerificationPolicy] = useState('manual_id_required');
   const [jobFee, setJobFee] = useState('5000');
@@ -38,7 +41,10 @@ export default function AdminSettingsPage() {
       title="Platform Settings"
       subtitle="Review HandyNG regional defaults, verification rules, and publication fees"
     >
-      <div className="mx-auto max-w-4xl space-y-6">
+      {!authorized ? (
+        <LoadingState label="Verifying Super Admin clearance…" />
+      ) : (
+        <div className="mx-auto max-w-4xl space-y-6">
         <PageHeader
           title="Marketplace Configuration"
           description="Operational configuration controls for HandyNG regional focus, verification review, and moderated listings."
@@ -108,7 +114,8 @@ export default function AdminSettingsPage() {
             </Button>
           </div>
         </form>
-      </div>
+        </div>
+      )}
     </AdminDashboardLayout>
   );
 }

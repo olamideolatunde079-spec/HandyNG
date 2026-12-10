@@ -5,9 +5,11 @@ import Link from 'next/link';
 import DashboardShell, { DashboardNavItem } from './DashboardShell';
 import { useAuth } from '@/contexts/AuthContext';
 import {
+  BellIcon,
   BriefcaseIcon,
   BuildingIcon,
   ClipboardIcon,
+  CreditCardIcon,
   GridIcon,
   HomeIcon,
   SearchIcon,
@@ -38,6 +40,13 @@ const CORE_NAV: DashboardNavItem[] = [
     label: 'My Requests',
     shortLabel: 'Requests',
     icon: <ClipboardIcon size={18} />,
+    section: 'Workspace',
+  },
+  {
+    href: '/dashboard/payments',
+    label: 'Payments & Receipts',
+    shortLabel: 'Payments',
+    icon: <CreditCardIcon size={18} />,
     section: 'Workspace',
   },
   {
@@ -76,6 +85,13 @@ const CORE_NAV: DashboardNavItem[] = [
     section: 'Account',
   },
   {
+    href: '/dashboard/notifications',
+    label: 'Notifications',
+    shortLabel: 'Alerts',
+    icon: <BellIcon size={18} />,
+    section: 'Account',
+  },
+  {
     href: '/dashboard/profile',
     label: 'My Profile',
     shortLabel: 'Profile',
@@ -88,8 +104,8 @@ const BOTTOM_NAV: DashboardNavItem[] = [
   CORE_NAV[0],
   CORE_NAV[1],
   CORE_NAV[2],
-  CORE_NAV[4],
-  CORE_NAV[8],
+  CORE_NAV[3],
+  CORE_NAV[10],
 ];
 
 export interface CustomerDashboardLayoutProps {
@@ -108,14 +124,15 @@ export default function CustomerDashboardLayout({
   const { capabilities, profile } = useAuth();
 
   const navItems: DashboardNavItem[] = [...CORE_NAV];
+  const hasProviderAccess = capabilities.includes('offer_services') || profile?.role === 'artisan';
 
-  if (capabilities.includes('offer_services')) {
+  if (hasProviderAccess) {
     navItems.push({
       href: '/artisan/dashboard',
-      label: 'Provider Portal',
+      label: 'Provider Studio',
       shortLabel: 'Provider',
       icon: <BriefcaseIcon size={18} />,
-      section: 'Service Provider',
+      section: 'Switch Workspace',
     });
   }
 
@@ -128,6 +145,16 @@ export default function CustomerDashboardLayout({
       section: 'Administration',
     });
   }
+
+  const workspaceSwitcher = hasProviderAccess ? (
+    <Link
+      href="/artisan/dashboard"
+      className="flex items-center justify-between rounded-xl border border-brand-border bg-brand-subtle/60 px-3 py-2 text-xs font-semibold text-brand hover:bg-brand-light transition-colors"
+    >
+      <span>Switch to Provider Studio</span>
+      <span>&rarr;</span>
+    </Link>
+  ) : undefined;
 
   const defaultAction = (
     <Link
@@ -144,6 +171,9 @@ export default function CustomerDashboardLayout({
       subtitle={subtitle}
       portalLabel="Account Hub"
       portalTone="brand"
+      notificationScope="account"
+      notificationsHref="/dashboard/notifications"
+      workspaceSwitcher={workspaceSwitcher}
       navItems={navItems}
       bottomNavItems={BOTTOM_NAV}
       headerActions={headerActions ?? defaultAction}

@@ -9,6 +9,7 @@ import {
   Card,
   DataTable,
   InitialsAvatar,
+  LoadingState,
   PageHeader,
   SearchBar,
   Select,
@@ -16,10 +17,12 @@ import {
   TableColumn,
 } from '@/components/ui';
 import { ArrowRightIcon } from '@/components/ui/Icons';
+import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { AdminUserRecord, getAdminUsersList } from '@/services/admin';
 import { getCapabilityDefinition } from '@/types/capabilities';
 
 export default function AdminUsersPage() {
+  const { authorized } = useRequireAuth({ role: 'admin', adminPermission: 'can_view_users' });
   const users = useMemo(() => getAdminUsersList(), []);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
@@ -111,7 +114,10 @@ export default function AdminUsersPage() {
       title="User Accounts"
       subtitle="Inspect HandyNG accounts, active capabilities, and moderation status"
     >
-      <div className="space-y-6">
+      {!authorized ? (
+        <LoadingState label="Verifying administrator permissions…" />
+      ) : (
+        <div className="space-y-6">
         <PageHeader
           title="Registered Accounts"
           description="View unified HandyNG user accounts and inspect capability assignments. Admin accounts are managed internally and cannot be created through public forms."
@@ -154,7 +160,8 @@ export default function AdminUsersPage() {
           emptyTitle="No matching accounts"
           emptyDescription="Adjust your search query or role filter."
         />
-      </div>
+        </div>
+      )}
     </AdminDashboardLayout>
   );
 }

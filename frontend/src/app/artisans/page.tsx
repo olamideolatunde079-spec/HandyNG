@@ -51,7 +51,21 @@ async function getDirectoryData(searchParams: Record<string, string>): Promise<{
     fetchCategories().catch(() => [] as ServiceCategory[]),
   ]);
 
-  return { artisansRes, categories, loadError };
+  let sortedItems = [...artisansRes.items];
+  const sortMode = searchParams.sort || 'rating';
+  if (sortMode === 'reviews') {
+    sortedItems.sort((a, b) => (b.total_reviews ?? 0) - (a.total_reviews ?? 0));
+  } else if (sortMode === 'completed') {
+    sortedItems.sort((a, b) => (b.completed_jobs ?? 0) - (a.completed_jobs ?? 0));
+  } else {
+    sortedItems.sort((a, b) => Number(b.average_rating ?? 0) - Number(a.average_rating ?? 0));
+  }
+
+  return {
+    artisansRes: { ...artisansRes, items: sortedItems },
+    categories,
+    loadError,
+  };
 }
 
 export default async function ArtisansPage({
@@ -69,6 +83,7 @@ export default async function ArtisansPage({
     sp.state,
     sp.location || sp.city,
     sp.min_rating,
+    sp.availability,
     sp.verified === 'true' ? 'true' : '',
   ].filter(Boolean).length;
 
@@ -227,6 +242,38 @@ export default async function ArtisansPage({
                     <option value="">Any rating</option>
                     <option value="4">4.0+ stars</option>
                     <option value="4.5">4.5+ stars</option>
+                  </select>
+                </div>
+
+                {/* Availability & Sort */}
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="filter-availability" className="text-xs font-medium text-ink-secondary">
+                    Availability
+                  </label>
+                  <select
+                    id="filter-availability"
+                    name="availability"
+                    defaultValue={sp.availability ?? ''}
+                    className="w-full min-h-[42px] rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+                  >
+                    <option value="">Any availability</option>
+                    <option value="available">Available now</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="filter-sort" className="text-xs font-medium text-ink-secondary">
+                    Sort results
+                  </label>
+                  <select
+                    id="filter-sort"
+                    name="sort"
+                    defaultValue={sp.sort ?? 'rating'}
+                    className="w-full min-h-[42px] rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+                  >
+                    <option value="rating">Highest Rated</option>
+                    <option value="reviews">Most Reviewed</option>
+                    <option value="completed">Most Completed Jobs</option>
                   </select>
                 </div>
 

@@ -11,6 +11,8 @@ export type CapabilityId =
   | 'hire_workers'
   | 'business';
 
+export type CapabilityStatus = 'active' | 'pending_setup' | 'not_enabled' | 'suspended';
+
 export interface CapabilityDefinition {
   id: CapabilityId;
   title: string;

@@ -14,6 +14,15 @@ import { deriveCapabilitiesFromProfile, CapabilityId } from '@/types/capabilitie
 import type { MarketplaceStatus } from '@/components/ui/Badge';
 import type { UserRole, VerificationStatus } from '@/types/database';
 import type { ServiceWithArtisan } from '@/components/discovery/CategoryDetailClient';
+import { DEMO_DISPUTES } from '@/services/quotations';
+import { DEMO_TRANSACTIONS } from '@/services/payments';
+import type {
+  AdminTeamMember,
+  AuditLogEntry,
+  DisputeRecord,
+  PaymentTransaction,
+} from '@/types/marketplace';
+import { ALL_ADMIN_PERMISSIONS } from '@/types/marketplace';
 
 export interface AdminUserRecord {
   id: string;
@@ -69,6 +78,8 @@ export interface AdminOverviewData {
   pendingAdRequests: number;
   publishedAdsCount: number;
   openReportsCount: number;
+  openDisputesCount: number;
+  pendingManualPaymentsCount: number;
 }
 
 export interface AdminActionResult {
@@ -110,6 +121,12 @@ export async function fetchAdminOverview(token: string): Promise<AdminOverviewDa
     publishedAdsCount: DEMO_ADVERTISEMENTS.filter((a) => a.status === 'published').length,
     openReportsCount: DEMO_REPORTS.filter(
       (r) => r.status === 'open' || r.status === 'investigating'
+    ).length,
+    openDisputesCount: DEMO_DISPUTES.filter(
+      (d) => d.status === 'open' || d.status === 'investigating'
+    ).length,
+    pendingManualPaymentsCount: DEMO_TRANSACTIONS.filter(
+      (t) => t.status === 'payment_verification_pending' || t.status === 'awaiting_payment'
     ).length,
   };
 }
@@ -244,9 +261,133 @@ export function getAdminReports() {
   return DEMO_REPORTS;
 }
 
+export const DEMO_ADMIN_TEAM: AdminTeamMember[] = [
+  {
+    id: 'adm-1',
+    user_id: 'admin-1',
+    first_name: 'Sadiq',
+    last_name: 'Bello',
+    email: 'superadmin@handyng.ng',
+    admin_tier: 'super_admin',
+    permissions: ALL_ADMIN_PERMISSIONS,
+    status: 'active',
+    assigned_by: null,
+    created_at: '2026-01-05T08:00:00.000Z',
+    last_active_at: '2026-02-20T12:00:00.000Z',
+    is_demonstration: true,
+  },
+  {
+    id: 'adm-2',
+    user_id: 'admin-2',
+    first_name: 'Amina',
+    last_name: 'Danladi',
+    email: 'amina.ops@handyng.ng',
+    admin_tier: 'assigned_admin',
+    permissions: ['can_verify_artisans', 'can_view_users'],
+    status: 'active',
+    assigned_by: 'Sadiq Bello',
+    created_at: '2026-01-22T10:30:00.000Z',
+    last_active_at: '2026-02-20T09:40:00.000Z',
+    is_demonstration: true,
+  },
+  {
+    id: 'adm-3',
+    user_id: 'admin-3',
+    first_name: 'Chukwuemeka',
+    last_name: 'Okafor',
+    email: 'finance.ops@handyng.ng',
+    admin_tier: 'assigned_admin',
+    permissions: ['can_confirm_manual_payments', 'can_manage_jobs_ads'],
+    status: 'active',
+    assigned_by: 'Sadiq Bello',
+    created_at: '2026-02-02T14:00:00.000Z',
+    last_active_at: '2026-02-19T16:15:00.000Z',
+    is_demonstration: true,
+  },
+];
+
+export const DEMO_AUDIT_LOGS: AuditLogEntry[] = [
+  {
+    id: 'aud-1',
+    actor_id: 'admin-2',
+    actor_name: 'Amina Danladi',
+    actor_email: 'amina.ops@handyng.ng',
+    actor_tier: 'assigned_admin',
+    category: 'verification',
+    action: 'Approved Artisan ID Verification',
+    target_type: 'artisan_profile',
+    target_id: 'art-1',
+    target_label: 'Usman Musa Plumbing',
+    details: 'Confirmed NIN slip and Jalingo workshop utility bill.',
+    created_at: '2026-02-19T15:20:00.000Z',
+    is_demonstration: true,
+  },
+  {
+    id: 'aud-2',
+    actor_id: 'admin-3',
+    actor_name: 'Chukwuemeka Okafor',
+    actor_email: 'finance.ops@handyng.ng',
+    actor_tier: 'assigned_admin',
+    category: 'payments',
+    action: 'Confirmed Bank Transfer for Sponsored Ad',
+    target_type: 'advertisement',
+    target_id: 'ad-1',
+    target_label: 'Barde Tools & Building Supply (₦15,000)',
+    details: 'Matched transfer ref HNG-AD-1002 and published 30-day listing.',
+    created_at: '2026-02-18T11:10:00.000Z',
+    is_demonstration: true,
+  },
+  {
+    id: 'aud-3',
+    actor_id: 'admin-1',
+    actor_name: 'Sadiq Bello',
+    actor_email: 'superadmin@handyng.ng',
+    actor_tier: 'super_admin',
+    category: 'admin_team',
+    action: 'Assigned Moderator Permissions',
+    target_type: 'admin_user',
+    target_id: 'adm-3',
+    target_label: 'Chukwuemeka Okafor',
+    details: 'Granted can_confirm_manual_payments and can_manage_jobs_ads.',
+    created_at: '2026-02-02T14:05:00.000Z',
+    is_demonstration: true,
+  },
+  {
+    id: 'aud-4',
+    actor_id: 'admin-1',
+    actor_name: 'Sadiq Bello',
+    actor_email: 'superadmin@handyng.ng',
+    actor_tier: 'super_admin',
+    category: 'moderation',
+    action: 'Resolved Service Request Report',
+    target_type: 'report',
+    target_id: 'rep-1',
+    target_label: 'Kitchen sink pipe leaking — Delay follow-up',
+    details: 'Both parties confirmed job completion; closed report with notes.',
+    created_at: '2026-02-10T09:30:00.000Z',
+    is_demonstration: true,
+  },
+];
+
+export function getAdminDisputes(): DisputeRecord[] {
+  return DEMO_DISPUTES.map((d) => ({ ...d }));
+}
+
+export function getAdminTransactions(): PaymentTransaction[] {
+  return DEMO_TRANSACTIONS.map((t) => ({ ...t }));
+}
+
+export function getAdminTeamMembers(): AdminTeamMember[] {
+  return DEMO_ADMIN_TEAM.map((m) => ({ ...m, permissions: [...m.permissions] }));
+}
+
+export function getAdminAuditLogs(): AuditLogEntry[] {
+  return DEMO_AUDIT_LOGS.map((l) => ({ ...l }));
+}
+
 /**
  * Clean frontend integration boundary for admin moderation endpoints
- * pending backend implementation (user status, jobs, ads, reviews, reports, settings).
+ * pending backend implementation (user status, jobs, ads, reviews, reports, settings, team, payments).
  */
 export async function submitAdminModerationAction(
   actionDescription: string

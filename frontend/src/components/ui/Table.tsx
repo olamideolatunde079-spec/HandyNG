@@ -27,6 +27,7 @@ export interface DataTableProps<T> {
   emptyActionLabel?: string;
   onEmptyAction?: () => void;
   onRowClick?: (row: T) => void;
+  mobileRender?: (row: T) => ReactNode;
   caption?: string;
 }
 
@@ -42,6 +43,7 @@ export default function DataTable<T>({
   emptyActionLabel,
   onEmptyAction,
   onRowClick,
+  mobileRender,
   caption,
 }: DataTableProps<T>) {
   const resolveKey = rowKey ?? keyExtractor ?? ((_row: T, idx?: number) => String(idx ?? 0));
@@ -76,56 +78,103 @@ export default function DataTable<T>({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
-      <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-line text-left text-sm">
-          {caption && <caption className="sr-only">{caption}</caption>}
-          <thead className="bg-canvas/80">
-            <tr>
-              {columns.map((col) => (
-                <th
-                  key={col.key}
-                  scope="col"
-                  className={`px-4 py-3 text-xs font-semibold uppercase tracking-wide text-ink-muted whitespace-nowrap ${
-                    col.align === 'right'
-                      ? 'text-right'
-                      : col.align === 'center'
-                        ? 'text-center'
-                        : 'text-left'
-                  } ${col.className ?? ''}`}
-                >
-                  {col.header}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line bg-surface">
-            {data.map((row, index) => (
-              <tr
-                key={(rowKey ?? keyExtractor) ? resolveKey(row) : String(index)}
+    <div className="space-y-3">
+      {/* Mobile card list (360px - sm) */}
+      <div className="space-y-3 md:hidden">
+        {data.map((row, index) => {
+          const key = (rowKey ?? keyExtractor) ? resolveKey(row) : String(index);
+          if (mobileRender) {
+            return (
+              <div
+                key={key}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
-                className={`transition-colors ${
-                  onRowClick ? 'cursor-pointer hover:bg-brand-subtle/40' : 'hover:bg-canvas/50'
+                className={`rounded-2xl border border-line bg-surface p-4 shadow-card ${
+                  onRowClick ? 'cursor-pointer hover:border-brand-border' : ''
                 }`}
               >
+                {mobileRender(row)}
+              </div>
+            );
+          }
+
+          return (
+            <div
+              key={key}
+              onClick={onRowClick ? () => onRowClick(row) : undefined}
+              className={`rounded-2xl border border-line bg-surface p-4 shadow-card space-y-2.5 ${
+                onRowClick ? 'cursor-pointer hover:border-brand-border' : ''
+              }`}
+            >
+              {columns.map((col) => (
+                <div
+                  key={col.key}
+                  className="flex items-start justify-between gap-3 border-b border-line/60 pb-2 last:border-b-0 last:pb-0"
+                >
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted shrink-0 pt-0.5">
+                    {col.header}
+                  </span>
+                  <div className="text-right text-sm text-ink min-w-0">
+                    {(col.render ?? col.cell)?.(row)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop table */}
+      <div className="hidden md:block overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-line text-left text-sm">
+            {caption && <caption className="sr-only">{caption}</caption>}
+            <thead className="bg-canvas/80">
+              <tr>
                 {columns.map((col) => (
-                  <td
+                  <th
                     key={col.key}
-                    className={`px-4 py-3.5 align-middle text-sm text-ink ${
+                    scope="col"
+                    className={`px-4 py-3 text-xs font-semibold uppercase tracking-wide text-ink-muted whitespace-nowrap ${
                       col.align === 'right'
-                        ? 'text-right tabular-nums'
+                        ? 'text-right'
                         : col.align === 'center'
                           ? 'text-center'
                           : 'text-left'
                     } ${col.className ?? ''}`}
                   >
-                    {(col.render ?? col.cell)?.(row)}
-                  </td>
+                    {col.header}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-line bg-surface">
+              {data.map((row, index) => (
+                <tr
+                  key={(rowKey ?? keyExtractor) ? resolveKey(row) : String(index)}
+                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  className={`transition-colors ${
+                    onRowClick ? 'cursor-pointer hover:bg-brand-subtle/40' : 'hover:bg-canvas/50'
+                  }`}
+                >
+                  {columns.map((col) => (
+                    <td
+                      key={col.key}
+                      className={`px-4 py-3.5 align-middle text-sm text-ink ${
+                        col.align === 'right'
+                          ? 'text-right tabular-nums'
+                          : col.align === 'center'
+                            ? 'text-center'
+                            : 'text-left'
+                      } ${col.className ?? ''}`}
+                    >
+                      {(col.render ?? col.cell)?.(row)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

@@ -12,10 +12,10 @@ import Alert from '@/components/ui/Alert';
 import { EyeIcon, EyeOffIcon, LockIcon, ShieldCheckIcon } from '@/components/ui/Icons';
 
 function getSafeAdminRedirect(rawRedirect: string | null): string {
-  if (!rawRedirect) return '/admin/dashboard';
+  if (!rawRedirect) return '/admin';
   const trimmed = rawRedirect.trim();
   if (!trimmed.startsWith('/admin') || trimmed.startsWith('//') || trimmed.startsWith('/admin/login')) {
-    return '/admin/dashboard';
+    return '/admin';
   }
   return trimmed;
 }

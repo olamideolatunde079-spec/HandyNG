@@ -39,12 +39,12 @@ export default function PublicFooter() {
                 </Link>
               </li>
               <li>
-                <Link href="/dashboard/hire" className="hover:text-white transition-colors">
+                <Link href="/hire" className="hover:text-white transition-colors">
                   Hire Workers
                 </Link>
               </li>
               <li>
-                <Link href="/dashboard/business" className="hover:text-white transition-colors">
+                <Link href="/business" className="hover:text-white transition-colors">
                   Business &amp; Advertising
                 </Link>
               </li>

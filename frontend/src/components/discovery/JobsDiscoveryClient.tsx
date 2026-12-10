@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { EmploymentType, JobVacancy } from '@/types/opportunities';
 import { Badge, Card, EmptyState, Input, Select } from '@/components/ui';
+import SaveJobButton from './SaveJobButton';
 import {
   ArrowRightIcon,
   BriefcaseIcon,
@@ -199,18 +200,21 @@ export default function JobsDiscoveryClient({
                 <span className="font-semibold text-brand tabular-nums">{job.salary_range}</span>
               </div>
 
-              <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-2.5 border-t border-line pt-3">
                 <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
                   <PhoneIcon size={13} className="text-brand" />
-                  <span>Direct employer contact available</span>
+                  <span>Direct employer contact</span>
                 </span>
-                <Link
-                  href={`/jobs/${job.id}`}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors"
-                >
-                  <span>View Vacancy &amp; Contact</span>
-                  <ArrowRightIcon size={14} />
-                </Link>
+                <div className="flex items-center gap-2">
+                  <SaveJobButton jobId={job.id} jobTitle={job.title} compact />
+                  <Link
+                    href={`/jobs/${job.id}`}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors"
+                  >
+                    <span>View Vacancy</span>
+                    <ArrowRightIcon size={14} />
+                  </Link>
+                </div>
               </div>
             </Card>
           ))}

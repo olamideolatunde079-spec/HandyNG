@@ -70,21 +70,38 @@ export default function Badge({
 export type MarketplaceStatus =
   | 'pending'
   | 'pending_review'
+  | 'pending_setup'
+  | 'not_enabled'
   | 'approved'
   | 'verified'
   | 'rejected'
   | 'active'
   | 'inactive'
   | 'suspended'
+  | 'quotes_received'
+  | 'quote_accepted'
   | 'accepted'
   | 'in_progress'
   | 'completed'
   | 'cancelled'
   | 'failed'
   | 'disputed'
+  | 'unpaid'
   | 'awaiting_payment'
+  | 'payment_verification_pending'
+  | 'processing'
+  | 'paid'
+  | 'confirmed'
+  | 'waived'
+  | 'refunded'
+  | 'partially_refunded'
   | 'sponsored'
+  | 'draft'
+  | 'submitted'
+  | 'under_review'
+  | 'scheduled'
   | 'published'
+  | 'expired'
   | 'paused'
   | 'closed'
   | 'open'
@@ -92,26 +109,49 @@ export type MarketplaceStatus =
   | 'resolved'
   | 'dismissed'
   | 'flagged'
-  | 'hidden';
+  | 'hidden'
+  | 'available'
+  | 'busy'
+  | 'unavailable'
+  | 'declined'
+  | 'revised'
+  | 'not_set';
 
 const STATUS_MAP: Record<MarketplaceStatus, { label: string; variant: BadgeVariant }> = {
   pending: { label: 'Pending', variant: 'warning' },
   pending_review: { label: 'Pending Review', variant: 'warning' },
+  pending_setup: { label: 'Setup Pending', variant: 'warning' },
+  not_enabled: { label: 'Not Enabled', variant: 'neutral' },
   approved: { label: 'Approved', variant: 'success' },
   verified: { label: 'Verified', variant: 'primary' },
   rejected: { label: 'Rejected', variant: 'error' },
   active: { label: 'Active', variant: 'success' },
   inactive: { label: 'Inactive', variant: 'neutral' },
   suspended: { label: 'Suspended', variant: 'error' },
+  quotes_received: { label: 'Quotes Received', variant: 'info' },
+  quote_accepted: { label: 'Quote Accepted', variant: 'info' },
   accepted: { label: 'Accepted', variant: 'info' },
   in_progress: { label: 'In Progress', variant: 'info' },
   completed: { label: 'Completed', variant: 'success' },
   cancelled: { label: 'Cancelled', variant: 'neutral' },
   failed: { label: 'Failed', variant: 'error' },
   disputed: { label: 'Disputed', variant: 'error' },
+  unpaid: { label: 'Unpaid', variant: 'neutral' },
   awaiting_payment: { label: 'Awaiting Payment', variant: 'warning' },
+  payment_verification_pending: { label: 'Payment Verifying', variant: 'warning' },
+  processing: { label: 'Processing', variant: 'info' },
+  paid: { label: 'Paid', variant: 'success' },
+  confirmed: { label: 'Confirmed', variant: 'success' },
+  waived: { label: 'Waived', variant: 'neutral' },
+  refunded: { label: 'Refunded', variant: 'info' },
+  partially_refunded: { label: 'Partially Refunded', variant: 'info' },
   sponsored: { label: 'Sponsored', variant: 'info' },
+  draft: { label: 'Draft', variant: 'neutral' },
+  submitted: { label: 'Submitted', variant: 'info' },
+  under_review: { label: 'Under Review', variant: 'warning' },
+  scheduled: { label: 'Scheduled', variant: 'info' },
   published: { label: 'Published', variant: 'success' },
+  expired: { label: 'Expired', variant: 'neutral' },
   paused: { label: 'Paused', variant: 'neutral' },
   closed: { label: 'Closed', variant: 'neutral' },
   open: { label: 'Open', variant: 'warning' },
@@ -120,6 +160,12 @@ const STATUS_MAP: Record<MarketplaceStatus, { label: string; variant: BadgeVaria
   dismissed: { label: 'Dismissed', variant: 'neutral' },
   flagged: { label: 'Flagged', variant: 'warning' },
   hidden: { label: 'Hidden', variant: 'error' },
+  available: { label: 'Available', variant: 'success' },
+  busy: { label: 'Busy', variant: 'warning' },
+  unavailable: { label: 'Unavailable', variant: 'neutral' },
+  declined: { label: 'Declined', variant: 'error' },
+  revised: { label: 'Revised', variant: 'info' },
+  not_set: { label: 'Not Set', variant: 'neutral' },
 };
 
 export function StatusBadge({

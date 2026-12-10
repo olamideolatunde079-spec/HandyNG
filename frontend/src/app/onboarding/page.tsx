@@ -1,17 +1,24 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthToken } from '@/hooks/useAuthToken';
 import { PublicHeader } from '@/components/layout';
-import Alert from '@/components/ui/Alert';
-import Badge from '@/components/ui/Badge';
-import Button from '@/components/ui/Button';
-import Card from '@/components/ui/Card';
-import { LoadingState } from '@/components/ui/LoadingState';
+import {
+  Alert,
+  AvatarUpload,
+  Badge,
+  Button,
+  Card,
+  Input,
+  LoadingState,
+  Select,
+  Textarea,
+  useToast,
+} from '@/components/ui';
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -19,6 +26,8 @@ import {
   BuildingIcon,
   CheckCircleIcon,
   CheckIcon,
+  EditIcon,
+  MapPinIcon,
   SearchIcon,
   ShieldCheckIcon,
   UsersIcon,
@@ -30,7 +39,9 @@ import {
   CapabilityId,
   getCapabilityDefinition,
 } from '@/types/capabilities';
-import { activateAccountCapabilities } from '@/services/capabilities';
+import { submitOnboardingProfile } from '@/services/capabilities';
+import { updateMyProfile, uploadAvatar } from '@/services/profile';
+import { NIGERIA_STATES_SUGGESTIONS, TARABA_LOCATIONS } from '@/lib/categoryMedia';
 
 function CapabilityIcon({ id }: { id: CapabilityId }) {
   switch (id) {
@@ -47,48 +58,201 @@ function CapabilityIcon({ id }: { id: CapabilityId }) {
   }
 }
 
+const TARABA_LGAS = [
+  'Jalingo',
+  'Wukari',
+  'Bali',
+  'Takum',
+  'Sardauna (Gembu)',
+  'Zing',
+  'Ibi',
+  'Lau',
+  'Gassol',
+  'Donga',
+  'Karim Lamido',
+  'Kurmi',
+  'Ussa',
+  'Yorro',
+  'Ardo-Kola',
+  'Gashaka',
+];
+
 const STEPS = [
-  { id: 1, label: 'Welcome' },
-  { id: 2, label: 'Choose capabilities' },
-  { id: 3, label: 'Confirm' },
-  { id: 4, label: 'Go to workspace' },
+  { id: 1, label: 'Personal & Location' },
+  { id: 2, label: 'Capabilities' },
+  { id: 3, label: 'Workspace Setup' },
+  { id: 4, label: 'Review & Submit' },
 ] as const;
 
 export default function OnboardingPage() {
   const router = useRouter();
+  const { showToast } = useToast();
   const { initialized } = useRequireAuth();
-  const { profile, capabilities } = useAuth();
+  const { profile, capabilities, refreshProfile } = useAuth();
   const token = useAuthToken();
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
-  const [selected, setSelected] = useState<CapabilityId[]>([]);
   const [submitting, setSubmitting] = useState(false);
-  const [syncNotice, setSyncNotice] = useState('');
+  const [notice, setNotice] = useState('');
+  const [completed, setCompleted] = useState(false);
+
+  // Step 1: Personal + Location
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [stateName, setStateName] = useState('Taraba');
+  const [lga, setLga] = useState('Jalingo');
+  const [city, setCity] = useState('Jalingo');
+  const [address, setAddress] = useState('');
+
+  // Step 2: Capabilities
+  const [selectedCaps, setSelectedCaps] = useState<CapabilityId[]>([]);
+
+  // Step 3: Conditional capability setup forms
+  const [providerBizName, setProviderBizName] = useState('');
+  const [providerCategory, setProviderCategory] = useState('Plumbing');
+  const [providerYears, setProviderYears] = useState('3');
+  const [providerBio, setProviderBio] = useState('');
+
+  const [empTradeFocus, setEmpTradeFocus] = useState('');
+  const [empExpLevel, setEmpExpLevel] = useState('Intermediate (2–4 years)');
+  const [empType, setEmpType] = useState('Full-time');
+
+  const [hireEmployerName, setHireEmployerName] = useState('');
+  const [hireNeed, setHireNeed] = useState('');
+  const [hireLocation, setHireLocation] = useState('Jalingo, Taraba State');
+
+  const [bizName, setBizName] = useState('');
+  const [bizCategory, setBizCategory] = useState('Hardware & Building Materials');
+  const [bizLocation, setBizLocation] = useState('Jalingo, Taraba State');
+  const [bizPhone, setBizPhone] = useState('');
+
+  useEffect(() => {
+    if (!profile) return;
+    setFirstName((prev) => prev || profile.first_name || '');
+    setLastName((prev) => prev || profile.last_name || '');
+    setPhone((prev) => prev || profile.phone || '');
+    setStateName((prev) => prev || profile.state || 'Taraba');
+    setCity((prev) => prev || profile.city || 'Jalingo');
+    setAddress((prev) => prev || profile.address || '');
+    if (profile.lga) setLga(profile.lga);
+  }, [profile]);
 
   function toggleCapability(id: CapabilityId) {
-    setSyncNotice('');
-    setSelected((prev) =>
+    setSelectedCaps((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
   }
 
-  async function handleConfirmSelection() {
-    setSyncNotice('');
-    const newSelections = selected.filter((id) => !capabilities.includes(id));
+  async function handleAvatarUpload(file: File) {
+    if (!token) return;
+    await uploadAvatar(token, file);
+    await refreshProfile();
+    showToast({ message: 'Profile photograph uploaded.', variant: 'success' });
+  }
 
-    if (newSelections.length > 0) {
-      setSubmitting(true);
-      try {
-        const result = await activateAccountCapabilities(token, newSelections);
-        if (result.unavailable) {
-          setSyncNotice(result.message);
-        }
-      } finally {
-        setSubmitting(false);
-      }
+  function handleNextFromStep1() {
+    if (!firstName.trim() || !lastName.trim()) {
+      setNotice('Please provide your first and last name before continuing.');
+      return;
     }
+    setNotice('');
+    setStep(2);
+  }
 
-    setStep(4);
+  function handleNextFromStep2() {
+    setNotice('');
+    if (selectedCaps.length === 0) {
+      setStep(4);
+    } else {
+      setStep(3);
+    }
+  }
+
+  async function handleFinalSubmit() {
+    setNotice('');
+    setSubmitting(true);
+    try {
+      if (token) {
+        await updateMyProfile(token, {
+          first_name: firstName.trim(),
+          last_name: lastName.trim(),
+          phone: phone.trim() || null,
+          state: stateName.trim() || null,
+          city: city.trim() || null,
+          address: address.trim() || null,
+        }).catch(() => null);
+        await refreshProfile();
+      }
+
+      const combinedCaps = Array.from(
+        new Set<CapabilityId>(['find_services', ...capabilities, ...selectedCaps])
+      );
+
+      const res = await submitOnboardingProfile(token, {
+        personal: {
+          first_name: firstName.trim(),
+          last_name: lastName.trim(),
+          phone: phone.trim(),
+          state: stateName.trim(),
+          lga: lga.trim(),
+          city: city.trim(),
+          address: address.trim(),
+          avatar_selected: Boolean(profile?.avatar_url),
+        },
+        capabilities: combinedCaps,
+        setup: {
+          ...(selectedCaps.includes('offer_services')
+            ? {
+                offer_services: {
+                  business_name: providerBizName.trim(),
+                  primary_category: providerCategory,
+                  years_experience: providerYears,
+                  bio: providerBio.trim(),
+                },
+              }
+            : {}),
+          ...(selectedCaps.includes('find_employment')
+            ? {
+                find_employment: {
+                  trade_focus: empTradeFocus.trim(),
+                  experience_level: empExpLevel,
+                  preferred_type: empType,
+                },
+              }
+            : {}),
+          ...(selectedCaps.includes('hire_workers')
+            ? {
+                hire_workers: {
+                  employer_name: hireEmployerName.trim(),
+                  hiring_need: hireNeed.trim(),
+                  location: hireLocation.trim(),
+                },
+              }
+            : {}),
+          ...(selectedCaps.includes('business')
+            ? {
+                business: {
+                  business_name: bizName.trim(),
+                  category: bizCategory,
+                  location: bizLocation.trim(),
+                  contact_phone: bizPhone.trim(),
+                },
+              }
+            : {}),
+        },
+      });
+
+      setCompleted(true);
+      setNotice(
+        selectedCaps.length > 0
+          ? res.message
+          : 'Your personal profile details have been updated on HandyNG.'
+      );
+      showToast({ message: 'Personal profile saved.', variant: 'success' });
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   if (!initialized) {
@@ -96,179 +260,240 @@ export default function OnboardingPage() {
       <div className="min-h-screen bg-canvas flex flex-col">
         <PublicHeader />
         <main className="flex flex-1 items-center justify-center px-4">
-          <LoadingState label="Preparing your onboarding…" />
+          <LoadingState label="Preparing your HandyNG onboarding…" />
         </main>
       </div>
     );
   }
 
-  const defaultCap = getCapabilityDefinition('find_services');
   const additionalCaps = CAPABILITY_DEFINITIONS.filter((cap) =>
     ADDITIONAL_CAPABILITY_IDS.includes(cap.id)
   );
   const combinedActiveOrSelected = Array.from(
-    new Set<CapabilityId>(['find_services', ...capabilities, ...selected])
+    new Set<CapabilityId>(['find_services', ...capabilities, ...selectedCaps])
   );
-  const primaryNextRoute =
-    selected.includes('offer_services')
-      ? '/artisan/dashboard'
-      : selected.includes('business')
-        ? '/dashboard/business'
-        : selected.includes('hire_workers')
-          ? '/dashboard/hire'
-          : selected.includes('find_employment')
-            ? '/dashboard/jobs'
-            : '/dashboard';
 
   return (
     <div className="min-h-screen bg-canvas flex flex-col">
       <PublicHeader />
 
-      <main className="flex-1 px-4 py-8 sm:px-6 sm:py-12">
-        <div className="mx-auto max-w-3xl space-y-6">
-          {/* Progress header */}
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Badge variant="primary" size="md">
-                Step {step} of 4
-              </Badge>
+      <main className="flex-1 px-4 py-8 sm:px-6 sm:py-10">
+        <div className="mx-auto max-w-5xl space-y-6">
+          {/* Header & Stepper */}
+          <div className="rounded-2xl border border-line bg-surface p-5 sm:p-6 shadow-card space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Badge variant="primary" size="md">
+                    Step {step} of 4
+                  </Badge>
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted">
+                    <MapPinIcon size={13} className="text-brand" />
+                    Taraba-First Marketplace
+                  </span>
+                </div>
+                <h1 className="mt-2 text-xl font-bold text-ink sm:text-2xl">
+                  Set Up Your Unified HandyNG Account
+                </h1>
+              </div>
+
               <Link
                 href="/dashboard"
                 className="text-xs font-semibold text-ink-secondary hover:text-brand transition-colors"
               >
-                Skip to dashboard &rarr;
+                Skip to Account Hub &rarr;
               </Link>
             </div>
 
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-4 gap-3 pt-1">
               {STEPS.map((item) => {
                 const active = step === item.id;
-                const complete = step > item.id;
+                const done = step > item.id;
                 return (
-                  <div key={item.id} className="space-y-1.5">
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      if (item.id <= step) setStep(item.id);
+                    }}
+                    className="text-left space-y-1.5"
+                  >
                     <div
-                      className={`h-1.5 rounded-full transition-colors ${
-                        complete || active ? 'bg-brand' : 'bg-line'
+                      className={`h-2 rounded-full transition-colors ${
+                        done || active ? 'bg-brand' : 'bg-line'
                       }`}
                     />
                     <p
-                      className={`hidden text-xs sm:block ${
+                      className={`text-[11px] sm:text-xs ${
                         active
                           ? 'font-semibold text-brand'
-                          : complete
+                          : done
                             ? 'font-medium text-ink'
                             : 'text-ink-muted'
                       }`}
                     >
-                      {item.label}
+                      {item.id}. {item.label}
                     </p>
-                  </div>
+                  </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Step 1: Welcome */}
+          {notice && (
+            <Alert variant={completed ? 'info' : 'warning'} onClose={() => setNotice('')}>
+              {notice}
+            </Alert>
+          )}
+
+          {/* STEP 1: Personal Details + Avatar + State/LGA/City/Address */}
           {step === 1 && (
             <Card padding="lg" className="space-y-6">
-              <div className="space-y-3">
-                <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-light text-brand border border-brand-border">
-                  <ShieldCheckIcon size={24} />
-                </span>
-                <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-                  Welcome to HandyNG{profile?.first_name ? `, ${profile.first_name}` : ''}
-                </h1>
-                <p className="text-sm sm:text-base text-ink-secondary leading-relaxed">
-                  Connecting You to Trusted Hands across Jalingo, Taraba State, and Nigeria.
-                  Unlike platforms with separate accounts, one HandyNG account lets you find
-                  services, offer your trade skills, explore local employment, hire workers, or
-                  promote a business.
+              <div className="border-b border-line pb-4">
+                <h2 className="text-lg font-semibold text-ink">
+                  Personal Profile &amp; Primary Location
+                </h2>
+                <p className="mt-1 text-sm text-ink-secondary">
+                  One HandyNG profile powers every capability you enable—from hiring artisans in
+                  Jalingo to offering services or posting local jobs.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="rounded-xl border border-line bg-canvas p-4">
-                  <p className="text-sm font-semibold text-ink">One Account</p>
-                  <p className="mt-1 text-xs text-ink-secondary">
-                    Activate or preview multiple capabilities anytime without creating duplicate
-                    accounts.
+              <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+                <div className="lg:col-span-4 flex flex-col items-center justify-center rounded-2xl border border-line bg-canvas/70 p-6 text-center">
+                  <AvatarUpload
+                    currentUrl={profile?.avatar_url ?? null}
+                    name={`${firstName || profile?.first_name || 'Handy'} ${lastName || profile?.last_name || 'User'}`}
+                    onUpload={handleAvatarUpload}
+                    size={96}
+                  />
+                  <p className="mt-3 text-xs text-ink-muted leading-relaxed">
+                    Optional profile photograph. Initials are shown automatically if skipped.
                   </p>
                 </div>
-                <div className="rounded-xl border border-line bg-canvas p-4">
-                  <p className="text-sm font-semibold text-ink">Verified Providers</p>
-                  <p className="mt-1 text-xs text-ink-secondary">
-                    Service providers undergo manual identity verification before receiving a verified
-                    badge.
-                  </p>
-                </div>
-                <div className="rounded-xl border border-line bg-canvas p-4">
-                  <p className="text-sm font-semibold text-ink">Taraba-First</p>
-                  <p className="mt-1 text-xs text-ink-secondary">
-                    Focused on trusted connections in Jalingo and surrounding communities across
-                    Nigeria.
-                  </p>
+
+                <div className="lg:col-span-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Input
+                    label="First name"
+                    required
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    placeholder="e.g. Amina"
+                  />
+                  <Input
+                    label="Last name"
+                    required
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    placeholder="e.g. Danladi"
+                  />
+                  <Input
+                    label="Phone number"
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+234 803 000 0000"
+                  />
+                  <Select
+                    label="State"
+                    value={stateName}
+                    onChange={(e) => setStateName(e.target.value)}
+                  >
+                    {NIGERIA_STATES_SUGGESTIONS.map((st) => (
+                      <option key={st} value={st}>
+                        {st === 'Taraba' ? 'Taraba State (Launch Region)' : st}
+                      </option>
+                    ))}
+                  </Select>
+
+                  <Select
+                    label="Local Government Area (LGA)"
+                    value={lga}
+                    onChange={(e) => setLga(e.target.value)}
+                  >
+                    {TARABA_LGAS.map((area) => (
+                      <option key={area} value={area}>
+                        {area}
+                      </option>
+                    ))}
+                    <option value="Other LGA">Other LGA outside Taraba</option>
+                  </Select>
+
+                  <Input
+                    label="City / Town / Community"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    list="onboarding-city-list"
+                    placeholder="e.g. Jalingo, Sabon Gari, Mile Six"
+                  />
+                  <datalist id="onboarding-city-list">
+                    {TARABA_LOCATIONS.map((loc) => (
+                      <option key={loc} value={loc} />
+                    ))}
+                  </datalist>
+
+                  <div className="sm:col-span-2">
+                    <Input
+                      label="Street Address / Landmark"
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      placeholder="e.g. Opposite Specialist Hospital Road, Jalingo"
+                      hint="Kept private; only shared on approved requests"
+                    />
+                  </div>
                 </div>
               </div>
 
               <div className="flex flex-col-reverse gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
                 <Link
                   href="/dashboard"
-                  className="text-sm font-medium text-ink-secondary hover:text-ink transition-colors"
+                  className="text-sm font-medium text-ink-secondary hover:text-ink"
                 >
-                  Continue straight to dashboard
+                  Cancel and go to Account Hub
                 </Link>
                 <Button
                   type="button"
                   size="lg"
-                  onClick={() => setStep(2)}
+                  onClick={handleNextFromStep1}
                   rightIcon={<ArrowRightIcon size={16} />}
                 >
-                  Choose what you want to do
+                  Continue to Capabilities
                 </Button>
               </div>
             </Card>
           )}
 
-          {/* Step 2: 5 Capability Selection Cards */}
+          {/* STEP 2: Multi-Capability Selection + Skip Option */}
           {step === 2 && (
             <div className="space-y-5">
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-                  What would you like to do on HandyNG?
-                </h1>
-                <p className="mt-1.5 text-sm text-ink-secondary">
-                  Find Services is included automatically. Select any additional capabilities you
-                  want to explore or enable.
-                </p>
-              </div>
-
-              {/* A. Find Services (Default Card) */}
-              <Card padding="md" className="border-2 border-brand-border bg-brand-subtle/60">
-                <div className="flex items-start justify-between gap-3">
+              <Card padding="md" className="border-brand-border bg-brand-subtle/60">
+                <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-start gap-3.5">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand border border-brand-border">
-                      <CapabilityIcon id={defaultCap.id} />
+                      <SearchIcon size={20} />
                     </span>
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-base font-semibold text-ink">Find Services</h2>
+                        <h2 className="text-base font-semibold text-ink">
+                          Find &amp; Hire Artisans
+                        </h2>
                         <Badge variant="primary" size="sm" icon={<CheckCircleIcon size={12} />}>
-                          Included on every account
+                          Always Included
                         </Badge>
                       </div>
                       <p className="mt-1 text-sm text-ink-secondary">
-                        Find trusted local professionals for services you need.
+                        Every HandyNG account can browse verified providers, send structured service
+                        requests, and track jobs.
                       </p>
                     </div>
                   </div>
                 </div>
               </Card>
 
-              {/* B - E Additional Capability Cards */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {additionalCaps.map((cap) => {
                   const alreadyActive = capabilities.includes(cap.id);
-                  const isSelected = alreadyActive || selected.includes(cap.id);
+                  const isSelected = alreadyActive || selectedCaps.includes(cap.id);
 
                   return (
                     <button
@@ -277,12 +502,12 @@ export default function OnboardingPage() {
                       disabled={alreadyActive}
                       onClick={() => toggleCapability(cap.id)}
                       aria-pressed={isSelected}
-                      className={`group relative flex h-full flex-col rounded-2xl border-2 p-5 text-left transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-brand/25 ${
+                      className={`group flex h-full flex-col rounded-2xl border-2 p-5 text-left transition-all ${
                         alreadyActive
-                          ? 'border-brand-border bg-brand-subtle/50 cursor-default'
+                          ? 'border-brand-border bg-brand-subtle/40 cursor-default'
                           : isSelected
                             ? 'border-brand bg-surface shadow-card cursor-pointer'
-                            : 'border-line bg-surface hover:border-brand-border hover:shadow-card cursor-pointer'
+                            : 'border-line bg-surface hover:border-brand-border cursor-pointer'
                       }`}
                     >
                       <div className="flex w-full items-start justify-between gap-3">
@@ -290,15 +515,14 @@ export default function OnboardingPage() {
                           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
                             isSelected
                               ? 'border-brand-border bg-brand-light text-brand'
-                              : 'border-line bg-canvas text-ink-secondary group-hover:text-brand'
+                              : 'border-line bg-canvas text-ink-secondary'
                           }`}
                         >
                           <CapabilityIcon id={cap.id} />
                         </span>
-
                         <span
                           aria-hidden="true"
-                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
                             isSelected
                               ? 'border-brand bg-brand text-white'
                               : 'border-line-strong bg-surface'
@@ -307,17 +531,16 @@ export default function OnboardingPage() {
                           {isSelected && <CheckIcon size={12} />}
                         </span>
                       </div>
-
-                      <div className="mt-4 flex-1">
+                      <div className="mt-3.5 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-base font-semibold text-ink">{cap.shortTitle}</h3>
+                          <h3 className="text-base font-semibold text-ink">{cap.title}</h3>
                           {alreadyActive && (
                             <Badge variant="primary" size="sm">
                               Active
                             </Badge>
                           )}
                         </div>
-                        <p className="mt-1.5 text-sm text-ink-secondary leading-relaxed">
+                        <p className="mt-1 text-sm text-ink-secondary leading-relaxed">
                           {cap.description}
                         </p>
                       </div>
@@ -334,21 +557,25 @@ export default function OnboardingPage() {
                     leftIcon={<ArrowLeftIcon size={16} />}
                     onClick={() => setStep(1)}
                   >
-                    Back
+                    Back to Personal Info
                   </Button>
                   <div className="flex flex-wrap items-center gap-3">
-                    <Link
-                      href="/dashboard"
-                      className="text-sm font-medium text-ink-secondary hover:text-ink"
-                    >
-                      Skip for now
-                    </Link>
                     <Button
                       type="button"
-                      onClick={() => setStep(3)}
+                      variant="secondary"
+                      onClick={() => {
+                        setSelectedCaps([]);
+                        setStep(4);
+                      }}
+                    >
+                      Skip Extra Capabilities
+                    </Button>
+                    <Button
+                      type="button"
+                      onClick={handleNextFromStep2}
                       rightIcon={<ArrowRightIcon size={16} />}
                     >
-                      Review selection
+                      {selectedCaps.length > 0 ? 'Configure Selected Workspaces' : 'Review & Finish'}
                     </Button>
                   </div>
                 </div>
@@ -356,50 +583,290 @@ export default function OnboardingPage() {
             </div>
           )}
 
-          {/* Step 3: Confirmation */}
+          {/* STEP 3: Conditional Setup Sections for Selected Capabilities */}
           {step === 3 && (
-            <Card padding="lg" className="space-y-6">
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight text-ink">
-                  Confirm your HandyNG setup
-                </h1>
-                <p className="mt-1.5 text-sm text-ink-secondary">
-                  Review your selected capabilities below before entering your workspace.
-                </p>
-              </div>
-
-              <div className="space-y-3">
-                {combinedActiveOrSelected.map((id) => {
-                  const cap = getCapabilityDefinition(id);
-                  const activeOnAccount = capabilities.includes(id);
-                  return (
-                    <div
-                      key={id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-canvas p-4"
+            <div className="space-y-5">
+              {selectedCaps.includes('offer_services') && (
+                <Card padding="lg" className="space-y-4">
+                  <div className="flex items-center gap-2.5 border-b border-line pb-3">
+                    <WrenchIcon size={18} className="text-brand" />
+                    <h2 className="text-base font-semibold text-ink">
+                      Service Provider Setup (Offer Services)
+                    </h2>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <Input
+                      label="Workshop / Business Name"
+                      value={providerBizName}
+                      onChange={(e) => setProviderBizName(e.target.value)}
+                      placeholder="e.g. Bello Solar & Electrical"
+                    />
+                    <Select
+                      label="Primary Trade Category"
+                      value={providerCategory}
+                      onChange={(e) => setProviderCategory(e.target.value)}
                     >
-                      <div className="flex items-center gap-3">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
-                          <CapabilityIcon id={id} />
-                        </span>
-                        <div>
-                          <p className="text-sm font-semibold text-ink">{cap.title}</p>
-                          <p className="text-xs text-ink-secondary">{cap.shortTitle}</p>
-                        </div>
-                      </div>
-                      <Badge variant={activeOnAccount ? 'primary' : 'info'} size="sm">
-                        {activeOnAccount ? 'Active on account' : 'Selected to explore'}
-                      </Badge>
-                    </div>
-                  );
-                })}
+                      <option value="Plumbing">Plumbing</option>
+                      <option value="Electrical">Electrical &amp; Solar</option>
+                      <option value="Carpentry">Carpentry &amp; Furniture</option>
+                      <option value="AC & Refrigeration">AC &amp; Refrigeration</option>
+                      <option value="Painting">Painting</option>
+                      <option value="Cleaning">Cleaning</option>
+                      <option value="Mechanic">Mechanic &amp; Auto</option>
+                      <option value="Tailoring">Tailoring</option>
+                    </Select>
+                    <Input
+                      label="Years of Experience"
+                      type="number"
+                      min={0}
+                      value={providerYears}
+                      onChange={(e) => setProviderYears(e.target.value)}
+                    />
+                  </div>
+                  <Textarea
+                    label="Short Bio &amp; Service Coverage"
+                    rows={3}
+                    value={providerBio}
+                    onChange={(e) => setProviderBio(e.target.value)}
+                    placeholder="Describe your trade specialties and areas you cover in Jalingo or Taraba State..."
+                  />
+                </Card>
+              )}
+
+              {selectedCaps.includes('find_employment') && (
+                <Card padding="lg" className="space-y-4">
+                  <div className="flex items-center gap-2.5 border-b border-line pb-3">
+                    <BriefcaseIcon size={18} className="text-brand" />
+                    <h2 className="text-base font-semibold text-ink">
+                      Employment Preferences (Find Employment)
+                    </h2>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <Input
+                      label="Trade or Role Focus"
+                      value={empTradeFocus}
+                      onChange={(e) => setEmpTradeFocus(e.target.value)}
+                      placeholder="e.g. Electrical Technician, Welder"
+                    />
+                    <Select
+                      label="Experience Level"
+                      value={empExpLevel}
+                      onChange={(e) => setEmpExpLevel(e.target.value)}
+                    >
+                      <option value="Apprentice / Entry Level">Apprentice / Entry Level</option>
+                      <option value="Intermediate (2–4 years)">Intermediate (2–4 years)</option>
+                      <option value="Experienced (5+ years)">Experienced (5+ years)</option>
+                    </Select>
+                    <Select
+                      label="Preferred Engagement"
+                      value={empType}
+                      onChange={(e) => setEmpType(e.target.value)}
+                    >
+                      <option value="Full-time">Full-time</option>
+                      <option value="Part-time">Part-time</option>
+                      <option value="Contract">Contract</option>
+                      <option value="Apprenticeship">Apprenticeship</option>
+                    </Select>
+                  </div>
+                </Card>
+              )}
+
+              {selectedCaps.includes('hire_workers') && (
+                <Card padding="lg" className="space-y-4">
+                  <div className="flex items-center gap-2.5 border-b border-line pb-3">
+                    <UsersIcon size={18} className="text-brand" />
+                    <h2 className="text-base font-semibold text-ink">
+                      Employer Profile (Hire Workers)
+                    </h2>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <Input
+                      label="Employer / Workshop / Household Name"
+                      value={hireEmployerName}
+                      onChange={(e) => setHireEmployerName(e.target.value)}
+                      placeholder="e.g. Kwararafa Site Contractors"
+                    />
+                    <Input
+                      label="Primary Hiring Need"
+                      value={hireNeed}
+                      onChange={(e) => setHireNeed(e.target.value)}
+                      placeholder="e.g. Apprentice Carpenter, Site Plumber"
+                    />
+                    <Input
+                      label="Hiring Location"
+                      value={hireLocation}
+                      onChange={(e) => setHireLocation(e.target.value)}
+                    />
+                  </div>
+                </Card>
+              )}
+
+              {selectedCaps.includes('business') && (
+                <Card padding="lg" className="space-y-4">
+                  <div className="flex items-center gap-2.5 border-b border-line pb-3">
+                    <BuildingIcon size={18} className="text-brand" />
+                    <h2 className="text-base font-semibold text-ink">
+                      Business &amp; Advertising Profile
+                    </h2>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <Input
+                      label="Business / Store Name"
+                      value={bizName}
+                      onChange={(e) => setBizName(e.target.value)}
+                      placeholder="e.g. Barde Tools & Supply"
+                    />
+                    <Select
+                      label="Business Category"
+                      value={bizCategory}
+                      onChange={(e) => setBizCategory(e.target.value)}
+                    >
+                      <option value="Hardware & Building Materials">
+                        Hardware &amp; Building Materials
+                      </option>
+                      <option value="Solar & Electrical Supplies">
+                        Solar &amp; Electrical Supplies
+                      </option>
+                      <option value="Paints & Surface Finishes">Paints &amp; Surface Finishes</option>
+                      <option value="Tools & Equipment Rental">Tools &amp; Equipment Rental</option>
+                    </Select>
+                    <Input
+                      label="Store Location"
+                      value={bizLocation}
+                      onChange={(e) => setBizLocation(e.target.value)}
+                    />
+                    <Input
+                      label="Business Phone"
+                      value={bizPhone}
+                      onChange={(e) => setBizPhone(e.target.value)}
+                      placeholder="+234 800 000 0000"
+                    />
+                  </div>
+                </Card>
+              )}
+
+              <Card padding="md">
+                <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    leftIcon={<ArrowLeftIcon size={16} />}
+                    onClick={() => setStep(2)}
+                  >
+                    Back to Capabilities
+                  </Button>
+                  <Button
+                    type="button"
+                    size="lg"
+                    onClick={() => setStep(4)}
+                    rightIcon={<ArrowRightIcon size={16} />}
+                  >
+                    Review Full Summary
+                  </Button>
+                </div>
+              </Card>
+            </div>
+          )}
+
+          {/* STEP 4: Full Review Summary with Edit buttons + Honest Submission */}
+          {step === 4 && (
+            <Card padding="lg" className="space-y-6">
+              <div className="flex items-start justify-between gap-4 border-b border-line pb-4">
+                <div>
+                  <h2 className="text-xl font-bold text-ink">Review Your Onboarding Summary</h2>
+                  <p className="mt-1 text-sm text-ink-secondary">
+                    Verify your personal details, location, and selected workspaces before saving.
+                  </p>
+                </div>
+                {completed && (
+                  <Badge variant="success" size="md" icon={<CheckCircleIcon size={13} />}>
+                    Saved
+                  </Badge>
+                )}
               </div>
 
-              {selected.filter((id) => !capabilities.includes(id)).length > 0 && (
-                <Alert variant="info">
-                  Find Services and any existing provider status are active immediately. Additional
-                  capability persistence awaits backend migration, and you can explore all chosen
-                  workspaces right away from your dashboard.
-                </Alert>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {/* Personal summary */}
+                <div className="rounded-xl border border-line bg-canvas/70 p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-ink">1. Personal &amp; Location</h3>
+                    <button
+                      type="button"
+                      onClick={() => setStep(1)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                    >
+                      <EditIcon size={12} />
+                      Edit
+                    </button>
+                  </div>
+                  <dl className="space-y-1.5 text-xs text-ink-secondary">
+                    <div className="flex justify-between gap-2">
+                      <dt>Full Name</dt>
+                      <dd className="font-medium text-ink">
+                        {firstName} {lastName}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <dt>Phone</dt>
+                      <dd className="font-medium text-ink">{phone || 'Not provided'}</dd>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <dt>Location</dt>
+                      <dd className="font-medium text-ink">
+                        {[city, lga, stateName].filter(Boolean).join(', ')}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <dt>Address</dt>
+                      <dd className="font-medium text-ink truncate max-w-[200px]">
+                        {address || 'Not provided'}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+
+                {/* Capabilities summary */}
+                <div className="rounded-xl border border-line bg-canvas/70 p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-ink">2. Selected Capabilities</h3>
+                    <button
+                      type="button"
+                      onClick={() => setStep(2)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
+                    >
+                      <EditIcon size={12} />
+                      Edit
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {combinedActiveOrSelected.map((id) => (
+                      <Badge key={id} variant="primary" size="sm">
+                        {getCapabilityDefinition(id).shortTitle}
+                      </Badge>
+                    ))}
+                  </div>
+                  {selectedCaps.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setStep(3)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline pt-1"
+                    >
+                      <EditIcon size={12} />
+                      Edit Workspace Setup Details
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {selectedCaps.length > 0 && (
+                <div className="rounded-xl border border-brand-border bg-brand-subtle/50 p-4 text-xs text-ink-secondary flex items-start gap-2.5">
+                  <ShieldCheckIcon size={16} className="mt-0.5 shrink-0 text-brand" />
+                  <p>
+                    Your personal details save immediately to your account profile. Extended
+                    capability setup cards are validated here and ready for backend capability
+                    persistence endpoints.
+                  </p>
+                </div>
               )}
 
               <div className="flex flex-col-reverse gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
@@ -407,81 +874,32 @@ export default function OnboardingPage() {
                   type="button"
                   variant="ghost"
                   leftIcon={<ArrowLeftIcon size={16} />}
-                  onClick={() => setStep(2)}
+                  onClick={() => setStep(selectedCaps.length > 0 ? 3 : 2)}
                 >
-                  Change selection
+                  Back
                 </Button>
-                <Button
-                  type="button"
-                  size="lg"
-                  loading={submitting}
-                  onClick={handleConfirmSelection}
-                  rightIcon={<ArrowRightIcon size={16} />}
-                >
-                  Confirm &amp; continue
-                </Button>
-              </div>
-            </Card>
-          )}
-
-          {/* Step 4: Route to Workspace */}
-          {step === 4 && (
-            <Card padding="lg" className="space-y-6">
-              <div className="space-y-2">
-                <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-status-success-bg text-status-success">
-                  <CheckCircleIcon size={24} />
-                </span>
-                <h1 className="text-2xl font-bold tracking-tight text-ink">
-                  Your HandyNG workspace is ready
-                </h1>
-                <p className="text-sm text-ink-secondary">
-                  Choose a workspace below to get started, or head directly to your primary account
-                  hub.
-                </p>
-              </div>
-
-              {syncNotice && <Alert variant="info">{syncNotice}</Alert>}
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {combinedActiveOrSelected.map((id) => {
-                  const cap = getCapabilityDefinition(id);
-                  if (!cap.workspaceHref) return null;
-                  return (
-                    <Link
-                      key={id}
-                      href={cap.workspaceHref}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-4 hover:border-brand-border hover:shadow-card transition-all"
+                <div className="flex flex-wrap items-center gap-3">
+                  {completed ? (
+                    <Button
+                      type="button"
+                      size="lg"
+                      onClick={() => router.push('/dashboard')}
+                      rightIcon={<ArrowRightIcon size={16} />}
                     >
-                      <div className="flex items-center gap-3">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
-                          <CapabilityIcon id={id} />
-                        </span>
-                        <div>
-                          <p className="text-sm font-semibold text-ink">{cap.shortTitle}</p>
-                          <p className="text-xs text-ink-muted">{cap.workspaceLabel}</p>
-                        </div>
-                      </div>
-                      <ArrowRightIcon size={16} className="text-brand" />
-                    </Link>
-                  );
-                })}
-              </div>
-
-              <div className="flex flex-col-reverse gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
-                <Link
-                  href="/dashboard/capabilities"
-                  className="text-sm font-medium text-brand hover:underline"
-                >
-                  Manage capabilities anytime
-                </Link>
-                <Button
-                  type="button"
-                  size="lg"
-                  onClick={() => router.push(primaryNextRoute)}
-                  rightIcon={<ArrowRightIcon size={16} />}
-                >
-                  Open primary workspace
-                </Button>
+                      Go to Account Hub
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="lg"
+                      loading={submitting}
+                      onClick={handleFinalSubmit}
+                      rightIcon={<CheckCircleIcon size={16} />}
+                    >
+                      Save &amp; Enter Account Hub
+                    </Button>
+                  )}
+                </div>
               </div>
             </Card>
           )}

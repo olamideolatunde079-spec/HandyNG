@@ -50,9 +50,13 @@ export interface UpdateRequestStatusPayload {
  */
 export async function fetchMyRequests(
   token: string,
-  status?: RequestStatus
+  status?: RequestStatus,
+  scope?: 'customer' | 'provider'
 ): Promise<PopulatedServiceRequest[]> {
-  const query = status ? `?status=${encodeURIComponent(status)}` : '';
+  const params = new URLSearchParams();
+  if (status) params.set('status', status);
+  if (scope) params.set('scope', scope);
+  const query = params.toString() ? `?${params.toString()}` : '';
   const res = await api.get<PopulatedServiceRequest[]>(`/api/v1/requests${query}`, {
     headers: { Authorization: `Bearer ${token}` },
   });

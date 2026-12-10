@@ -8,6 +8,7 @@ import {
   Badge,
   Button,
   DataTable,
+  LoadingState,
   Modal,
   PageHeader,
   SearchBar,
@@ -15,6 +16,7 @@ import {
   Tabs,
   TableColumn,
 } from '@/components/ui';
+import { useRequireAuth } from '@/hooks/useRequireAuth';
 import {
   AdminServiceRequestRecord,
   getAdminServiceRequests,
@@ -31,6 +33,10 @@ const REQUEST_TABS = [
 ];
 
 export default function AdminRequestsPage() {
+  const { authorized } = useRequireAuth({
+    role: 'admin',
+    adminPermission: 'can_moderate_reviews_reports',
+  });
   const requests = useMemo(() => getAdminServiceRequests(), []);
   const [statusTab, setStatusTab] = useState('all');
   const [search, setSearch] = useState('');
@@ -110,7 +116,10 @@ export default function AdminRequestsPage() {
       title="Service Requests Oversight"
       subtitle="Monitor platform service requests across all lifecycle stages including disputes"
     >
-      <div className="space-y-6">
+      {!authorized ? (
+        <LoadingState label="Verifying moderation permissions…" />
+      ) : (
+        <div className="space-y-6">
         <PageHeader
           title="Service Requests"
           description="Track customer-to-provider requests, budgets, and disputed jobs."
@@ -196,7 +205,8 @@ export default function AdminRequestsPage() {
             </div>
           )}
         </Modal>
-      </div>
+        </div>
+      )}
     </AdminDashboardLayout>
   );
 }

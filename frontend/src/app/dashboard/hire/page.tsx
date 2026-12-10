@@ -5,13 +5,19 @@ import Link from 'next/link';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { useAuth } from '@/contexts/AuthContext';
 import { CustomerDashboardLayout } from '@/components/layout';
-import Alert from '@/components/ui/Alert';
-import Badge, { StatusBadge } from '@/components/ui/Badge';
-import Button from '@/components/ui/Button';
-import Card from '@/components/ui/Card';
-import Input, { Select, Textarea } from '@/components/ui/Input';
-import { LoadingState } from '@/components/ui/LoadingState';
-import Modal from '@/components/ui/Modal';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Input,
+  LoadingState,
+  Modal,
+  Select,
+  StatusBadge,
+  Textarea,
+  Timeline,
+} from '@/components/ui';
 import { ArtisanCard } from '@/components/discovery';
 import {
   ArrowRightIcon,
@@ -32,7 +38,7 @@ export default function HireWorkersPage() {
 
   const [artisans, setArtisans] = useState<ArtisanListItem[]>([]);
   const [loadingArtisans, setLoadingArtisans] = useState(true);
-  const [requests] = useState<JobPublicationRequest[]>(DEMO_JOB_REQUESTS);
+  const [requests, setRequests] = useState<JobPublicationRequest[]>(DEMO_JOB_REQUESTS);
 
   const [showModal, setShowModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -46,6 +52,7 @@ export default function HireWorkersPage() {
     location: 'Jalingo, Taraba State',
     employment_type: 'Full-time' as EmploymentType,
     salary_range: '',
+    expires_at: '',
     description: '',
     requirements: '',
     contact_phone: '',
@@ -82,7 +89,7 @@ export default function HireWorkersPage() {
 
     setSubmitting(true);
     try {
-      const result = await submitJobPublicationRequest({
+      const payload = {
         requester_name: profile
           ? `${profile.first_name} ${profile.last_name}`.trim()
           : 'Account User',
@@ -102,7 +109,22 @@ export default function HireWorkersPage() {
         contact_email: form.contact_email.trim() || null,
         contact_instructions:
           form.contact_instructions.trim() || 'Call directly during working hours.',
-      });
+      };
+
+      const result = await submitJobPublicationRequest(payload);
+      setRequests((prev) => [
+        {
+          id: `job-req-preview-${Date.now()}`,
+          ...payload,
+          expires_at: form.expires_at || null,
+          status: 'pending_review',
+          payment_status: 'awaiting_payment',
+          admin_notes: null,
+          submitted_at: new Date().toISOString(),
+          is_demonstration: true,
+        },
+        ...prev,
+      ]);
 
       setFeedbackNotice(result.message);
       setShowModal(false);
@@ -114,7 +136,7 @@ export default function HireWorkersPage() {
   return (
     <CustomerDashboardLayout
       title="Hire Workers"
-      subtitle="Book verified local artisans for immediate jobs or submit a job vacancy for admin publication"
+      subtitle="Book verified local artisans for immediate jobs or submit a vacancy for admin publication"
       headerActions={
         <Button size="sm" leftIcon={<PlusIcon size={15} />} onClick={() => setShowModal(true)}>
           Request Vacancy Publication
@@ -131,7 +153,7 @@ export default function HireWorkersPage() {
             </Alert>
           )}
 
-          {/* Pathway 1: Verified Providers Directory (reuses existing discovery, no duplication) */}
+          {/* Pathway 1: Verified Providers Directory */}
           <Card padding="md" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
               <div className="flex items-center gap-2.5">
@@ -175,8 +197,8 @@ export default function HireWorkersPage() {
             )}
           </Card>
 
-          {/* Pathway 2: Employer Job Publication Requests */}
-          <Card padding="md" className="space-y-4">
+          {/* Pathway 2: Vacancy Publication Lifecycle & Queue */}
+          <Card padding="md" className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -188,8 +210,7 @@ export default function HireWorkersPage() {
                   </Badge>
                 </div>
                 <p className="mt-0.5 text-xs text-ink-muted">
-                  Submitted vacancies undergo HandyNG admin review (and fee confirmation where
-                  applicable) before appearing on the public job board.
+                  Submitted vacancies undergo HandyNG admin review and fee confirmation before appearing publicly.
                 </p>
               </div>
               <Button
@@ -203,7 +224,30 @@ export default function HireWorkersPage() {
               </Button>
             </div>
 
-            <div className="space-y-3">
+            <Timeline
+              steps={[
+                {
+                  id: 'submit',
+                  label: '1. Submit Vacancy Request',
+                  description: 'Provide role details, direct contact number, and optional closing date.',
+                  state: 'completed',
+                },
+                {
+                  id: 'review',
+                  label: '2. Admin Review & Payment Check',
+                  description: 'HandyNG verifies employer contact details and confirms publication fee.',
+                  state: 'current',
+                },
+                {
+                  id: 'publish',
+                  label: '3. Published on Job Board',
+                  description: 'Visible to Taraba job seekers until filled or expiry date reached.',
+                  state: 'upcoming',
+                },
+              ]}
+            />
+
+            <div className="space-y-3 border-t border-line pt-4">
               {requests.map((req) => (
                 <div
                   key={req.id}
@@ -222,6 +266,7 @@ export default function HireWorkersPage() {
                     </p>
                     <p className="text-xs text-ink-muted">
                       Direct contact: {req.contact_phone}
+                      {req.expires_at ? ` · Closes ${new Date(req.expires_at).toLocaleDateString('en-NG')}` : ''}
                     </p>
                   </div>
                   <span className="text-xs font-medium text-ink-muted shrink-0">
@@ -263,7 +308,7 @@ export default function HireWorkersPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <Select
                   label="Category"
                   value={form.category}
@@ -296,6 +341,14 @@ export default function HireWorkersPage() {
                   value={form.salary_range}
                   onChange={(e) => setForm((p) => ({ ...p, salary_range: e.target.value }))}
                   placeholder="e.g. ₦65,000 / month"
+                />
+
+                <Input
+                  label="Closing Date (Optional)"
+                  type="date"
+                  min={new Date().toISOString().split('T')[0]}
+                  value={form.expires_at}
+                  onChange={(e) => setForm((p) => ({ ...p, expires_at: e.target.value }))}
                 />
               </div>
 

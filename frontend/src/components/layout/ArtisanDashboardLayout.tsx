@@ -4,6 +4,8 @@ import { ReactNode } from 'react';
 import Link from 'next/link';
 import DashboardShell, { DashboardNavItem } from './DashboardShell';
 import {
+  BanknoteIcon,
+  BellIcon,
   BriefcaseIcon,
   ClipboardIcon,
   GridIcon,
@@ -19,30 +21,49 @@ const ARTISAN_SIDEBAR_NAV: DashboardNavItem[] = [
     shortLabel: 'Home',
     icon: <HomeIcon size={18} />,
     exact: true,
+    section: 'Provider Studio',
   },
   {
     href: '/artisan/requests',
-    label: 'Service Requests',
+    label: 'Incoming Requests',
     shortLabel: 'Requests',
     icon: <ClipboardIcon size={18} />,
+    section: 'Provider Studio',
   },
   {
     href: '/artisan/services',
     label: 'My Services',
     shortLabel: 'Services',
     icon: <BriefcaseIcon size={18} />,
+    section: 'Provider Studio',
+  },
+  {
+    href: '/artisan/earnings',
+    label: 'Earnings & Payouts',
+    shortLabel: 'Earnings',
+    icon: <BanknoteIcon size={18} />,
+    section: 'Provider Studio',
   },
   {
     href: '/artisan/verification',
     label: 'Verification',
     shortLabel: 'Verify',
     icon: <ShieldCheckIcon size={18} />,
+    section: 'Provider Studio',
   },
   {
     href: '/artisan/profile',
-    label: 'Business Profile',
+    label: 'Provider Profile & Portfolio',
     shortLabel: 'Profile',
     icon: <UserIcon size={18} />,
+    section: 'Provider Studio',
+  },
+  {
+    href: '/artisan/notifications',
+    label: 'Notifications',
+    shortLabel: 'Alerts',
+    icon: <BellIcon size={18} />,
+    section: 'Provider Studio',
   },
   {
     href: '/dashboard',
@@ -50,10 +71,17 @@ const ARTISAN_SIDEBAR_NAV: DashboardNavItem[] = [
     shortLabel: 'Account',
     icon: <GridIcon size={18} />,
     exact: true,
+    section: 'Switch Workspace',
   },
 ];
 
-const ARTISAN_BOTTOM_NAV: DashboardNavItem[] = ARTISAN_SIDEBAR_NAV.slice(0, 5);
+const ARTISAN_BOTTOM_NAV: DashboardNavItem[] = [
+  ARTISAN_SIDEBAR_NAV[0],
+  ARTISAN_SIDEBAR_NAV[1],
+  ARTISAN_SIDEBAR_NAV[2],
+  ARTISAN_SIDEBAR_NAV[3],
+  ARTISAN_SIDEBAR_NAV[5],
+];
 
 export interface ArtisanDashboardLayoutProps {
   title: string;
@@ -77,12 +105,25 @@ export default function ArtisanDashboardLayout({
     </Link>
   );
 
+  const workspaceSwitcher = (
+    <Link
+      href="/dashboard"
+      className="flex items-center justify-between rounded-xl border border-line bg-canvas px-3 py-2 text-xs font-semibold text-ink hover:border-brand-border hover:text-brand transition-colors"
+    >
+      <span>Switch to Account Hub</span>
+      <span>&rarr;</span>
+    </Link>
+  );
+
   return (
     <DashboardShell
       title={title}
       subtitle={subtitle}
-      portalLabel="Service Provider"
+      portalLabel="Provider Studio"
       portalTone="brand"
+      notificationScope="provider"
+      notificationsHref="/artisan/notifications"
+      workspaceSwitcher={workspaceSwitcher}
       navItems={ARTISAN_SIDEBAR_NAV}
       bottomNavItems={ARTISAN_BOTTOM_NAV}
       headerActions={headerActions ?? defaultAction}

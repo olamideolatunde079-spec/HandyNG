@@ -432,3 +432,19 @@ export async function submitAdvertisementRequest(input: {
       'Sponsored advertisement submission is pending backend integration. HandyNG admins review requests and confirm offline payment before approval and publication.',
   };
 }
+
+export async function submitListingReportPreview(_input: {
+  target_type: 'artisan' | 'service' | 'job' | 'advertisement';
+  target_id: string;
+  target_label: string;
+  reason: string;
+  details: string;
+}): Promise<{ ok: false; persisted: false; unavailable: true; message: string }> {
+  return {
+    ok: false,
+    persisted: false,
+    unavailable: true,
+    message:
+      'Your report has been prepared for the HandyNG Trust & Safety team. Backend report persistence endpoint (POST /api/v1/reports) is awaiting integration.',
+  };
+}

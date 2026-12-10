@@ -17,13 +17,19 @@ export interface JobVacancy {
   contact_email: string | null;
   contact_instructions: string;
   published_at: string;
+  expires_at?: string | null;
   status: VacancyStatus;
   is_demonstration: boolean;
 }
 
-export type AdminReviewStatus = 'pending' | 'approved' | 'rejected';
+export type AdminReviewStatus = 'pending' | 'pending_review' | 'approved' | 'rejected';
 
-export type PaymentConfirmationStatus = 'pending_review' | 'awaiting_payment' | 'confirmed' | 'waived';
+export type PaymentConfirmationStatus =
+  | 'pending_review'
+  | 'awaiting_payment'
+  | 'payment_verification_pending'
+  | 'confirmed'
+  | 'waived';
 
 export interface JobPublicationRequest {
   id: string;
@@ -41,6 +47,7 @@ export interface JobPublicationRequest {
   contact_email: string | null;
   contact_instructions: string;
   submitted_at: string;
+  expires_at?: string | null;
   payment_status: PaymentConfirmationStatus;
   status: AdminReviewStatus;
   admin_notes: string | null;
@@ -58,6 +65,7 @@ export interface BusinessProfile {
   description: string;
   contact_phone: string;
   contact_email: string | null;
+  logo_url?: string | null;
   status: 'active' | 'pending_review' | 'suspended';
   active_ads_count: number;
   created_at: string;
@@ -67,11 +75,17 @@ export interface BusinessProfile {
 export type AdPlacementType = 'shop_spotlight' | 'equipment_tools' | 'sponsored_service';
 
 export type AdvertisementStatus =
+  | 'draft'
+  | 'submitted'
+  | 'under_review'
   | 'pending'
   | 'awaiting_payment'
+  | 'payment_verification_pending'
   | 'approved'
+  | 'scheduled'
   | 'published'
-  | 'rejected';
+  | 'rejected'
+  | 'expired';
 
 export interface AdvertisementRequest {
   id: string;
@@ -84,10 +98,13 @@ export interface AdvertisementRequest {
   title: string;
   headline: string;
   description: string;
+  banner_url?: string | null;
   target_location: string;
   duration_label: string;
   fee_ngn: number;
   submitted_at: string;
+  scheduled_start?: string | null;
+  expires_at?: string | null;
   payment_status: PaymentConfirmationStatus;
   status: AdvertisementStatus;
   admin_notes: string | null;

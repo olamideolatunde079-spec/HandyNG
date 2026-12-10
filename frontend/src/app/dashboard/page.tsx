@@ -9,13 +9,17 @@ import { CustomerDashboardLayout } from '@/components/layout';
 import Alert from '@/components/ui/Alert';
 import Badge, { StatusBadge } from '@/components/ui/Badge';
 import Card, { StatCard } from '@/components/ui/Card';
+import ProfileCompletionIndicator from '@/components/ui/ProfileCompletionIndicator';
 import { LoadingState } from '@/components/ui/LoadingState';
 import {
   ArrowRightIcon,
+  BellIcon,
+  BookmarkIcon,
   BriefcaseIcon,
   BuildingIcon,
   CheckCircleIcon,
   ClipboardIcon,
+  CreditCardIcon,
   GridIcon,
   SearchIcon,
   ShieldCheckIcon,
@@ -27,6 +31,9 @@ import {
 import { fetchMyRequests, PopulatedServiceRequest } from '@/services/requests';
 import { fetchMyReviews, PopulatedReview } from '@/services/reviews';
 import { fetchMyArtisanProfile } from '@/services/profile';
+import { getAccountCapabilities } from '@/services/capabilities';
+import { getNotificationsForScope } from '@/services/notifications';
+import { readSavedJobIds } from '@/components/discovery/SaveJobButton';
 import { ArtisanProfile } from '@/types/database';
 import {
   CAPABILITY_DEFINITIONS,
@@ -57,11 +64,17 @@ export default function UnifiedDashboardPage() {
   const [requests, setRequests] = useState<PopulatedServiceRequest[]>([]);
   const [reviews, setReviews] = useState<PopulatedReview[]>([]);
   const [artisanProfile, setArtisanProfile] = useState<ArtisanProfile | null>(null);
+  const [savedJobsCount, setSavedJobsCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
-  const hasOfferServices = capabilities.includes('offer_services');
-  const isLegacyArtisan = profile?.role === 'artisan';
+  const hasOfferServices = capabilities.includes('offer_services') || profile?.role === 'artisan';
+  const capabilityState = getAccountCapabilities(profile);
+  const unreadNotifications = getNotificationsForScope('account').filter((n) => !n.read);
+
+  useEffect(() => {
+    setSavedJobsCount(readSavedJobIds().length);
+  }, []);
 
   useEffect(() => {
     if (!initialized || !profile || !token) return;
@@ -70,10 +83,10 @@ export default function UnifiedDashboardPage() {
     setLoading(true);
     setLoadError('');
 
-    const requestsPromise = fetchMyRequests(token).catch(() => [] as PopulatedServiceRequest[]);
-    const reviewsPromise = isLegacyArtisan
-      ? Promise.resolve([] as PopulatedReview[])
-      : fetchMyReviews(token).catch(() => [] as PopulatedReview[]);
+    const requestsPromise = fetchMyRequests(token, undefined, 'customer').catch(
+      () => [] as PopulatedServiceRequest[]
+    );
+    const reviewsPromise = fetchMyReviews(token).catch(() => [] as PopulatedReview[]);
     const artisanPromise = hasOfferServices
       ? fetchMyArtisanProfile(token).catch(() => null)
       : Promise.resolve(null);
@@ -96,7 +109,7 @@ export default function UnifiedDashboardPage() {
     return () => {
       active = false;
     };
-  }, [initialized, profile, token, hasOfferServices, isLegacyArtisan]);
+  }, [initialized, profile, token, hasOfferServices]);
 
   const activeRequestCount = requests.filter(
     (r) => r.status === 'pending' || r.status === 'accepted' || r.status === 'in_progress'
@@ -107,17 +120,35 @@ export default function UnifiedDashboardPage() {
     ['find_employment', 'hire_workers', 'business'].includes(cap.id)
   );
 
+  const completionFields = [
+    { label: 'First & Last Name', completed: Boolean(profile?.first_name && profile?.last_name) },
+    { label: 'Phone Number', completed: Boolean(profile?.phone) },
+    { label: 'City & State', completed: Boolean(profile?.city && profile?.state) },
+    { label: 'Street Address', completed: Boolean(profile?.address) },
+    { label: 'Profile Photo', completed: Boolean(profile?.avatar_url) },
+  ];
+
   return (
     <CustomerDashboardLayout
-      title={profile ? `Welcome, ${profile.first_name}` : 'Account Overview'}
-      subtitle="Manage your HandyNG services, active capabilities, and account activity"
+      title={profile ? `Welcome, ${profile.first_name}` : 'Account Hub'}
+      subtitle="Manage your HandyNG services, active capabilities, payments, and account activity"
       headerActions={
-        <Link
-          href="/dashboard/capabilities"
-          className="inline-flex min-h-[36px] items-center justify-center rounded-xl border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-canvas transition-colors"
-        >
-          Manage Capabilities
-        </Link>
+        <div className="flex items-center gap-2">
+          {hasOfferServices && (
+            <Link
+              href="/artisan/dashboard"
+              className="inline-flex min-h-[36px] items-center justify-center rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors"
+            >
+              Open Provider Studio
+            </Link>
+          )}
+          <Link
+            href="/dashboard/capabilities"
+            className="inline-flex min-h-[36px] items-center justify-center rounded-xl border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-canvas transition-colors"
+          >
+            Manage Capabilities
+          </Link>
+        </div>
       }
     >
       {!initialized || !profile || loading ? (
@@ -125,6 +156,40 @@ export default function UnifiedDashboardPage() {
       ) : (
         <div className="space-y-6">
           {loadError && <Alert variant="error">{loadError}</Alert>}
+
+          {/* Profile completion & unread alerts row */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <ProfileCompletionIndicator
+              fields={completionFields}
+              ctaHref="/dashboard/profile"
+              ctaLabel="Complete Profile"
+              className="lg:col-span-2"
+            />
+
+            <Card padding="md" className="flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-light text-brand">
+                    <BellIcon size={16} />
+                  </span>
+                  <p className="text-sm font-semibold text-ink">Unread Alerts</p>
+                </div>
+                <Badge variant={unreadNotifications.length > 0 ? 'primary' : 'neutral'} size="sm">
+                  {unreadNotifications.length}
+                </Badge>
+              </div>
+              <p className="text-xs text-ink-secondary leading-relaxed">
+                {unreadNotifications[0]?.title ??
+                  'You have no unread alerts across your requests or payments.'}
+              </p>
+              <Link
+                href="/dashboard/notifications"
+                className="text-xs font-semibold text-brand hover:underline"
+              >
+                Open Notifications Center &rarr;
+              </Link>
+            </Card>
+          </div>
 
           {/* Active Capabilities Banner */}
           <Card padding="md">
@@ -137,15 +202,18 @@ export default function UnifiedDashboardPage() {
                 <div className="flex flex-wrap gap-2">
                   {capabilities.map((capId) => {
                     const def = getCapabilityDefinition(capId);
+                    const capStatus = capabilityState.statuses[capId];
                     return (
-                      <Badge
+                      <div
                         key={capId}
-                        variant="primary"
-                        size="md"
-                        icon={<CheckCircleIcon size={13} />}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-brand-border bg-brand-light px-3 py-1 text-xs font-semibold text-brand"
                       >
-                        {def.shortTitle}
-                      </Badge>
+                        <CheckCircleIcon size={12} />
+                        <span>{def.shortTitle}</span>
+                        {capStatus === 'pending_setup' && (
+                          <span className="text-[10px] text-amber-800">(Setup Pending)</span>
+                        )}
+                      </div>
                     );
                   })}
                   {profile.role === 'admin' && (
@@ -156,13 +224,22 @@ export default function UnifiedDashboardPage() {
                 </div>
               </div>
 
-              <Link
-                href="/dashboard/capabilities"
-                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-brand-border bg-brand-light px-4 py-2 text-xs font-semibold text-brand hover:bg-brand-subtle transition-colors"
-              >
-                <span>Manage Capabilities</span>
-                <ArrowRightIcon size={14} />
-              </Link>
+              <div className="flex flex-wrap gap-2 shrink-0">
+                <Link
+                  href="/dashboard/payments"
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-canvas transition-colors"
+                >
+                  <CreditCardIcon size={14} className="text-brand" />
+                  <span>Payments</span>
+                </Link>
+                <Link
+                  href="/dashboard/capabilities"
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-brand-border bg-brand-light px-4 py-2 text-xs font-semibold text-brand hover:bg-brand-subtle transition-colors"
+                >
+                  <span>Manage Capabilities</span>
+                  <ArrowRightIcon size={14} />
+                </Link>
+              </div>
             </div>
           </Card>
 
@@ -212,66 +289,38 @@ export default function UnifiedDashboardPage() {
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <StatCard
-                label={isLegacyArtisan ? 'Incoming Active Jobs' : 'Active Requests'}
+                label="Active Requests"
                 value={activeRequestCount}
                 helper="Pending, accepted, or in progress"
                 icon={<ClipboardIcon size={20} />}
               />
               <StatCard
-                label={isLegacyArtisan ? 'Completed Jobs' : 'Completed Requests'}
+                label="Completed Requests"
                 value={completedRequestCount}
-                helper="Finished service jobs"
+                helper="Finished service bookings"
                 icon={<CheckCircleIcon size={20} />}
               />
-              {!isLegacyArtisan ? (
-                <StatCard
-                  label="Reviews Written"
-                  value={reviews.length}
-                  helper="Verified customer feedback"
-                  icon={<StarIcon size={20} />}
-                />
-              ) : (
-                <StatCard
-                  label="Customer Rating"
-                  value={artisanProfile ? Number(artisanProfile.average_rating).toFixed(1) : '0.0'}
-                  helper={
-                    artisanProfile
-                      ? `${artisanProfile.total_reviews} review${artisanProfile.total_reviews !== 1 ? 's' : ''}`
-                      : 'Provider metrics'
-                  }
-                  icon={<StarIcon size={20} />}
-                />
-              )}
-              <Card padding="md" className="flex flex-col justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-light text-brand">
-                    <UserIcon size={18} />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium text-ink-muted">Account Profile</p>
-                    <p className="truncate text-sm font-semibold text-ink">
-                      {[profile.city, profile.state].filter(Boolean).join(', ') || 'Location not set'}
-                    </p>
-                  </div>
-                </div>
-                <Link
-                  href="/dashboard/profile"
-                  className="text-xs font-semibold text-brand hover:underline"
-                >
-                  Edit profile &rarr;
-                </Link>
-              </Card>
+              <StatCard
+                label="Reviews Written"
+                value={reviews.length}
+                helper="Verified customer feedback"
+                icon={<StarIcon size={20} />}
+              />
+              <StatCard
+                label="Saved Jobs"
+                value={savedJobsCount}
+                helper="Bookmarked local vacancies"
+                icon={<BookmarkIcon size={20} />}
+              />
             </div>
 
             {/* Quick actions + Recent requests */}
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
               <Card padding="md" className="lg:col-span-2 space-y-4">
                 <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
-                  <h3 className="text-sm font-semibold text-ink">
-                    {isLegacyArtisan ? 'Recent Incoming Requests' : 'Recent Service Requests'}
-                  </h3>
+                  <h3 className="text-sm font-semibold text-ink">Recent Service Requests</h3>
                   <Link
-                    href={isLegacyArtisan ? '/artisan/requests' : '/dashboard/requests'}
+                    href="/dashboard/requests"
                     className="text-xs font-semibold text-brand hover:underline"
                   >
                     View all &rarr;
@@ -318,26 +367,24 @@ export default function UnifiedDashboardPage() {
                     <ArrowRightIcon size={15} className="text-ink-muted" />
                   </Link>
                   <Link
-                    href="/services"
+                    href="/dashboard/requests"
                     className="flex items-center justify-between rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm font-medium text-ink hover:border-brand-border hover:bg-brand-subtle transition-colors"
                   >
-                    <span>Browse Categories</span>
+                    <span>My Requests &amp; Quotes</span>
                     <ArrowRightIcon size={15} className="text-ink-muted" />
                   </Link>
-                  {!isLegacyArtisan && (
-                    <Link
-                      href="/dashboard/requests"
-                      className="flex items-center justify-between rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm font-medium text-ink hover:border-brand-border hover:bg-brand-subtle transition-colors"
-                    >
-                      <span>My Requests</span>
-                      <ArrowRightIcon size={15} className="text-ink-muted" />
-                    </Link>
-                  )}
                   <Link
-                    href="/dashboard/reviews"
+                    href="/dashboard/payments"
                     className="flex items-center justify-between rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm font-medium text-ink hover:border-brand-border hover:bg-brand-subtle transition-colors"
                   >
-                    <span>My Reviews</span>
+                    <span>Payments &amp; Receipts</span>
+                    <ArrowRightIcon size={15} className="text-ink-muted" />
+                  </Link>
+                  <Link
+                    href="/dashboard/jobs"
+                    className="flex items-center justify-between rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm font-medium text-ink hover:border-brand-border hover:bg-brand-subtle transition-colors"
+                  >
+                    <span>Employment &amp; Saved Jobs</span>
                     <ArrowRightIcon size={15} className="text-ink-muted" />
                   </Link>
                 </div>

@@ -2,29 +2,49 @@
 
 import { ReactNode } from 'react';
 import AdminGuard from '@/components/auth/AdminGuard';
+import { useAuth } from '@/contexts/AuthContext';
+import type { AdminPermission } from '@/types/marketplace';
 import DashboardShell, { DashboardNavItem } from './DashboardShell';
 import {
+  BellIcon,
   BriefcaseIcon,
   BuildingIcon,
   ClipboardIcon,
+  CreditCardIcon,
   FileTextIcon,
   FlagIcon,
   GridIcon,
+  HistoryIcon,
   HomeIcon,
+  LockIcon,
   MegaphoneIcon,
   SettingsIcon,
+  ShieldAlertIcon,
   ShieldCheckIcon,
   StarIcon,
   UsersIcon,
   WrenchIcon,
 } from '@/components/ui/Icons';
 
-const ADMIN_NAV: DashboardNavItem[] = [
+interface AdminNavConfig extends DashboardNavItem {
+  permission?: AdminPermission;
+  superAdminOnly?: boolean;
+}
+
+const ADMIN_NAV_CONFIG: AdminNavConfig[] = [
   {
-    href: '/admin/dashboard',
+    href: '/admin',
     label: 'Overview',
     shortLabel: 'Home',
     icon: <HomeIcon size={18} />,
+    exact: true,
+    section: 'Overview',
+  },
+  {
+    href: '/admin/notifications',
+    label: 'Admin Alerts',
+    shortLabel: 'Alerts',
+    icon: <BellIcon size={18} />,
     section: 'Overview',
   },
   {
@@ -33,6 +53,7 @@ const ADMIN_NAV: DashboardNavItem[] = [
     shortLabel: 'Users',
     icon: <UsersIcon size={18} />,
     section: 'Directory',
+    permission: 'can_view_users',
   },
   {
     href: '/admin/artisans',
@@ -40,6 +61,7 @@ const ADMIN_NAV: DashboardNavItem[] = [
     shortLabel: 'Providers',
     icon: <WrenchIcon size={18} />,
     section: 'Directory',
+    permission: 'can_view_users',
   },
   {
     href: '/admin/businesses',
@@ -47,6 +69,7 @@ const ADMIN_NAV: DashboardNavItem[] = [
     shortLabel: 'Businesses',
     icon: <BuildingIcon size={18} />,
     section: 'Directory',
+    permission: 'can_manage_jobs_ads',
   },
   {
     href: '/admin/verification',
@@ -54,6 +77,7 @@ const ADMIN_NAV: DashboardNavItem[] = [
     shortLabel: 'Verify',
     icon: <ShieldCheckIcon size={18} />,
     section: 'Moderation',
+    permission: 'can_verify_artisans',
   },
   {
     href: '/admin/services',
@@ -61,6 +85,7 @@ const ADMIN_NAV: DashboardNavItem[] = [
     shortLabel: 'Services',
     icon: <GridIcon size={18} />,
     section: 'Moderation',
+    permission: 'can_moderate_reviews_reports',
   },
   {
     href: '/admin/requests',
@@ -68,6 +93,15 @@ const ADMIN_NAV: DashboardNavItem[] = [
     shortLabel: 'Requests',
     icon: <ClipboardIcon size={18} />,
     section: 'Moderation',
+    permission: 'can_moderate_reviews_reports',
+  },
+  {
+    href: '/admin/disputes',
+    label: 'Disputes',
+    shortLabel: 'Disputes',
+    icon: <ShieldAlertIcon size={18} />,
+    section: 'Moderation',
+    permission: 'can_moderate_reviews_reports',
   },
   {
     href: '/admin/reviews',
@@ -75,50 +109,72 @@ const ADMIN_NAV: DashboardNavItem[] = [
     shortLabel: 'Reviews',
     icon: <StarIcon size={18} />,
     section: 'Moderation',
+    permission: 'can_moderate_reviews_reports',
   },
   {
     href: '/admin/reports',
-    label: 'Reports & Disputes',
+    label: 'Safety Reports',
     shortLabel: 'Reports',
     icon: <FlagIcon size={18} />,
     section: 'Moderation',
+    permission: 'can_moderate_reviews_reports',
+  },
+  {
+    href: '/admin/payments',
+    label: 'Payments & Transfers',
+    shortLabel: 'Payments',
+    icon: <CreditCardIcon size={18} />,
+    section: 'Finance & Opportunities',
+    permission: 'can_confirm_manual_payments',
   },
   {
     href: '/admin/jobs',
     label: 'Published Jobs',
     shortLabel: 'Jobs',
     icon: <BriefcaseIcon size={18} />,
-    section: 'Opportunities & Ads',
+    section: 'Finance & Opportunities',
+    permission: 'can_manage_jobs_ads',
   },
   {
     href: '/admin/job-requests',
     label: 'Job Requests',
     shortLabel: 'Job Queue',
     icon: <FileTextIcon size={18} />,
-    section: 'Opportunities & Ads',
+    section: 'Finance & Opportunities',
+    permission: 'can_manage_jobs_ads',
   },
   {
     href: '/admin/advertisements',
     label: 'Advertisements',
     shortLabel: 'Ads',
     icon: <MegaphoneIcon size={18} />,
-    section: 'Opportunities & Ads',
+    section: 'Finance & Opportunities',
+    permission: 'can_manage_jobs_ads',
+  },
+  {
+    href: '/admin/team',
+    label: 'Admin Team & Roles',
+    shortLabel: 'Team',
+    icon: <LockIcon size={18} />,
+    section: 'Governance',
+    superAdminOnly: true,
+  },
+  {
+    href: '/admin/audit-logs',
+    label: 'Audit Logs',
+    shortLabel: 'Audit',
+    icon: <HistoryIcon size={18} />,
+    section: 'Governance',
+    superAdminOnly: true,
   },
   {
     href: '/admin/settings',
     label: 'Platform Settings',
     shortLabel: 'Settings',
     icon: <SettingsIcon size={18} />,
-    section: 'System',
+    section: 'Governance',
+    superAdminOnly: true,
   },
-];
-
-const ADMIN_BOTTOM_NAV: DashboardNavItem[] = [
-  ADMIN_NAV[0],
-  ADMIN_NAV[4],
-  ADMIN_NAV[1],
-  ADMIN_NAV[10],
-  ADMIN_NAV[12],
 ];
 
 export interface AdminDashboardLayoutProps {
@@ -134,6 +190,18 @@ export default function AdminDashboardLayout({
   headerActions,
   children,
 }: AdminDashboardLayoutProps) {
+  const { adminTier, hasAdminPermission } = useAuth();
+
+  const filteredNav: DashboardNavItem[] = ADMIN_NAV_CONFIG.filter((item) => {
+    if (adminTier === 'super_admin') return true;
+    if (item.superAdminOnly) return false;
+    if (item.permission) return hasAdminPermission(item.permission);
+    return true;
+  });
+
+  const bottomNav = filteredNav.slice(0, 5);
+  const tierBadge = adminTier === 'assigned_admin' ? 'Assigned Admin' : 'Super Admin';
+
   return (
     <AdminGuard>
       <DashboardShell
@@ -141,8 +209,11 @@ export default function AdminDashboardLayout({
         subtitle={subtitle}
         portalLabel="Admin Console"
         portalTone="admin"
-        navItems={ADMIN_NAV}
-        bottomNavItems={ADMIN_BOTTOM_NAV}
+        portalBadgeSecondary={tierBadge}
+        notificationScope="admin"
+        notificationsHref="/admin/notifications"
+        navItems={filteredNav}
+        bottomNavItems={bottomNav}
         headerActions={headerActions}
       >
         {children}

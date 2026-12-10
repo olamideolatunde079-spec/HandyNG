@@ -7,6 +7,7 @@ import {
   Badge,
   Button,
   DataTable,
+  LoadingState,
   Modal,
   PageHeader,
   StatusBadge,
@@ -14,6 +15,7 @@ import {
   Textarea,
   TableColumn,
 } from '@/components/ui';
+import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { getAdminJobRequests, submitAdminModerationAction } from '@/services/admin';
 import type { JobPublicationRequest } from '@/types/opportunities';
 
@@ -25,6 +27,10 @@ const QUEUE_TABS = [
 ];
 
 export default function AdminJobRequestsPage() {
+  const { authorized } = useRequireAuth({
+    role: 'admin',
+    adminPermission: 'can_manage_jobs_ads',
+  });
   const requests = useMemo(() => getAdminJobRequests(), []);
   const [tab, setTab] = useState('pending');
   const [selected, setSelected] = useState<JobPublicationRequest | null>(null);
@@ -115,7 +121,10 @@ export default function AdminJobRequestsPage() {
       title="Job Publication Requests"
       subtitle="Inspect employer vacancy submissions, verify payment confirmation, and approve or reject"
     >
-      <div className="space-y-6">
+      {!authorized ? (
+        <LoadingState label="Verifying jobs management permissions…" />
+      ) : (
+        <div className="space-y-6">
         <PageHeader
           title="Job Publication Queue"
           description="Employers submit job vacancies for administrator verification prior to public board publication."
@@ -207,7 +216,8 @@ export default function AdminJobRequestsPage() {
             </div>
           )}
         </Modal>
-      </div>
+        </div>
+      )}
     </AdminDashboardLayout>
   );
 }

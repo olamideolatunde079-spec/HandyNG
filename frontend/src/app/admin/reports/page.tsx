@@ -7,6 +7,7 @@ import {
   Badge,
   Button,
   DataTable,
+  LoadingState,
   Modal,
   PageHeader,
   StatusBadge,
@@ -14,6 +15,7 @@ import {
   Textarea,
   TableColumn,
 } from '@/components/ui';
+import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { getAdminReports, submitAdminModerationAction } from '@/services/admin';
 import type { PlatformReport } from '@/types/opportunities';
 
@@ -26,6 +28,10 @@ const REPORT_TABS = [
 ];
 
 export default function AdminReportsPage() {
+  const { authorized } = useRequireAuth({
+    role: 'admin',
+    adminPermission: 'can_moderate_reviews_reports',
+  });
   const reports = useMemo(() => getAdminReports(), []);
   const [tab, setTab] = useState('all');
   const [selected, setSelected] = useState<PlatformReport | null>(null);
@@ -104,7 +110,10 @@ export default function AdminReportsPage() {
       title="Reports & Disputes"
       subtitle="Investigate flagged listings, customer disputes, and safety reports"
     >
-      <div className="space-y-6">
+      {!authorized ? (
+        <LoadingState label="Verifying moderation permissions…" />
+      ) : (
+        <div className="space-y-6">
         <PageHeader
           title="Platform Reports & Disputes"
           description="Track moderation investigations and record resolution notes."
@@ -172,7 +181,8 @@ export default function AdminReportsPage() {
             </div>
           )}
         </Modal>
-      </div>
+        </div>
+      )}
     </AdminDashboardLayout>
   );
 }

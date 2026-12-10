@@ -1,14 +1,16 @@
 'use client';
 
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import BrandLogo from '@/components/ui/BrandLogo';
 import InitialsAvatar from '@/components/ui/InitialsAvatar';
 import DropdownMenu, { DropdownItem } from '@/components/ui/DropdownMenu';
+import NotificationDropdown from '@/components/ui/NotificationDropdown';
+import { getNotificationsForScope, NotificationScope } from '@/services/notifications';
+import type { NotificationItem } from '@/types/marketplace';
 import {
-  BellIcon,
   ChevronDownIcon,
   CloseIcon,
   ExternalLinkIcon,
@@ -42,6 +44,10 @@ export interface DashboardShellProps {
   subtitle?: string;
   portalLabel: string;
   portalTone?: 'brand' | 'admin';
+  portalBadgeSecondary?: string;
+  notificationScope?: NotificationScope;
+  notificationsHref?: string;
+  workspaceSwitcher?: ReactNode;
   navItems: DashboardNavItem[];
   bottomNavItems?: DashboardNavItem[];
   headerActions?: ReactNode;
@@ -59,47 +65,60 @@ export default function DashboardShell({
   subtitle,
   portalLabel,
   portalTone = 'brand',
+  portalBadgeSecondary,
+  notificationScope = 'account',
+  notificationsHref = '/dashboard/notifications',
+  workspaceSwitcher,
   navItems,
   bottomNavItems,
   headerActions,
-  notifications = [],
+  notifications: propNotifications,
   children,
 }: DashboardShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { profile, user, signOut } = useAuth();
+  const { profile, user, signOut, adminTier } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
-  const notifRef = useRef<HTMLDivElement>(null);
+  const [notificationItems, setNotificationItems] = useState<NotificationItem[]>(() => {
+    if (propNotifications && propNotifications.length > 0) {
+      return propNotifications.map((n) => ({
+        id: n.id,
+        scope: notificationScope,
+        title: n.title,
+        description: n.description,
+        category: 'system',
+        href: n.href,
+        read: false,
+        created_at: new Date().toISOString(),
+        is_demonstration: true,
+      }));
+    }
+    return getNotificationsForScope(notificationScope);
+  });
 
   useEffect(() => {
     setDrawerOpen(false);
-    setNotifOpen(false);
   }, [pathname]);
 
   useEffect(() => {
-    if (!drawerOpen && !notifOpen) return;
+    if (!drawerOpen) return;
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         setDrawerOpen(false);
-        setNotifOpen(false);
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [drawerOpen, notifOpen]);
+  }, [drawerOpen]);
 
-  useEffect(() => {
-    if (!notifOpen) return;
-    function onClickOutside(e: MouseEvent) {
-      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
-        setNotifOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
-  }, [notifOpen]);
+  function handleMarkRead(id: string) {
+    setNotificationItems((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+  }
+
+  function handleMarkAllRead() {
+    setNotificationItems((prev) => prev.map((n) => ({ ...n, read: true })));
+  }
 
   async function handleSignOut() {
     await signOut();
@@ -111,8 +130,10 @@ export default function DashboardShell({
     : (user?.email ?? 'Account');
 
   const roleLabel =
-    profile?.role === 'admin'
-      ? 'Administrator'
+    portalTone === 'admin'
+      ? adminTier === 'assigned_admin'
+        ? 'Assigned Admin'
+        : 'Super Admin'
       : profile?.role === 'artisan'
         ? 'Account · Service Provider'
         : 'HandyNG Account';
@@ -232,18 +253,26 @@ export default function DashboardShell({
           )}
         </div>
 
-        {/* Portal indicator */}
+        {/* Portal indicator & workspace switcher */}
         {!isMini && (
-          <div className="px-5 pt-4 pb-1">
-            <span
-              className={`inline-flex items-center rounded-lg px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${
-                portalTone === 'admin'
-                  ? 'bg-ink text-white'
-                  : 'bg-brand-light text-brand border border-brand-border'
-              }`}
-            >
-              {portalLabel}
-            </span>
+          <div className="px-5 pt-4 pb-1 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className={`inline-flex items-center rounded-lg px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${
+                  portalTone === 'admin'
+                    ? 'bg-ink text-white'
+                    : 'bg-brand-light text-brand border border-brand-border'
+                }`}
+              >
+                {portalLabel}
+              </span>
+              {portalBadgeSecondary && (
+                <span className="inline-flex items-center rounded-lg border border-line bg-canvas px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-ink-secondary">
+                  {portalBadgeSecondary}
+                </span>
+              )}
+            </div>
+            {workspaceSwitcher}
           </div>
         )}
 
@@ -386,70 +415,12 @@ export default function DashboardShell({
               {headerActions && <div className="hidden sm:flex items-center gap-2">{headerActions}</div>}
 
               {/* Notification entry point */}
-              <div ref={notifRef} className="relative">
-                <button
-                  type="button"
-                  onClick={() => setNotifOpen((prev) => !prev)}
-                  aria-label="Notifications"
-                  aria-expanded={notifOpen}
-                  className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-surface text-ink-secondary hover:bg-canvas hover:text-ink transition-colors"
-                >
-                  <BellIcon size={18} />
-                  {notifications.length > 0 && (
-                    <span className="sr-only">{notifications.length} notifications</span>
-                  )}
-                </button>
-
-                {notifOpen && (
-                  <div
-                    role="region"
-                    aria-label="Notifications"
-                    className="absolute right-0 z-40 mt-2 w-72 sm:w-80 rounded-2xl border border-line bg-surface shadow-elevated overflow-hidden"
-                  >
-                    <div className="flex items-center justify-between border-b border-line px-4 py-3">
-                      <p className="text-sm font-semibold text-ink">Notifications</p>
-                      <span className="text-xs text-ink-muted tabular-nums">
-                        {notifications.length}
-                      </span>
-                    </div>
-                    {notifications.length === 0 ? (
-                      <div className="px-4 py-6 text-center">
-                        <p className="text-sm font-medium text-ink">No new notifications</p>
-                        <p className="mt-1 text-xs text-ink-muted leading-relaxed">
-                          Updates on requests, verification, and account actions appear here when
-                          connected.
-                        </p>
-                      </div>
-                    ) : (
-                      <ul className="max-h-72 divide-y divide-line overflow-y-auto">
-                        {notifications.map((n) => (
-                          <li key={n.id}>
-                            {n.href ? (
-                              <Link
-                                href={n.href}
-                                onClick={() => setNotifOpen(false)}
-                                className="block px-4 py-3 hover:bg-canvas transition-colors"
-                              >
-                                <p className="text-xs font-semibold text-ink">{n.title}</p>
-                                <p className="mt-0.5 text-xs text-ink-secondary leading-relaxed">
-                                  {n.description}
-                                </p>
-                              </Link>
-                            ) : (
-                              <div className="px-4 py-3">
-                                <p className="text-xs font-semibold text-ink">{n.title}</p>
-                                <p className="mt-0.5 text-xs text-ink-secondary leading-relaxed">
-                                  {n.description}
-                                </p>
-                              </div>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
-              </div>
+              <NotificationDropdown
+                notifications={notificationItems}
+                allNotificationsHref={notificationsHref}
+                onMarkRead={handleMarkRead}
+                onMarkAllRead={handleMarkAllRead}
+              />
 
               {/* Account menu */}
               <DropdownMenu

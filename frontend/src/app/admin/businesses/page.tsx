@@ -8,16 +8,22 @@ import {
   Button,
   DataTable,
   InitialsAvatar,
+  LoadingState,
   Modal,
   PageHeader,
   SearchBar,
   StatusBadge,
   TableColumn,
 } from '@/components/ui';
+import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { getAdminBusinesses, submitAdminModerationAction } from '@/services/admin';
 import type { BusinessProfile } from '@/types/opportunities';
 
 export default function AdminBusinessesPage() {
+  const { authorized } = useRequireAuth({
+    role: 'admin',
+    adminPermission: 'can_manage_jobs_ads',
+  });
   const businesses = useMemo(() => getAdminBusinesses(), []);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<BusinessProfile | null>(null);
@@ -97,7 +103,10 @@ export default function AdminBusinessesPage() {
       title="Businesses & Stores"
       subtitle="Manage local supplier profiles, hardware shops, and business partners"
     >
-      <div className="space-y-6">
+      {!authorized ? (
+        <LoadingState label="Verifying business moderation permissions…" />
+      ) : (
+        <div className="space-y-6">
         <PageHeader
           title="Registered Businesses"
           description="Monitor local stores, tool suppliers, and business advertising partners."
@@ -168,7 +177,8 @@ export default function AdminBusinessesPage() {
             </div>
           )}
         </Modal>
-      </div>
+        </div>
+      )}
     </AdminDashboardLayout>
   );
 }

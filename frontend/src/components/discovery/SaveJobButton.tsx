@@ -1,0 +1,68 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { BookmarkIcon } from '@/components/ui/Icons';
+import { useToast } from '@/components/ui';
+
+const STORAGE_KEY = 'handyng_saved_jobs';
+
+export function readSavedJobIds(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export default function SaveJobButton({
+  jobId,
+  jobTitle,
+  compact = false,
+}: {
+  jobId: string;
+  jobTitle: string;
+  compact?: boolean;
+}) {
+  const { showToast } = useToast();
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    setSaved(readSavedJobIds().includes(jobId));
+  }, [jobId]);
+
+  function toggleSave() {
+    const current = readSavedJobIds();
+    const exists = current.includes(jobId);
+    const next = exists ? current.filter((id) => id !== jobId) : [...current, jobId];
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+    setSaved(!exists);
+    showToast({
+      message: exists ? `Removed "${jobTitle}" from saved jobs.` : `Saved "${jobTitle}" to your account list.`,
+      variant: exists ? 'info' : 'success',
+    });
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={toggleSave}
+      aria-pressed={saved}
+      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+        saved
+          ? 'border-brand-border bg-brand-light text-brand'
+          : 'border-line bg-surface text-ink-secondary hover:border-brand-border hover:text-ink'
+      }`}
+    >
+      <BookmarkIcon size={13} className={saved ? 'fill-brand text-brand' : ''} />
+      {!compact && <span>{saved ? 'Saved' : 'Save Job'}</span>}
+    </button>
+  );
+}

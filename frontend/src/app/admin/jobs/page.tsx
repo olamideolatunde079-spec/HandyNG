@@ -8,16 +8,22 @@ import {
   Badge,
   Button,
   DataTable,
+  LoadingState,
   PageHeader,
   SearchBar,
   StatusBadge,
   TableColumn,
 } from '@/components/ui';
 import { ExternalLinkIcon } from '@/components/ui/Icons';
+import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { getAdminJobs, submitAdminModerationAction } from '@/services/admin';
 import type { JobVacancy } from '@/types/opportunities';
 
 export default function AdminJobsPage() {
+  const { authorized } = useRequireAuth({
+    role: 'admin',
+    adminPermission: 'can_manage_jobs_ads',
+  });
   const jobs = useMemo(() => getAdminJobs(), []);
   const [search, setSearch] = useState('');
   const [notice, setNotice] = useState('');
@@ -109,7 +115,10 @@ export default function AdminJobsPage() {
         </Link>
       }
     >
-      <div className="space-y-6">
+      {!authorized ? (
+        <LoadingState label="Verifying jobs management permissions…" />
+      ) : (
+        <div className="space-y-6">
         <PageHeader
           title="Published Employment Vacancies"
           description="Monitor live direct-contact vacancies across Jalingo, Taraba State, and Nigeria."
@@ -136,7 +145,8 @@ export default function AdminJobsPage() {
           keyExtractor={(j) => j.id}
           emptyTitle="No published jobs match your search"
         />
-      </div>
+        </div>
+      )}
     </AdminDashboardLayout>
   );
 }

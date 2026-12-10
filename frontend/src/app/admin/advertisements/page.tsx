@@ -7,6 +7,7 @@ import {
   Badge,
   Button,
   DataTable,
+  LoadingState,
   Modal,
   PageHeader,
   StatusBadge,
@@ -14,28 +15,42 @@ import {
   Textarea,
   TableColumn,
 } from '@/components/ui';
+import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { getAdminAdvertisements, submitAdminModerationAction } from '@/services/admin';
 import type { AdvertisementRequest } from '@/types/opportunities';
 
 const AD_TABS = [
   { value: 'all', label: 'All' },
-  { value: 'pending', label: 'Pending Review' },
+  { value: 'pending', label: 'Submitted / Pending' },
+  { value: 'under_review', label: 'Under Review' },
   { value: 'awaiting_payment', label: 'Awaiting Payment' },
+  { value: 'payment_verification_pending', label: 'Verifying Transfer' },
+  { value: 'approved', label: 'Approved / Scheduled' },
   { value: 'published', label: 'Published' },
   { value: 'rejected', label: 'Rejected' },
 ];
 
 export default function AdminAdvertisementsPage() {
+  const { authorized } = useRequireAuth({
+    role: 'admin',
+    adminPermission: 'can_manage_jobs_ads',
+  });
   const ads = useMemo(() => getAdminAdvertisements(), []);
   const [tab, setTab] = useState('all');
   const [selected, setSelected] = useState<AdvertisementRequest | null>(null);
   const [notes, setNotes] = useState('');
   const [notice, setNotice] = useState('');
 
-  const filtered = useMemo(
-    () => (tab === 'all' ? ads : ads.filter((a) => a.status === tab)),
-    [ads, tab]
-  );
+  const filtered = useMemo(() => {
+    if (tab === 'all') return ads;
+    if (tab === 'pending') {
+      return ads.filter((a) => a.status === 'pending' || a.status === 'submitted');
+    }
+    if (tab === 'approved') {
+      return ads.filter((a) => a.status === 'approved' || a.status === 'scheduled');
+    }
+    return ads.filter((a) => a.status === tab);
+  }, [ads, tab]);
 
   async function handleAdAction(label: string) {
     const res = await submitAdminModerationAction(label);
@@ -119,7 +134,10 @@ export default function AdminAdvertisementsPage() {
       title="Advertisements & Sponsored Listings"
       subtitle="Review business ad requests, confirm manual payment status, and manage active promotions"
     >
-      <div className="space-y-6">
+      {!authorized ? (
+        <LoadingState label="Verifying advertisement management permissions…" />
+      ) : (
+        <div className="space-y-6">
         <PageHeader
           title="Advertisement Moderation"
           description="Follows Request → Admin Review → Payment Confirmation → Approval → Publication."
@@ -182,7 +200,12 @@ export default function AdminAdvertisementsPage() {
                   type="button"
                   variant="destructive"
                   size="sm"
-                  onClick={() => void handleAdAction(`Reject advertisement "${selected.title}"`)}
+                  disabled={!notes.trim()}
+                  onClick={() =>
+                    void handleAdAction(
+                      `Reject advertisement "${selected.title}" — Reason: ${notes.trim()}`
+                    )
+                  }
                 >
                   Reject
                 </Button>
@@ -207,7 +230,8 @@ export default function AdminAdvertisementsPage() {
             </div>
           )}
         </Modal>
-      </div>
+        </div>
+      )}
     </AdminDashboardLayout>
   );
 }

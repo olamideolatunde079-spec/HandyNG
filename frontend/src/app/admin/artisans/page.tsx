@@ -8,6 +8,7 @@ import {
   Card,
   DataTable,
   InitialsAvatar,
+  LoadingState,
   PageHeader,
   SearchBar,
   Select,
@@ -15,11 +16,13 @@ import {
   TableColumn,
 } from '@/components/ui';
 import { ExternalLinkIcon, StarIcon } from '@/components/ui/Icons';
+import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { ArtisanListItem } from '@/services/artisans';
 import { fetchAdminArtisans } from '@/services/admin';
 import type { VerificationStatus } from '@/types/database';
 
 export default function AdminArtisansPage() {
+  const { authorized } = useRequireAuth({ role: 'admin', adminPermission: 'can_view_users' });
   const [artisans, setArtisans] = useState<ArtisanListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -112,7 +115,10 @@ export default function AdminArtisansPage() {
       title="Service Providers"
       subtitle="Browse and oversee registered service providers across HandyNG"
     >
-      <div className="space-y-6">
+      {!authorized ? (
+        <LoadingState label="Verifying administrator permissions…" />
+      ) : (
+        <div className="space-y-6">
         <PageHeader
           title="Artisan & Provider Directory"
           description="Monitor verification statuses, ratings, and completed service jobs."
@@ -151,7 +157,8 @@ export default function AdminArtisansPage() {
           emptyTitle="No service providers found"
           emptyDescription="Try clearing your search or changing the verification filter."
         />
-      </div>
+        </div>
+      )}
     </AdminDashboardLayout>
   );
 }

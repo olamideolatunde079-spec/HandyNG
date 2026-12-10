@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
@@ -16,11 +16,21 @@ import Input, { Select, Textarea } from '@/components/ui/Input';
 import { LoadingState } from '@/components/ui/LoadingState';
 import {
   CheckCircleIcon,
+  ImageIcon,
   MapPinIcon,
+  PaperclipIcon,
   ShieldCheckIcon,
   StarIcon,
+  XIcon,
 } from '@/components/ui/Icons';
 import { getInitials } from '@/lib/categoryMedia';
+
+interface AttachmentPreview {
+  id: string;
+  name: string;
+  sizeLabel: string;
+  previewUrl: string | null;
+}
 
 function RequestFormContent() {
   const router = useRouter();
@@ -40,19 +50,24 @@ function RequestFormContent() {
   const [serviceId, setServiceId] = useState<string>(preselectedServiceId || '');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [extraInstructions, setExtraInstructions] = useState('');
   const [location, setLocation] = useState('');
   const [preferredDate, setPreferredDate] = useState('');
   const [preferredTime, setPreferredTime] = useState('');
   const [estimatedPrice, setEstimatedPrice] = useState<string>('');
+  const [attachments, setAttachments] = useState<AttachmentPreview[]>([]);
+
+  const locationInitializedRef = useRef(false);
 
   useEffect(() => {
-    if (profile) {
-      const locParts = [profile.city, profile.state].filter(Boolean);
-      if (locParts.length > 0 && !location) {
+    if (profile && !locationInitializedRef.current) {
+      const locParts = [profile.address, profile.city, profile.lga, profile.state].filter(Boolean);
+      if (locParts.length > 0) {
         setLocation(locParts.join(', '));
       }
+      locationInitializedRef.current = true;
     }
-  }, [profile, location]);
+  }, [profile]);
 
   useEffect(() => {
     if (!artisanId) {
@@ -91,6 +106,32 @@ function RequestFormContent() {
     }
   }
 
+  function handleAttachmentsSelect(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const incoming: AttachmentPreview[] = [];
+    Array.from(files)
+      .slice(0, Math.max(0, 4 - attachments.length))
+      .forEach((file) => {
+        const isImage = file.type.startsWith('image/');
+        const previewUrl = isImage ? URL.createObjectURL(file) : null;
+        incoming.push({
+          id: `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: file.name,
+          sizeLabel: `${(file.size / (1024 * 1024)).toFixed(2)} MB`,
+          previewUrl,
+        });
+      });
+    setAttachments((prev) => [...prev, ...incoming]);
+  }
+
+  function removeAttachment(id: string) {
+    setAttachments((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((item) => item.id !== id);
+    });
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!artisanId) {
@@ -109,11 +150,21 @@ function RequestFormContent() {
       const token = session?.access_token;
       if (!token) throw new Error('You must be logged in to send a request');
 
+      const composedDescription = [
+        description.trim(),
+        extraInstructions.trim() ? `Access / Instructions: ${extraInstructions.trim()}` : '',
+        attachments.length > 0
+          ? `Attached reference files (${attachments.length}): ${attachments.map((a) => a.name).join(', ')}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
       await createServiceRequest(token, {
         artisan_id: artisanId,
         service_id: serviceId || null,
         title: title.trim(),
-        description: description.trim(),
+        description: composedDescription,
         location: location.trim(),
         preferred_date: preferredDate || null,
         preferred_time: preferredTime || null,
@@ -123,7 +174,7 @@ function RequestFormContent() {
       setSuccess(true);
       setTimeout(() => {
         router.push('/dashboard/requests');
-      }, 1500);
+      }, 1400);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to submit service request');
       setSubmitting(false);
@@ -166,25 +217,31 @@ function RequestFormContent() {
     artisan.business_name?.trim() || `${artisanProf.first_name} ${artisanProf.last_name}`.trim();
   const artisanLoc = [artisanProf.city, artisanProf.state].filter(Boolean).join(', ');
   const initials = getInitials(displayName);
+  const selectedService = services.find((s) => s.id === serviceId) ?? null;
 
   return (
     <PublicLayout>
-      <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
+      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-ink sm:text-3xl">Request a Service</h1>
           <p className="mt-1 text-sm text-ink-secondary">
-            Send your service details directly to {displayName}.
+            Send your scope, photos, and preferred schedule directly to {displayName}.
           </p>
         </div>
 
         {error && (
           <div className="mb-6">
-            <Alert variant="error">{error}</Alert>
+            <Alert variant="error" onClose={() => setError(null)}>
+              {error}
+            </Alert>
           </div>
         )}
 
         {success && (
-          <Card padding="lg" className="mb-6 border-status-success-border bg-status-success-bg text-center">
+          <Card
+            padding="lg"
+            className="mb-6 border-status-success-border bg-status-success-bg text-center"
+          >
             <CheckCircleIcon size={36} className="mx-auto text-status-success mb-2" />
             <h2 className="text-lg font-bold text-ink">Request Sent</h2>
             <p className="text-sm text-ink-secondary mt-1">
@@ -193,7 +250,7 @@ function RequestFormContent() {
           </Card>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-[1fr_300px] gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-8">
           <Card padding="lg">
             <form onSubmit={handleSubmit} className="flex flex-col gap-5">
               {services.length > 0 && (
@@ -227,17 +284,25 @@ function RequestFormContent() {
                 rows={4}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Describe what needs to be fixed or done, materials needed if known, etc."
+                placeholder="Describe what needs to be fixed or installed, faults observed, and any urgent details."
+              />
+
+              <Textarea
+                label="Access & Site Instructions (Optional)"
+                rows={2}
+                value={extraInstructions}
+                onChange={(e) => setExtraInstructions(e.target.value)}
+                placeholder="Landmark directions, gate access notes, or preferred contact window."
               />
 
               <Input
-                label="Service Location / Address"
+                label="Service Location / Street Address"
                 type="text"
                 required
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 leftIcon={<MapPinIcon size={16} />}
-                placeholder="e.g. Sabon Gari, Jalingo, Taraba State"
+                placeholder="e.g. No. 14 Hammaruwa Way, Sabon Gari, Jalingo"
               />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -263,8 +328,72 @@ function RequestFormContent() {
                 step="100"
                 value={estimatedPrice}
                 onChange={(e) => setEstimatedPrice(e.target.value)}
-                placeholder="Optional budget or initial offer"
+                placeholder="Optional initial offer or budget"
+                hint="The provider may confirm your estimate or send a formal itemized quotation."
               />
+
+              {/* Issue / Reference Attachments */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-ink">
+                    Photos / Issue Attachments (Optional, up to 4)
+                  </span>
+                  <span className="text-xs text-ink-muted">{attachments.length}/4 selected</span>
+                </div>
+
+                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-line-strong bg-canvas/50 px-4 py-4 text-sm text-ink-secondary hover:border-brand-border hover:bg-brand-subtle/30 transition-colors">
+                  <PaperclipIcon size={16} className="text-brand" />
+                  <span>
+                    <strong className="text-brand">Attach photos or PDFs</strong> showing the issue
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*,application/pdf"
+                    multiple
+                    disabled={attachments.length >= 4}
+                    onChange={(e) => {
+                      handleAttachmentsSelect(e.target.files);
+                      e.target.value = '';
+                    }}
+                    className="sr-only"
+                  />
+                </label>
+
+                {attachments.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {attachments.map((att) => (
+                      <div
+                        key={att.id}
+                        className="flex items-center gap-3 rounded-xl border border-line bg-canvas p-2.5"
+                      >
+                        {att.previewUrl ? (
+                          <img
+                            src={att.previewUrl}
+                            alt={att.name}
+                            className="h-11 w-11 shrink-0 rounded-lg object-cover border border-line"
+                          />
+                        ) : (
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-surface border border-line text-brand">
+                            <ImageIcon size={16} />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold text-ink truncate">{att.name}</p>
+                          <p className="text-[11px] text-ink-muted">{att.sizeLabel}</p>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${att.name}`}
+                          onClick={() => removeAttachment(att.id)}
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-surface hover:text-status-error"
+                        >
+                          <XIcon size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               <Button type="submit" loading={submitting} disabled={success} size="lg" fullWidth>
                 Send Service Request
@@ -272,11 +401,11 @@ function RequestFormContent() {
             </form>
           </Card>
 
-          {/* Artisan Summary Card (initials-only avatar) */}
-          <aside>
+          {/* Artisan Summary & Request Preview */}
+          <aside className="space-y-4">
             <Card padding="md" className="sticky top-24 flex flex-col gap-4">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                Artisan Summary
+                Provider Summary
               </h2>
               <div className="flex items-center gap-3">
                 <div
@@ -318,13 +447,39 @@ function RequestFormContent() {
                 </p>
               )}
 
+              <div className="rounded-xl border border-line bg-canvas p-3.5 space-y-2 text-xs">
+                <p className="font-semibold text-ink">Request Summary</p>
+                <div className="flex justify-between gap-2 text-ink-secondary">
+                  <span>Service:</span>
+                  <span className="font-medium text-ink text-right truncate max-w-[160px]">
+                    {selectedService ? selectedService.name : 'Custom Inquiry'}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 text-ink-secondary">
+                  <span>Schedule:</span>
+                  <span className="font-medium text-ink">
+                    {preferredDate || 'Flexible'}
+                    {preferredTime ? ` · ${preferredTime}` : ''}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 text-ink-secondary">
+                  <span>Budget:</span>
+                  <span className="font-semibold text-brand tabular-nums">
+                    {estimatedPrice ? `₦${Number(estimatedPrice).toLocaleString()}` : 'Open to quote'}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 text-ink-secondary">
+                  <span>Attachments:</span>
+                  <span className="font-medium text-ink">{attachments.length} file(s)</span>
+                </div>
+              </div>
+
               <div className="rounded-xl bg-canvas p-3 text-xs text-ink-secondary leading-relaxed border border-line">
-                <strong className="text-ink">How it works:</strong>
+                <strong className="text-ink">Next Steps:</strong>
                 <ol className="list-decimal pl-4 mt-1.5 space-y-1">
-                  <li>You submit your job details.</li>
-                  <li>The artisan reviews and accepts or declines.</li>
-                  <li>Once accepted, the artisan begins work.</li>
-                  <li>Track progress and leave a review on completion.</li>
+                  <li>{displayName} reviews your scope and sends or confirms a quotation.</li>
+                  <li>Accept the quotation and proceed to payment when ready.</li>
+                  <li>Track progress and confirm completion before leaving a review.</li>
                 </ol>
               </div>
             </Card>
@@ -340,7 +495,7 @@ export default function NewRequestPage() {
     <Suspense
       fallback={
         <PublicLayout>
-          <div className="mx-auto max-w-4xl px-4 py-16">
+          <div className="mx-auto max-w-5xl px-4 py-16">
             <LoadingState label="Loading…" />
           </div>
         </PublicLayout>

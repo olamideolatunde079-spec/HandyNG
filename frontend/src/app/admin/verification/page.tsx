@@ -30,7 +30,10 @@ function artisanName(request: VerificationRequest): string {
 }
 
 export default function AdminVerificationPage() {
-  const { initialized } = useRequireAuth('admin');
+  const { initialized } = useRequireAuth({
+    role: 'admin',
+    adminPermission: 'can_verify_artisans',
+  });
   const token = useAuthToken();
 
   const [filter, setFilter] = useState<VerificationStatus>('pending');
