@@ -3,10 +3,6 @@ import { getMockDb } from '@/lib/mockStore';
 import { fetchArtisans, ArtisanListItem } from '@/services/artisans';
 import { fetchVerificationRequests, VerificationRequest } from '@/services/verification';
 import {
-  DEMO_ADVERTISEMENTS,
-  DEMO_BUSINESSES,
-  DEMO_JOBS,
-  DEMO_JOB_REQUESTS,
   DEMO_REPORTS,
   fetchFeaturedServices,
 } from '@/services/opportunities';
@@ -14,9 +10,12 @@ import { deriveCapabilitiesFromProfile, CapabilityId } from '@/types/capabilitie
 import type { MarketplaceStatus } from '@/components/ui/Badge';
 import type { UserRole, VerificationStatus } from '@/types/database';
 import type { ServiceWithArtisan } from '@/components/discovery/CategoryDetailClient';
-import type { AdvertisementRequest, BusinessProfile } from '@/types/opportunities';
+import type {
+  AdvertisementRequest,
+  BusinessProfile,
+  JobPublicationRequest,
+} from '@/types/opportunities';
 import { DEMO_DISPUTES } from '@/services/quotations';
-import { DEMO_TRANSACTIONS } from '@/services/payments';
 import type {
   AdminTeamMember,
   AuditLogEntry,
@@ -133,7 +132,7 @@ export async function fetchAdminOverview(token: string): Promise<AdminOverviewDa
     servicesTotal: services.length,
     usersTotal: users.length,
     serviceRequestsTotal: getAdminServiceRequests().length,
-    pendingJobRequests: DEMO_JOB_REQUESTS.filter((j) => j.status === 'pending').length,
+    pendingJobRequests: db.jobPublicationRequests.filter((j) => j.status === 'pending').length,
     pendingAdRequests: db.advertisements.filter(
       (a) =>
         a.status === 'pending' ||
@@ -148,7 +147,7 @@ export async function fetchAdminOverview(token: string): Promise<AdminOverviewDa
     openDisputesCount: DEMO_DISPUTES.filter(
       (d) => d.status === 'open' || d.status === 'investigating'
     ).length,
-    pendingManualPaymentsCount: DEMO_TRANSACTIONS.filter(
+    pendingManualPaymentsCount: db.transactions.filter(
       (t) => t.status === 'payment_verification_pending' || t.status === 'awaiting_payment'
     ).length,
   };
@@ -370,11 +369,27 @@ export async function moderateAdminBusiness(
 }
 
 export function getAdminJobs() {
-  return DEMO_JOBS;
+  return getMockDb().jobVacancies;
 }
 
 export function getAdminJobRequests() {
-  return DEMO_JOB_REQUESTS;
+  return getMockDb().jobPublicationRequests;
+}
+
+export async function moderateAdminJobRequest(
+  token: string,
+  requestId: string,
+  payload: { action: 'approve' | 'reject'; admin_notes?: string }
+): Promise<{ request: JobPublicationRequest; message: string }> {
+  const res = await api.patch<JobPublicationRequest>(
+    `/api/v1/admin/job-requests/${encodeURIComponent(requestId)}`,
+    payload,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  return {
+    request: res.data,
+    message: res.message ?? 'Job publication request updated.',
+  };
 }
 
 export function getAdminAdvertisements() {
@@ -521,7 +536,7 @@ export function getAdminDisputes(): DisputeRecord[] {
 }
 
 export function getAdminTransactions(): PaymentTransaction[] {
-  return DEMO_TRANSACTIONS.map((t) => ({ ...t }));
+  return getMockDb().transactions.map((t) => ({ ...t }));
 }
 
 export function getAdminTeamMembers(): AdminTeamMember[] {
@@ -529,6 +544,10 @@ export function getAdminTeamMembers(): AdminTeamMember[] {
 }
 
 export function getAdminAuditLogs(): AuditLogEntry[] {
+  const db = getMockDb();
+  if (db.auditLogs.length > 0) {
+    return db.auditLogs.map((l) => ({ ...l }));
+  }
   return DEMO_AUDIT_LOGS.map((l) => ({ ...l }));
 }
 

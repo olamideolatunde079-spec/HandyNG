@@ -18,6 +18,8 @@ export interface JobVacancy {
   contact_instructions: string;
   published_at: string;
   expires_at?: string | null;
+  is_featured?: boolean;
+  package_name?: string | null;
   status: VacancyStatus;
   is_demonstration: boolean;
 }
@@ -48,6 +50,12 @@ export interface JobPublicationRequest {
   contact_instructions: string;
   submitted_at: string;
   expires_at?: string | null;
+  package_id?: 'basic' | 'standard' | 'featured' | 'premium';
+  package_name?: string;
+  fee_ngn?: number;
+  is_featured?: boolean;
+  invoice_number?: string | null;
+  payment_reference?: string | null;
   payment_status: PaymentConfirmationStatus;
   status: AdminReviewStatus;
   admin_notes: string | null;

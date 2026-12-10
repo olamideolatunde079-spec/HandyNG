@@ -32,20 +32,83 @@ interface ParsedUser {
 
 import { CapabilityId, deriveCapabilitiesFromProfile } from '@/types/capabilities';
 import type {
+  AuditLogCategory,
+  BillingCycle,
+  FeaturedPromoType,
+  FeaturedPromotionRecord,
+  MonetizationConfig,
   NegotiationStatus,
   NotificationItem,
+  PaymentMethod,
+  PaymentPurpose,
+  PaymentStatus,
+  PaymentTransaction,
+  ProviderSubscriptionRecord,
+  ProviderSubscriptionTierId,
   RequestFinalAgreement,
   RequestQuotation,
+  RevenueStreamId,
 } from '@/types/marketplace';
 import {
   AdPlacementType,
   AdvertisementRequest,
-  BUSINESS_SUBSCRIPTION_PLANS,
   BusinessPlanId,
   BusinessProfile,
+  EmploymentType,
+  JobPublicationRequest,
 } from '@/types/opportunities';
 import type { ServiceRequest } from '@/types/database';
 import type { RequestNegotiationMeta } from './mockStore';
+import {
+  applyPromoDiscount,
+  calculateServiceCommission,
+  computeRevenueSummary,
+} from '@/services/monetization';
+
+function pushAuditLog(
+  db: ReturnType<typeof getMockDb>,
+  user: ParsedUser,
+  input: {
+    category: AuditLogCategory;
+    action: string;
+    target_type: string;
+    target_id: string;
+    target_label: string;
+    details: string;
+  }
+) {
+  db.auditLogs.unshift({
+    id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    actor_id: user.id,
+    actor_name: `${user.first_name} ${user.last_name}`.trim() || 'Administrator',
+    actor_email: user.email,
+    actor_tier: 'super_admin',
+    category: input.category,
+    action: input.action,
+    target_type: input.target_type,
+    target_id: input.target_id,
+    target_label: input.target_label,
+    details: input.details,
+    created_at: new Date().toISOString(),
+    is_demonstration: false,
+  });
+}
+
+function purposeToRevenueStream(purpose: PaymentPurpose): RevenueStreamId {
+  switch (purpose) {
+    case 'service_payment':
+      return 'service_commission';
+    case 'job_publication':
+    case 'featured_job':
+      return 'job_publication';
+    case 'business_advertising':
+      return 'business_advertising';
+    case 'provider_subscription':
+      return 'provider_subscription';
+    case 'featured_promotion':
+      return 'featured_promotion';
+  }
+}
 
 function formatNaira(amount: number): string {
   return `₦${Number(amount).toLocaleString('en-NG')}`;
@@ -1573,7 +1636,7 @@ export function handleMockApiRequest(
         posts_used: quota.postsUsed,
         post_limit: quota.postLimit,
         is_expired: quota.isExpired,
-        plans: BUSINESS_SUBSCRIPTION_PLANS,
+        plans: db.monetizationConfig.ad_packages.filter((p) => p.active),
       });
     }
 
@@ -1646,7 +1709,7 @@ export function handleMockApiRequest(
     if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
 
     const planId = String(body.plan_id ?? '') as BusinessPlanId;
-    const plan = BUSINESS_SUBSCRIPTION_PLANS.find((p) => p.id === planId);
+    const plan = db.monetizationConfig.ad_packages.find((p) => p.id === planId);
     if (!plan) return fail(400, 'BAD_REQUEST', 'Select a valid business visibility plan');
 
     const paymentRef = String(body.payment_reference ?? '').trim();
@@ -1742,7 +1805,7 @@ export function handleMockApiRequest(
       if (!title) return fail(400, 'BAD_REQUEST', 'Advertisement title is required');
 
       const now = new Date().toISOString();
-      const plan = BUSINESS_SUBSCRIPTION_PLANS.find((p) => p.id === biz.plan_id);
+      const plan = db.monetizationConfig.ad_packages.find((p) => p.id === biz.plan_id);
       const created: AdvertisementRequest = {
         id: `ad-${Date.now()}`,
         business_id: biz.id,
@@ -1817,7 +1880,7 @@ export function handleMockApiRequest(
       if (!biz.plan_id) {
         return fail(400, 'BAD_REQUEST', 'Business must select a subscription plan before activation');
       }
-      const plan = BUSINESS_SUBSCRIPTION_PLANS.find((p) => p.id === biz.plan_id);
+      const plan = db.monetizationConfig.ad_packages.find((p) => p.id === biz.plan_id);
       const days = plan?.duration_days ?? biz.period_duration_days ?? 30;
       biz.payment_status = 'confirmed';
       biz.status = 'active';
@@ -1826,6 +1889,14 @@ export function handleMockApiRequest(
       biz.posts_used_in_period = 0;
       biz.admin_notes =
         notes ?? `Payment confirmed and ${biz.plan_name ?? 'subscription'} approved (${biz.post_limit ?? 0} posts / ${days} days).`;
+      pushAuditLog(db, user, {
+        category: 'jobs_ads',
+        action: 'Approved Business Ad Package Subscription',
+        target_type: 'business',
+        target_id: biz.id,
+        target_label: `${biz.name} (${biz.plan_name ?? 'Plan'})`,
+        details: biz.admin_notes,
+      });
       return ok(biz, `Approved "${biz.name}" — posting unlocked for ${days} days`);
     }
 
@@ -1974,6 +2045,858 @@ export function handleMockApiRequest(
       messages,
       final_agreement: meta.final_agreement,
     });
+  }
+
+  // ── Central Monetization Config ──────────────────────────────
+  if (path === '/monetization/config' && upperMethod === 'GET') {
+    return ok(db.monetizationConfig);
+  }
+
+  if (path === '/admin/monetization/config' && (upperMethod === 'PATCH' || upperMethod === 'PUT')) {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    if (user.role !== 'admin') return fail(403, 'FORBIDDEN', 'Admin access required');
+
+    const incoming = body as Partial<MonetizationConfig>;
+    const nowIso = new Date().toISOString();
+    db.monetizationConfig = {
+      ...db.monetizationConfig,
+      ...incoming,
+      commission: incoming.commission
+        ? { ...db.monetizationConfig.commission, ...incoming.commission, updated_at: nowIso }
+        : db.monetizationConfig.commission,
+      updated_at: nowIso,
+    };
+
+    pushAuditLog(db, user, {
+      category: 'monetization',
+      action: 'Updated Platform Monetization Configuration',
+      target_type: 'monetization_config',
+      target_id: 'global',
+      target_label: `Default Commission ${db.monetizationConfig.commission.default_rate_percent}%`,
+      details: 'Updated commission rules, package pricing, subscription plans, promotions, or discount codes.',
+    });
+
+    return ok(db.monetizationConfig, 'Monetization pricing and commission rules updated.');
+  }
+
+  // ── Unified Payment Intents & History (Gateway-Agnostic) ─────
+  if (path === '/payments/me' && upperMethod === 'GET') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+
+    const userArtisan = db.artisanProfiles.find((a) => a.user_id === user.id);
+    const items = db.transactions
+      .filter(
+        (t) =>
+          t.customer_id === user.id ||
+          (userArtisan && t.artisan_id === userArtisan.id) ||
+          t.customer_name.toLowerCase().includes(user.first_name.toLowerCase())
+      )
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    return ok(items);
+  }
+
+  if (path === '/payments/intents' && upperMethod === 'POST') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+
+    const purpose = String(body.purpose ?? 'service_payment') as PaymentPurpose;
+    const baseAmount = Math.max(0, Number(body.base_amount_ngn ?? 0));
+    const method = (String(body.method ?? 'bank_transfer') as PaymentMethod) || 'bank_transfer';
+    const title = String(body.title ?? 'HandyNG Payment').trim();
+    const categoryLabel = String(body.category_label ?? 'Marketplace').trim();
+    const discountCode = body.discount_code ? String(body.discount_code).trim() : '';
+
+    let discountNgn = 0;
+    let appliedCode: string | null = null;
+    if (discountCode && purpose !== 'service_payment') {
+      const check = applyPromoDiscount(
+        baseAmount,
+        discountCode,
+        purpose,
+        db.monetizationConfig.discounts
+      );
+      if (!check.valid) {
+        return fail(400, 'INVALID_COUPON', check.message);
+      }
+      discountNgn = check.discountNgn;
+      appliedCode = check.matchedDiscount?.code ?? null;
+      if (check.matchedDiscount) check.matchedDiscount.used_count += 1;
+    }
+
+    const payableAmount = Math.max(0, baseAmount - discountNgn);
+    const nowIso = new Date().toISOString();
+    const suffix = Date.now().toString().slice(-6);
+
+    let platformFeeNgn = payableAmount;
+    let commissionRate: number | undefined;
+    let netArtisanNgn = 0;
+    if (purpose === 'service_payment') {
+      const calc = calculateServiceCommission(
+        payableAmount,
+        categoryLabel,
+        db.monetizationConfig.commission
+      );
+      platformFeeNgn = calc.commissionNgn;
+      commissionRate = calc.ratePercent;
+      netArtisanNgn = calc.netArtisanNgn;
+    }
+
+    // Never auto-confirm live payments on the frontend; generate honest awaiting/pending invoice
+    const status: PaymentStatus =
+      payableAmount === 0
+        ? 'paid'
+        : method === 'bank_transfer' && body.payment_reference_note
+          ? 'payment_verification_pending'
+          : 'awaiting_payment';
+
+    const tx: PaymentTransaction = {
+      id: `tx-${Date.now()}`,
+      reference: body.payment_reference_note
+        ? String(body.payment_reference_note).trim()
+        : `HNG-PAY-2026-${suffix}`,
+      invoice_number: `INV-HNG-${suffix}`,
+      receipt_number: `RCP-HNG-${suffix}`,
+      purpose,
+      revenue_stream: purposeToRevenueStream(purpose),
+      request_id: body.reference_id ? String(body.reference_id) : null,
+      request_title: title,
+      customer_id: user.id,
+      customer_name: `${user.first_name} ${user.last_name}`.trim() || user.email,
+      artisan_id: body.artisan_id ? String(body.artisan_id) : null,
+      artisan_name: body.artisan_name ? String(body.artisan_name) : null,
+      category_label: categoryLabel,
+      amount_ngn: payableAmount,
+      gross_service_amount_ngn: purpose === 'service_payment' ? payableAmount : undefined,
+      platform_fee_ngn: platformFeeNgn,
+      commission_rate_percent: commissionRate,
+      gateway_charge_ngn: 0,
+      refunded_amount_ngn: 0,
+      discount_code: appliedCode,
+      discount_amount_ngn: discountNgn,
+      net_artisan_ngn: netArtisanNgn,
+      method,
+      gateway_label:
+        method === 'bank_transfer'
+          ? 'Manual Bank Transfer'
+          : method === 'ussd'
+            ? 'Approved Payment Gateway (USSD)'
+            : 'Approved Payment Gateway (Card)',
+      status,
+      created_at: nowIso,
+      paid_at: status === 'paid' ? nowIso : null,
+      verified_at: status === 'paid' ? nowIso : null,
+      notes:
+        status === 'paid'
+          ? 'Zero-cost allowance applied.'
+          : 'Invoice generated cleanly. Awaiting live gateway webhook or administrator transfer verification.',
+      is_demonstration: false,
+    };
+
+    db.transactions.unshift(tx);
+    return ok(tx, `Invoice ${tx.invoice_number} created (${tx.status.replace(/_/g, ' ')}).`, 201);
+  }
+
+  // ── Artisan Earnings Workspace ───────────────────────────────
+  if (path === '/artisan/earnings' && upperMethod === 'GET') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+
+    const ap = ensureArtisanProfile(user.id, user.first_name, user.last_name);
+    const serviceTxs = db.transactions
+      .filter(
+        (t) =>
+          t.purpose === 'service_payment' &&
+          (t.artisan_id === ap.id || t.artisan_id === 'art-1')
+      )
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+    const paidServiceTxs = serviceTxs.filter(
+      (t) => t.status === 'paid' || t.status === 'partially_refunded'
+    );
+    const pendingServiceTxs = serviceTxs.filter(
+      (t) =>
+        t.status === 'awaiting_payment' ||
+        t.status === 'payment_verification_pending' ||
+        t.status === 'processing'
+    );
+
+    const grossServiceValueNgn = paidServiceTxs.reduce((sum, t) => {
+      const refunded = t.status === 'partially_refunded' ? (t.refunded_amount_ngn ?? 0) : 0;
+      return sum + Math.max(0, t.amount_ngn - refunded);
+    }, 0);
+
+    const commissionDeductionsNgn = paidServiceTxs.reduce((sum, t) => {
+      if (t.status === 'partially_refunded' && t.amount_ngn > 0) {
+        const ratio = Math.max(0, (t.amount_ngn - (t.refunded_amount_ngn ?? 0)) / t.amount_ngn);
+        return sum + Math.round(t.platform_fee_ngn * ratio);
+      }
+      return sum + t.platform_fee_ngn;
+    }, 0);
+
+    const netSettledEarningsNgn = paidServiceTxs.reduce((sum, t) => sum + t.net_artisan_ngn, 0);
+    const pendingSettlementNgn = pendingServiceTxs.reduce((sum, t) => sum + t.net_artisan_ngn, 0);
+
+    return ok({
+      completedJobsCount: paidServiceTxs.length,
+      grossServiceValueNgn,
+      commissionDeductionsNgn,
+      netSettledEarningsNgn,
+      pendingSettlementNgn,
+      defaultCommissionRate: db.monetizationConfig.commission.default_rate_percent,
+      transactions: serviceTxs,
+    });
+  }
+
+  // ── Provider Subscriptions (Artisans & Businesses) ───────────
+  if (path === '/subscriptions/me' && upperMethod === 'GET') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+
+    const history = db.providerSubscriptions
+      .filter((s) => s.user_id === user.id)
+      .sort((a, b) => b.started_at.localeCompare(a.started_at));
+    const current =
+      history.find((s) => s.status === 'active' || s.status === 'payment_verification_pending' || s.status === 'awaiting_payment') ??
+      history[0] ??
+      null;
+    const payments = db.transactions
+      .filter((t) => t.purpose === 'provider_subscription' && t.customer_id === user.id)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+    return ok({
+      current,
+      history,
+      plans: db.monetizationConfig.subscription_plans.filter((p) => p.active),
+      payments,
+    });
+  }
+
+  if (path === '/subscriptions/change' && upperMethod === 'POST') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+
+    const planId = String(body.plan_id ?? 'free') as ProviderSubscriptionTierId;
+    const billingCycle = (String(body.billing_cycle ?? 'monthly') as BillingCycle) || 'monthly';
+    const subscriberType = body.subscriber_type === 'business' ? 'business' : 'artisan';
+    const method = (String(body.method ?? 'bank_transfer') as PaymentMethod) || 'bank_transfer';
+
+    const plan = db.monetizationConfig.subscription_plans.find((p) => p.id === planId && p.active);
+    if (!plan) return fail(400, 'BAD_REQUEST', 'Select an active subscription plan.');
+
+    const rawPrice =
+      billingCycle === 'annual' ? plan.annual_price_ngn : plan.monthly_price_ngn;
+
+    let discountNgn = 0;
+    if (body.discount_code && rawPrice > 0) {
+      const check = applyPromoDiscount(
+        rawPrice,
+        String(body.discount_code),
+        'provider_subscription',
+        db.monetizationConfig.discounts
+      );
+      if (!check.valid) return fail(400, 'INVALID_COUPON', check.message);
+      discountNgn = check.discountNgn;
+      if (check.matchedDiscount) check.matchedDiscount.used_count += 1;
+    }
+
+    const finalPrice = Math.max(0, rawPrice - discountNgn);
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const days = billingCycle === 'annual' ? 365 : 30;
+    const isFree = finalPrice === 0 || plan.id === 'free';
+
+    const status: ProviderSubscriptionRecord['status'] = isFree
+      ? 'active'
+      : method === 'bank_transfer' && body.payment_reference
+        ? 'payment_verification_pending'
+        : 'awaiting_payment';
+
+    const suffix = Date.now().toString().slice(-6);
+    const ref = body.payment_reference ? String(body.payment_reference).trim() : `HNG-SUB-${suffix}`;
+
+    const record: ProviderSubscriptionRecord = {
+      id: `sub-${Date.now()}`,
+      user_id: user.id,
+      subscriber_name: `${user.first_name} ${user.last_name}`.trim() || user.email,
+      subscriber_type: subscriberType,
+      plan_id: plan.id,
+      plan_name: plan.name,
+      billing_cycle: billingCycle,
+      price_ngn: finalPrice,
+      status,
+      started_at: nowIso,
+      renewal_date: isFree ? null : new Date(nowMs + days * 86_400_000).toISOString(),
+      cancelled_at: null,
+      auto_renew: !isFree,
+      payment_reference: isFree ? null : ref,
+      is_demonstration: false,
+    };
+
+    db.providerSubscriptions.unshift(record);
+
+    if (!isFree) {
+      db.transactions.unshift({
+        id: `tx-sub-${Date.now()}`,
+        reference: ref,
+        invoice_number: `INV-SUB-${suffix}`,
+        receipt_number: `RCP-SUB-${suffix}`,
+        purpose: 'provider_subscription',
+        revenue_stream: 'provider_subscription',
+        request_id: null,
+        request_title: `${plan.name} (${billingCycle})`,
+        customer_id: user.id,
+        customer_name: record.subscriber_name,
+        artisan_id: null,
+        artisan_name: null,
+        category_label: plan.name,
+        amount_ngn: finalPrice,
+        platform_fee_ngn: finalPrice,
+        gateway_charge_ngn: 0,
+        refunded_amount_ngn: 0,
+        discount_code: body.discount_code ? String(body.discount_code).toUpperCase() : null,
+        discount_amount_ngn: discountNgn,
+        net_artisan_ngn: 0,
+        method,
+        gateway_label:
+          method === 'bank_transfer' ? 'Manual Bank Transfer' : 'Approved Payment Gateway',
+        status: status === 'payment_verification_pending' ? 'payment_verification_pending' : 'awaiting_payment',
+        created_at: nowIso,
+        paid_at: null,
+        verified_at: null,
+        notes: 'Awaiting payment confirmation. Platform service commission still applies to completed jobs.',
+        is_demonstration: false,
+      });
+    }
+
+    return ok(
+      record,
+      isFree
+        ? 'Switched to the permanent Free Plan. Core browsing, requests, and quoting remain free.'
+        : `Subscription invoice created (${ref}). Plan activates once payment is confirmed.`,
+      201
+    );
+  }
+
+  if (path === '/subscriptions/cancel' && upperMethod === 'POST') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+
+    const current = db.providerSubscriptions.find(
+      (s) => s.user_id === user.id && (s.status === 'active' || s.status === 'awaiting_payment')
+    );
+    if (!current) return fail(404, 'NOT_FOUND', 'No active paid subscription to cancel.');
+    current.status = 'cancelled';
+    current.auto_renew = false;
+    current.cancelled_at = new Date().toISOString();
+    return ok(current, 'Subscription renewal cancelled. Your account retains free marketplace access.');
+  }
+
+  // ── Featured Service & Artisan Promotions ────────────────────
+  if (path === '/promotions/active' && upperMethod === 'GET') {
+    const now = Date.now();
+    return ok(
+      db.featuredPromotions.filter(
+        (p) => p.status === 'active' && (!p.expires_at || Date.parse(p.expires_at) > now)
+      )
+    );
+  }
+
+  if (path === '/promotions/me' && upperMethod === 'GET') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+
+    const ap = ensureArtisanProfile(user.id, user.first_name, user.last_name);
+    const promotions = db.featuredPromotions
+      .filter((p) => p.user_id === user.id || p.artisan_id === ap.id)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+    return ok({
+      promotions,
+      packages: db.monetizationConfig.featured_promotions.filter((p) => p.active),
+      artisan_verified: ap.verification_status === 'verified',
+    });
+  }
+
+  if (path === '/promotions/request' && upperMethod === 'POST') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+
+    const ap = ensureArtisanProfile(user.id, user.first_name, user.last_name);
+    const pkg = db.monetizationConfig.featured_promotions.find(
+      (p) => p.id === String(body.package_id ?? '') && p.active
+    );
+    if (!pkg) return fail(400, 'BAD_REQUEST', 'Select a valid promotion package.');
+
+    if (pkg.requires_verified_artisan && ap.verification_status !== 'verified') {
+      return fail(
+        403,
+        'VERIFICATION_REQUIRED',
+        'Artisan ID verification is required before purchasing featured promotions.'
+      );
+    }
+
+    let discountNgn = 0;
+    if (body.discount_code) {
+      const check = applyPromoDiscount(
+        pkg.price_ngn,
+        String(body.discount_code),
+        'featured_promotion',
+        db.monetizationConfig.discounts
+      );
+      if (!check.valid) return fail(400, 'INVALID_COUPON', check.message);
+      discountNgn = check.discountNgn;
+      if (check.matchedDiscount) check.matchedDiscount.used_count += 1;
+    }
+
+    const finalFee = Math.max(0, pkg.price_ngn - discountNgn);
+    const method = (String(body.method ?? 'bank_transfer') as PaymentMethod) || 'bank_transfer';
+    const suffix = Date.now().toString().slice(-6);
+    const ref = body.payment_reference ? String(body.payment_reference).trim() : `HNG-PRO-${suffix}`;
+    const nowIso = new Date().toISOString();
+
+    const promoStatus: FeaturedPromotionRecord['status'] =
+      method === 'bank_transfer' && body.payment_reference
+        ? 'payment_verification_pending'
+        : 'awaiting_payment';
+
+    const record: FeaturedPromotionRecord = {
+      id: `fpromo-${Date.now()}`,
+      user_id: user.id,
+      artisan_id: ap.id,
+      artisan_name: ap.business_name || `${user.first_name} ${user.last_name}`.trim(),
+      artisan_verified: ap.verification_status === 'verified',
+      package_id: pkg.id,
+      package_name: pkg.name,
+      promo_type: (body.promo_type as FeaturedPromoType) || pkg.promo_type,
+      target_service_id: body.target_service_id ? String(body.target_service_id) : null,
+      target_service_name: body.target_service_name ? String(body.target_service_name) : null,
+      target_category: body.target_category ? String(body.target_category) : null,
+      target_location: String(body.target_location ?? 'Jalingo, Taraba State').trim(),
+      badge_label: pkg.promo_type === 'featured_artisan' ? 'Sponsored' : 'Promoted',
+      fee_ngn: finalFee,
+      duration_days: pkg.duration_days,
+      status: promoStatus,
+      payment_status:
+        promoStatus === 'payment_verification_pending'
+          ? 'payment_verification_pending'
+          : 'awaiting_payment',
+      payment_reference: ref,
+      starts_at: null,
+      expires_at: null,
+      created_at: nowIso,
+      is_demonstration: false,
+    };
+
+    db.featuredPromotions.unshift(record);
+    db.transactions.unshift({
+      id: `tx-pro-${Date.now()}`,
+      reference: ref,
+      invoice_number: `INV-PRO-${suffix}`,
+      receipt_number: `RCP-PRO-${suffix}`,
+      purpose: 'featured_promotion',
+      revenue_stream: 'featured_promotion',
+      request_id: null,
+      request_title: `${pkg.name}${record.target_service_name ? ` — ${record.target_service_name}` : ''}`,
+      customer_id: user.id,
+      customer_name: record.artisan_name,
+      artisan_id: ap.id,
+      artisan_name: record.artisan_name,
+      category_label: pkg.name,
+      amount_ngn: finalFee,
+      platform_fee_ngn: finalFee,
+      gateway_charge_ngn: 0,
+      refunded_amount_ngn: 0,
+      discount_code: body.discount_code ? String(body.discount_code).toUpperCase() : null,
+      discount_amount_ngn: discountNgn,
+      net_artisan_ngn: 0,
+      method,
+      gateway_label:
+        method === 'bank_transfer' ? 'Manual Bank Transfer' : 'Approved Payment Gateway',
+      status: promoStatus,
+      created_at: nowIso,
+      paid_at: null,
+      verified_at: null,
+      notes: 'Promotion activates upon payment confirmation and admin verification.',
+      is_demonstration: false,
+    });
+
+    return ok(
+      record,
+      `Promotion request submitted (${ref}). Placement activates once payment is confirmed.`,
+      201
+    );
+  }
+
+  // ── Employer Job Vacancies & Publication Packages ────────────
+  if (path === '/employer/vacancies' && upperMethod === 'GET') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+
+    const invoices = db.transactions
+      .filter(
+        (t) =>
+          (t.purpose === 'job_publication' || t.purpose === 'featured_job') &&
+          (t.customer_id === user.id || t.is_demonstration)
+      )
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+    return ok({
+      requests: db.jobPublicationRequests,
+      packages: db.monetizationConfig.job_packages.filter((p) => p.active),
+      invoices,
+    });
+  }
+
+  if (path === '/employer/vacancies' && upperMethod === 'POST') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+
+    const pkgId = String(body.package_id ?? 'standard') as 'basic' | 'standard' | 'featured' | 'premium';
+    const pkg = db.monetizationConfig.job_packages.find((p) => p.id === pkgId && p.active);
+    if (!pkg) return fail(400, 'BAD_REQUEST', 'Select an active job publication package.');
+
+    const title = String(body.title ?? '').trim();
+    const employerName = String(body.employer_name ?? '').trim();
+    const contactPhone = String(body.contact_phone ?? '').trim();
+    if (!title || !employerName || !contactPhone) {
+      return fail(400, 'BAD_REQUEST', 'Employer name, job title, and direct phone are required.');
+    }
+
+    let discountNgn = 0;
+    const purpose: PaymentPurpose = pkg.is_featured ? 'featured_job' : 'job_publication';
+    if (body.discount_code && pkg.price_ngn > 0) {
+      const check = applyPromoDiscount(
+        pkg.price_ngn,
+        String(body.discount_code),
+        purpose,
+        db.monetizationConfig.discounts
+      );
+      if (!check.valid) return fail(400, 'INVALID_COUPON', check.message);
+      discountNgn = check.discountNgn;
+      if (check.matchedDiscount) check.matchedDiscount.used_count += 1;
+    }
+
+    const finalFee = Math.max(0, pkg.price_ngn - discountNgn);
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const suffix = nowMs.toString().slice(-6);
+    const ref = body.payment_reference ? String(body.payment_reference).trim() : `HNG-JOB-${suffix}`;
+    const invoiceNumber = `INV-JOB-${suffix}`;
+    const method = (String(body.method ?? 'bank_transfer') as PaymentMethod) || 'bank_transfer';
+
+    const payStatus: JobPublicationRequest['payment_status'] =
+      finalFee === 0
+        ? 'waived'
+        : method === 'bank_transfer' && body.payment_reference
+          ? 'payment_verification_pending'
+          : 'awaiting_payment';
+
+    const expiryIso = body.expires_at
+      ? new Date(String(body.expires_at)).toISOString()
+      : new Date(nowMs + pkg.duration_days * 86_400_000).toISOString();
+
+    const newReq: JobPublicationRequest = {
+      id: `jreq-${nowMs}`,
+      requester_name: `${user.first_name} ${user.last_name}`.trim() || user.email,
+      requester_email: user.email,
+      employer_name: employerName,
+      title,
+      category: String(body.category ?? 'Electrical & Solar'),
+      location: String(body.location ?? 'Jalingo, Taraba State'),
+      employment_type: (body.employment_type as EmploymentType) || 'Full-time',
+      salary_range: String(body.salary_range ?? 'Negotiable') || 'Negotiable',
+      description: String(body.description ?? ''),
+      requirements: Array.isArray(body.requirements) ? body.requirements.map(String) : [],
+      contact_phone: contactPhone,
+      contact_email: body.contact_email ? String(body.contact_email) : null,
+      contact_instructions: String(body.contact_instructions ?? 'Call directly during working hours.'),
+      submitted_at: nowIso,
+      expires_at: expiryIso,
+      package_id: pkg.id,
+      package_name: pkg.name,
+      fee_ngn: finalFee,
+      is_featured: pkg.is_featured,
+      invoice_number: invoiceNumber,
+      payment_reference: finalFee === 0 ? null : ref,
+      payment_status: payStatus,
+      status: 'pending',
+      admin_notes: null,
+      is_demonstration: false,
+    };
+
+    db.jobPublicationRequests.unshift(newReq);
+
+    let createdTx: PaymentTransaction | null = null;
+    if (finalFee > 0) {
+      createdTx = {
+        id: `tx-job-${nowMs}`,
+        reference: ref,
+        invoice_number: invoiceNumber,
+        receipt_number: `RCP-JOB-${suffix}`,
+        purpose,
+        revenue_stream: 'job_publication',
+        request_id: null,
+        request_title: `${pkg.name} — ${title}`,
+        customer_id: user.id,
+        customer_name: employerName,
+        artisan_id: null,
+        artisan_name: null,
+        category_label: pkg.name,
+        amount_ngn: finalFee,
+        platform_fee_ngn: finalFee,
+        gateway_charge_ngn: 0,
+        refunded_amount_ngn: 0,
+        discount_code: body.discount_code ? String(body.discount_code).toUpperCase() : null,
+        discount_amount_ngn: discountNgn,
+        net_artisan_ngn: 0,
+        method,
+        gateway_label:
+          method === 'bank_transfer' ? 'Manual Bank Transfer' : 'Approved Payment Gateway',
+        status: payStatus === 'payment_verification_pending' ? 'payment_verification_pending' : 'awaiting_payment',
+        created_at: nowIso,
+        paid_at: null,
+        verified_at: null,
+        notes: 'Employer vacancy awaits admin review & payment confirmation before going live.',
+        is_demonstration: false,
+      };
+      db.transactions.unshift(createdTx);
+    }
+
+    return ok(
+      { request: newReq, transaction: createdTx },
+      finalFee === 0
+        ? 'Vacancy submitted under Basic Community Allowance for administrator review.'
+        : `Vacancy & invoice ${invoiceNumber} submitted. Publication unlocks after admin approval and payment confirmation.`,
+      201
+    );
+  }
+
+  if (path.startsWith('/employer/vacancies/') && path.endsWith('/renew') && upperMethod === 'POST') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+
+    const id = decodeURIComponent(
+      path.slice('/employer/vacancies/'.length, -'/renew'.length)
+    );
+    const reqItem = db.jobPublicationRequests.find((r) => r.id === id);
+    if (!reqItem) return fail(404, 'NOT_FOUND', 'Vacancy submission not found.');
+
+    const pkgId = String(body.package_id ?? 'featured') as 'basic' | 'standard' | 'featured' | 'premium';
+    const pkg = db.monetizationConfig.job_packages.find((p) => p.id === pkgId && p.active);
+    if (!pkg) return fail(400, 'BAD_REQUEST', 'Select a valid package.');
+
+    const nowMs = Date.now();
+    const suffix = nowMs.toString().slice(-6);
+    const ref = body.payment_reference ? String(body.payment_reference).trim() : `HNG-JOB-${suffix}`;
+    reqItem.package_id = pkg.id;
+    reqItem.package_name = pkg.name;
+    reqItem.fee_ngn = pkg.price_ngn;
+    reqItem.is_featured = pkg.is_featured;
+    reqItem.expires_at = new Date(nowMs + pkg.duration_days * 86_400_000).toISOString();
+    reqItem.payment_reference = pkg.price_ngn > 0 ? ref : null;
+    reqItem.payment_status = pkg.price_ngn === 0 ? 'waived' : 'payment_verification_pending';
+
+    if (pkg.price_ngn > 0) {
+      db.transactions.unshift({
+        id: `tx-ren-${nowMs}`,
+        reference: ref,
+        invoice_number: `INV-JOB-${suffix}`,
+        receipt_number: `RCP-JOB-${suffix}`,
+        purpose: pkg.is_featured ? 'featured_job' : 'job_publication',
+        revenue_stream: 'job_publication',
+        request_id: null,
+        request_title: `${pkg.name} Renewal — ${reqItem.title}`,
+        customer_id: user.id,
+        customer_name: reqItem.employer_name,
+        artisan_id: null,
+        artisan_name: null,
+        category_label: pkg.name,
+        amount_ngn: pkg.price_ngn,
+        platform_fee_ngn: pkg.price_ngn,
+        gateway_charge_ngn: 0,
+        refunded_amount_ngn: 0,
+        net_artisan_ngn: 0,
+        method: (body.method as PaymentMethod) || 'bank_transfer',
+        gateway_label: 'Manual Bank Transfer',
+        status: 'payment_verification_pending',
+        created_at: new Date(nowMs).toISOString(),
+        paid_at: null,
+        verified_at: null,
+        notes: 'Renewal/upgrade submitted for admin payment confirmation.',
+        is_demonstration: false,
+      });
+    }
+
+    return ok(reqItem, `Updated vacancy package to ${pkg.name}.`);
+  }
+
+  // ── Admin Revenue Centre & Payment Moderation ────────────────
+  if (path === '/admin/revenue' && upperMethod === 'GET') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    if (user.role !== 'admin') return fail(403, 'FORBIDDEN', 'Admin access required');
+
+    const sorted = [...db.transactions].sort((a, b) =>
+      b.created_at.localeCompare(a.created_at)
+    );
+    const summary = computeRevenueSummary(sorted);
+    return ok({
+      transactions: sorted,
+      summary,
+      config: db.monetizationConfig,
+    });
+  }
+
+  if (path.startsWith('/admin/payments/') && upperMethod === 'PATCH') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    if (user.role !== 'admin') return fail(403, 'FORBIDDEN', 'Admin access required');
+
+    const id = decodeURIComponent(path.slice('/admin/payments/'.length));
+    const tx = db.transactions.find((t) => t.id === id);
+    if (!tx) return fail(404, 'NOT_FOUND', 'Transaction not found.');
+
+    const nextStatus = String(body.status ?? tx.status) as PaymentStatus;
+    const nowIso = new Date().toISOString();
+    tx.status = nextStatus;
+    if (typeof body.notes === 'string' && body.notes.trim()) {
+      tx.notes = body.notes.trim();
+    }
+    if (nextStatus === 'paid') {
+      tx.paid_at = tx.paid_at ?? nowIso;
+      tx.verified_at = nowIso;
+      if (!tx.gateway_charge_ngn) {
+        tx.gateway_charge_ngn =
+          tx.method === 'bank_transfer'
+            ? 150
+            : Math.round((tx.amount_ngn * db.monetizationConfig.commission.gateway_fee_percent) / 100) +
+              db.monetizationConfig.commission.gateway_fixed_fee_ngn;
+      }
+      // Activate linked subscription or featured promotion if applicable
+      const linkedSub = db.providerSubscriptions.find(
+        (s) => s.payment_reference && s.payment_reference === tx.reference
+      );
+      if (linkedSub) linkedSub.status = 'active';
+      const linkedPromo = db.featuredPromotions.find(
+        (p) => p.payment_reference && p.payment_reference === tx.reference
+      );
+      if (linkedPromo) {
+        linkedPromo.status = 'active';
+        linkedPromo.payment_status = 'confirmed';
+        linkedPromo.starts_at = nowIso;
+        linkedPromo.expires_at = new Date(
+          Date.now() + linkedPromo.duration_days * 86_400_000
+        ).toISOString();
+      }
+    } else if (nextStatus === 'refunded') {
+      tx.refunded_amount_ngn = tx.amount_ngn;
+    } else if (nextStatus === 'partially_refunded') {
+      const partial = Math.min(
+        tx.amount_ngn,
+        Math.max(0, Number(body.refunded_amount_ngn ?? Math.round(tx.amount_ngn * 0.25)))
+      );
+      tx.refunded_amount_ngn = partial;
+    }
+
+    pushAuditLog(db, user, {
+      category: 'payments',
+      action: `Updated Payment ${tx.reference} to ${nextStatus.replace(/_/g, ' ')}`,
+      target_type: 'payment_transaction',
+      target_id: tx.id,
+      target_label: `${tx.request_title} (₦${tx.amount_ngn.toLocaleString()})`,
+      details: tx.notes || `Status set to ${nextStatus}`,
+    });
+
+    return ok(tx, `Transaction ${tx.reference} updated to ${nextStatus.replace(/_/g, ' ')}.`);
+  }
+
+  if (path.startsWith('/admin/job-requests/') && upperMethod === 'PATCH') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    if (user.role !== 'admin') return fail(403, 'FORBIDDEN', 'Admin access required');
+
+    const id = decodeURIComponent(path.slice('/admin/job-requests/'.length));
+    const reqItem = db.jobPublicationRequests.find((r) => r.id === id);
+    if (!reqItem) return fail(404, 'NOT_FOUND', 'Job publication request not found.');
+
+    const action = String(body.action ?? '');
+    const notes = typeof body.admin_notes === 'string' && body.admin_notes.trim()
+      ? body.admin_notes.trim()
+      : null;
+    const nowIso = new Date().toISOString();
+
+    if (action === 'approve') {
+      reqItem.status = 'approved';
+      if (reqItem.payment_status !== 'waived') {
+        reqItem.payment_status = 'confirmed';
+      }
+      reqItem.admin_notes = notes ?? 'Approved and published to Taraba Opportunities Hub.';
+
+      const existingJob = db.jobVacancies.find((j) => j.id === `job-${reqItem.id}`);
+      if (!existingJob) {
+        db.jobVacancies.unshift({
+          id: `job-${reqItem.id}`,
+          title: reqItem.title,
+          employer_name: reqItem.employer_name,
+          business_name: reqItem.employer_name,
+          category: reqItem.category,
+          location: reqItem.location,
+          employment_type: reqItem.employment_type,
+          salary_range: reqItem.salary_range,
+          description: reqItem.description,
+          requirements: reqItem.requirements,
+          contact_phone: reqItem.contact_phone,
+          contact_email: reqItem.contact_email,
+          contact_instructions: reqItem.contact_instructions,
+          published_at: nowIso,
+          expires_at: reqItem.expires_at ?? null,
+          is_featured: Boolean(reqItem.is_featured),
+          package_name: reqItem.package_name ?? null,
+          status: 'published',
+          is_demonstration: reqItem.is_demonstration,
+        });
+      }
+
+      if (reqItem.payment_reference) {
+        const linkedTx = db.transactions.find((t) => t.reference === reqItem.payment_reference);
+        if (linkedTx && linkedTx.status !== 'paid') {
+          linkedTx.status = 'paid';
+          linkedTx.paid_at = linkedTx.paid_at ?? nowIso;
+          linkedTx.verified_at = nowIso;
+        }
+      }
+
+      pushAuditLog(db, user, {
+        category: 'jobs_ads',
+        action: 'Approved & Published Employer Vacancy',
+        target_type: 'job_publication_request',
+        target_id: reqItem.id,
+        target_label: `${reqItem.title} (${reqItem.employer_name})`,
+        details: reqItem.admin_notes,
+      });
+
+      return ok(reqItem, `Approved and published "${reqItem.title}" to Jobs Board.`);
+    }
+
+    if (action === 'reject') {
+      reqItem.status = 'rejected';
+      reqItem.admin_notes = notes ?? 'Rejected by administrator.';
+
+      pushAuditLog(db, user, {
+        category: 'jobs_ads',
+        action: 'Rejected Employer Vacancy Request',
+        target_type: 'job_publication_request',
+        target_id: reqItem.id,
+        target_label: `${reqItem.title} (${reqItem.employer_name})`,
+        details: reqItem.admin_notes,
+      });
+
+      return ok(reqItem, `Rejected "${reqItem.title}".`);
+    }
+
+    return fail(400, 'BAD_REQUEST', 'Unsupported job request action');
   }
 
   return fail(404, 'NOT_FOUND', `Route not found: ${upperMethod} ${path}`);

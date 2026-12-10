@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import { getMockDb } from '@/lib/mockStore';
 import type { ServiceWithArtisan } from '@/components/discovery/CategoryDetailClient';
 import {
   AdPlacementType,
@@ -361,20 +362,28 @@ export async function fetchFeaturedServices(limit = 6): Promise<ServiceWithArtis
 }
 
 export function getPublishedJobs(): { items: JobVacancy[]; isDemonstration: boolean } {
+  const db = getMockDb();
+  const list = db.jobVacancies.length > 0 ? db.jobVacancies : DEMO_JOBS;
   return {
-    items: DEMO_JOBS.filter((job) => job.status === 'published'),
+    items: list
+      .filter((job) => job.status === 'published')
+      .sort((a, b) => (b.is_featured ? 1 : 0) - (a.is_featured ? 1 : 0)),
     isDemonstration: true,
   };
 }
 
 export function getPublishedJobById(id: string): JobVacancy | null {
-  return DEMO_JOBS.find((job) => job.id === id) ?? null;
+  const db = getMockDb();
+  const list = db.jobVacancies.length > 0 ? db.jobVacancies : DEMO_JOBS;
+  return list.find((job) => job.id === id) ?? null;
 }
 
 export function getPublishedAdvertisements(): AdvertisementRequest[] {
-  return DEMO_ADVERTISEMENTS.filter((ad) => ad.status === 'published').sort(
-    (a, b) => (b.visibility_rank ?? 1) - (a.visibility_rank ?? 1)
-  );
+  const db = getMockDb();
+  const list = db.advertisements.length > 0 ? db.advertisements : DEMO_ADVERTISEMENTS;
+  return list
+    .filter((ad) => ad.status === 'published')
+    .sort((a, b) => (b.visibility_rank ?? 1) - (a.visibility_rank ?? 1));
 }
 
 export async function fetchPublishedAdvertisements(): Promise<AdvertisementRequest[]> {

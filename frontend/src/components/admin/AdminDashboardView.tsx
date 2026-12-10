@@ -13,13 +13,17 @@ import {
   MegaphoneIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
+  TrendingUpIcon,
   UsersIcon,
   WrenchIcon,
 } from '@/components/ui/Icons';
+import { formatNgn } from '@/components/ui/PaymentSummary';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthToken } from '@/hooks/useAuthToken';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { AdminOverviewData, fetchAdminOverview } from '@/services/admin';
+import { fetchAdminRevenueWorkspace } from '@/services/monetization';
+import type { RevenueSummaryMetrics } from '@/types/marketplace';
 
 export default function AdminDashboardView() {
   const { authorized } = useRequireAuth('admin');
@@ -27,8 +31,11 @@ export default function AdminDashboardView() {
   const token = useAuthToken();
 
   const [data, setData] = useState<AdminOverviewData | null>(null);
+  const [revSummary, setRevSummary] = useState<RevenueSummaryMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const canViewRevenue = hasAdminPermission('can_view_revenue_centre');
 
   useEffect(() => {
     if (!authorized || !token) return;
@@ -36,9 +43,14 @@ export default function AdminDashboardView() {
     setLoading(true);
     setError('');
 
-    fetchAdminOverview(token)
-      .then((res) => {
-        if (active) setData(res);
+    Promise.all([
+      fetchAdminOverview(token),
+      canViewRevenue ? fetchAdminRevenueWorkspace(token).catch(() => null) : Promise.resolve(null),
+    ])
+      .then(([res, revRes]) => {
+        if (!active) return;
+        setData(res);
+        if (revRes) setRevSummary(revRes.summary);
       })
       .catch((err) => {
         if (active) {
@@ -52,7 +64,7 @@ export default function AdminDashboardView() {
     return () => {
       active = false;
     };
-  }, [authorized, token]);
+  }, [authorized, token, canViewRevenue]);
 
   const queues = data
     ? [
@@ -160,6 +172,50 @@ export default function AdminDashboardView() {
               icon={<ShieldAlertIcon size={20} />}
             />
           </div>
+
+          {canViewRevenue && revSummary && (
+            <div className="flex flex-col gap-4 rounded-2xl border border-brand-border bg-surface p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-6">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                    Platform Revenue (Earned)
+                  </p>
+                  <p className="mt-1 text-2xl font-bold text-brand tabular-nums">
+                    {formatNgn(revSummary.totalPlatformRevenueNgn)}
+                  </p>
+                </div>
+                <div className="border-l border-line pl-6">
+                  <p className="text-xs text-ink-muted">Net After Gateway Fees</p>
+                  <p className="mt-0.5 text-base font-semibold text-ink tabular-nums">
+                    {formatNgn(revSummary.netPlatformRevenueNgn)}
+                  </p>
+                </div>
+                <div className="border-l border-line pl-6">
+                  <p className="text-xs text-ink-muted">Pending Verification</p>
+                  <p className="mt-0.5 text-base font-semibold text-status-warning tabular-nums">
+                    {formatNgn(revSummary.pendingPaymentsNgn)}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href="/admin/revenue"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors whitespace-nowrap"
+                >
+                  <TrendingUpIcon size={14} />
+                  <span>Open Revenue Centre</span>
+                </Link>
+                {hasAdminPermission('can_manage_monetization_settings') && (
+                  <Link
+                    href="/admin/monetization"
+                    className="inline-flex min-h-[36px] items-center rounded-xl border border-line bg-canvas px-3.5 py-2 text-xs font-semibold text-ink hover:border-line-strong transition-colors whitespace-nowrap"
+                  >
+                    Configure Pricing
+                  </Link>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             {/* Verification Queue */}

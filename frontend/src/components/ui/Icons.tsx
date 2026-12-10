@@ -606,3 +606,43 @@ export function PaperclipIcon(props: IconProps) {
   );
 }
 
+export function TrendingUpIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
+      <polyline points="17 6 23 6 23 12" />
+    </SvgIcon>
+  );
+}
+
+export function TagIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+      <line x1="7" y1="7" x2="7.01" y2="7" />
+    </SvgIcon>
+  );
+}
+
+export function SparklesIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <path d="M12 3l1.9 5.2L19 10l-5.1 1.8L12 17l-1.9-5.2L5 10l5.1-1.8L12 3z" />
+      <path d="M5 3v4" />
+      <path d="M3 5h4" />
+      <path d="M19 17v4" />
+      <path d="M17 19h4" />
+    </SvgIcon>
+  );
+}
+
+export function PercentIcon(props: IconProps) {
+  return (
+    <SvgIcon {...props}>
+      <line x1="19" y1="5" x2="5" y2="19" />
+      <circle cx="6.5" cy="6.5" r="2.5" />
+      <circle cx="17.5" cy="17.5" r="2.5" />
+    </SvgIcon>
+  );
+}
+

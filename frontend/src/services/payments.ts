@@ -1,6 +1,9 @@
+import { getMockDb } from '@/lib/mockStore';
+import { calculateServiceCommission } from '@/services/monetization';
 import type {
   ArtisanPayoutRecord,
   PaymentMethod,
+  PaymentPurpose,
   PaymentStatus,
   PaymentTransaction,
   PayoutBankAccount,
@@ -10,7 +13,10 @@ export const DEMO_TRANSACTIONS: PaymentTransaction[] = [
   {
     id: 'tx-demo-1',
     reference: 'HNG-PAY-2026-1042',
+    invoice_number: 'INV-HNG-1042',
     receipt_number: 'RCP-HNG-1042',
+    purpose: 'service_payment',
+    revenue_stream: 'service_commission',
     request_id: 'req-1',
     request_title: 'Kitchen sink pipe leaking',
     customer_id: 'cust-1',
@@ -19,8 +25,12 @@ export const DEMO_TRANSACTIONS: PaymentTransaction[] = [
     artisan_name: 'Usman Musa Plumbing',
     category_label: 'Plumbing',
     amount_ngn: 18500,
-    platform_fee_ngn: 925,
-    net_artisan_ngn: 17575,
+    gross_service_amount_ngn: 18500,
+    platform_fee_ngn: 1850,
+    commission_rate_percent: 10,
+    gateway_charge_ngn: 280,
+    refunded_amount_ngn: 0,
+    net_artisan_ngn: 16650,
     method: 'bank_transfer',
     gateway_label: 'Bank Transfer Settlement',
     status: 'paid',
@@ -33,7 +43,10 @@ export const DEMO_TRANSACTIONS: PaymentTransaction[] = [
   {
     id: 'tx-demo-2',
     reference: 'HNG-PAY-2026-1088',
+    invoice_number: 'INV-HNG-1088',
     receipt_number: 'RCP-HNG-1088',
+    purpose: 'service_payment',
+    revenue_stream: 'service_commission',
     request_id: 'req-demo-dispute',
     request_title: 'Solar inverter battery wiring check',
     customer_id: 'cust-1',
@@ -42,21 +55,28 @@ export const DEMO_TRANSACTIONS: PaymentTransaction[] = [
     artisan_name: 'BelloPower Electrical & Solar',
     category_label: 'Electrical & Solar',
     amount_ngn: 25000,
-    platform_fee_ngn: 1250,
-    net_artisan_ngn: 23750,
+    gross_service_amount_ngn: 25000,
+    platform_fee_ngn: 2500,
+    commission_rate_percent: 10,
+    gateway_charge_ngn: 0,
+    refunded_amount_ngn: 0,
+    net_artisan_ngn: 22500,
     method: 'card',
-    gateway_label: 'Card Checkout',
+    gateway_label: 'Approved Payment Gateway (Card)',
     status: 'payment_verification_pending',
     created_at: '2026-02-20T09:10:00.000Z',
     paid_at: '2026-02-20T09:12:00.000Z',
     verified_at: null,
-    notes: 'Held pending dispute scope confirmation.',
+    notes: 'Pending dispute scope confirmation.',
     is_demonstration: true,
   },
   {
     id: 'tx-demo-3',
     reference: 'HNG-PAY-2026-0991',
+    invoice_number: 'INV-HNG-0991',
     receipt_number: 'RCP-HNG-0991',
+    purpose: 'business_advertising',
+    revenue_stream: 'business_advertising',
     request_id: null,
     request_title: 'Sponsored Ad — Weather-Guard Exterior Paint Promo',
     customer_id: 'biz-3',
@@ -65,7 +85,9 @@ export const DEMO_TRANSACTIONS: PaymentTransaction[] = [
     artisan_name: null,
     category_label: 'Sponsored Advertisement',
     amount_ngn: 10000,
-    platform_fee_ngn: 0,
+    platform_fee_ngn: 10000,
+    gateway_charge_ngn: 0,
+    refunded_amount_ngn: 0,
     net_artisan_ngn: 0,
     method: 'bank_transfer',
     gateway_label: 'Manual Bank Transfer',
@@ -103,7 +125,7 @@ export const DEMO_ARTISAN_PAYOUTS: ArtisanPayoutRecord[] = [
     id: 'po-2',
     reference: 'HNG-PO-2026-028',
     period_label: 'Feb 16 – Feb 28, 2026',
-    amount_ngn: 17575,
+    amount_ngn: 16650,
     request_count: 1,
     bank_summary: 'Zenith Bank · ****9204',
     status: 'pending',
@@ -122,13 +144,20 @@ export interface CheckoutInitResult {
 }
 
 export function getCustomerTransactions(): PaymentTransaction[] {
+  const db = getMockDb();
+  if (db.transactions.length > 0) {
+    return db.transactions
+      .slice()
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .map((tx) => ({ ...tx }));
+  }
   return DEMO_TRANSACTIONS.map((tx) => ({ ...tx }));
 }
 
 export function getArtisanEarningsSummary() {
   return {
-    completedEarningsNgn: 60075,
-    pendingSettlementNgn: 17575,
+    completedEarningsNgn: 59150,
+    pendingSettlementNgn: 16650,
     lastPayoutNgn: 42500,
     payoutAccount: { ...DEMO_PAYOUT_ACCOUNT },
     payouts: DEMO_ARTISAN_PAYOUTS.map((p) => ({ ...p })),
@@ -141,43 +170,58 @@ export async function initiatePaymentCheckout(input: {
   request_title: string;
   customer_name: string;
   artisan_name: string | null;
+  category_label?: string;
+  purpose?: PaymentPurpose;
   amount_ngn: number;
   method: PaymentMethod;
   simulatedOutcome?: PaymentStatus;
 }): Promise<CheckoutInitResult> {
-  const fee = Math.round(input.amount_ngn * 0.05);
+  const db = getMockDb();
+  const calc = calculateServiceCommission(
+    input.amount_ngn,
+    input.category_label,
+    db.monetizationConfig.commission
+  );
   const now = new Date().toISOString();
+  const suffix = Date.now().toString().slice(-6);
   const status: PaymentStatus =
     input.simulatedOutcome ??
-    (input.method === 'bank_transfer' ? 'payment_verification_pending' : 'processing');
+    (input.method === 'bank_transfer' ? 'payment_verification_pending' : 'awaiting_payment');
 
   const previewTransaction: PaymentTransaction = {
     id: `tx-preview-${Date.now()}`,
-    reference: `HNG-PAY-${Date.now().toString().slice(-6)}`,
-    receipt_number: `RCP-HNG-${Date.now().toString().slice(-4)}`,
+    reference: `HNG-PAY-${suffix}`,
+    invoice_number: `INV-HNG-${suffix}`,
+    receipt_number: `RCP-HNG-${suffix.slice(-4)}`,
+    purpose: input.purpose ?? 'service_payment',
+    revenue_stream: 'service_commission',
     request_id: input.request_id,
     request_title: input.request_title,
     customer_id: 'current-user',
     customer_name: input.customer_name,
     artisan_id: null,
     artisan_name: input.artisan_name,
-    category_label: 'Service Request',
-    amount_ngn: input.amount_ngn + fee,
-    platform_fee_ngn: fee,
-    net_artisan_ngn: input.amount_ngn,
+    category_label: input.category_label ?? 'Service Request',
+    amount_ngn: input.amount_ngn,
+    gross_service_amount_ngn: input.amount_ngn,
+    platform_fee_ngn: calc.commissionNgn,
+    commission_rate_percent: calc.ratePercent,
+    gateway_charge_ngn: 0,
+    refunded_amount_ngn: 0,
+    net_artisan_ngn: calc.netArtisanNgn,
     method: input.method,
     gateway_label:
       input.method === 'card'
-        ? 'Card Checkout (Provider-Agnostic)'
+        ? 'Approved Payment Gateway (Card)'
         : input.method === 'ussd'
-          ? 'USSD Transfer'
+          ? 'Approved Payment Gateway (USSD)'
           : 'Direct Bank Transfer',
     status,
     created_at: now,
     paid_at: status === 'paid' ? now : null,
     verified_at: status === 'paid' ? now : null,
     notes:
-      'Checkout preview generated on the frontend. Connect a payment gateway adapter (Paystack/Flutterwave/bank transfer webhook) on the backend to process live charges.',
+      'Invoice prepared on the frontend. Live payment gateway processing is completed once backend webhook or admin transfer confirmation arrives.',
     is_demonstration: true,
   };
 
@@ -187,7 +231,7 @@ export async function initiatePaymentCheckout(input: {
     unavailable: true,
     previewTransaction,
     message:
-      'Live payment gateway processing is not connected yet on the backend. This checkout preview demonstrates the end-to-end payment flow without charging any account.',
+      'Invoice generated cleanly. Connect a live payment gateway webhook on the backend to settle automatically.',
   };
 }
 

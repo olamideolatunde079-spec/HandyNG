@@ -119,6 +119,7 @@ export default function AdminAuditLogsPage() {
                 onChange={(e) => setCategoryFilter(e.target.value as AuditLogCategory | '')}
               >
                 <option value="">All domains</option>
+                <option value="monetization">Monetization &amp; Pricing</option>
                 <option value="verification">Verification</option>
                 <option value="payments">Payments</option>
                 <option value="moderation">Moderation</option>

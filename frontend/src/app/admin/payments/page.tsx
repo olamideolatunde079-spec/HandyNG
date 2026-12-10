@@ -1,12 +1,14 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AdminDashboardLayout } from '@/components/layout';
 import {
   Alert,
+  Badge,
   Button,
   ConfirmDialog,
   DataTable,
+  Input,
   LoadingState,
   Modal,
   SearchBar,
@@ -18,13 +20,19 @@ import {
 } from '@/components/ui';
 import type { TableColumn } from '@/components/ui';
 import { BanknoteIcon, CheckCircleIcon, CreditCardIcon, ReceiptIcon } from '@/components/ui/Icons';
+import { useAuthToken } from '@/hooks/useAuthToken';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
-import { getAdminTransactions, submitAdminModerationAction } from '@/services/admin';
+import { getAdminTransactions } from '@/services/admin';
+import {
+  fetchAdminRevenueWorkspace,
+  moderateAdminPaymentTransaction,
+  REVENUE_STREAM_LABELS,
+} from '@/services/monetization';
 import type { PaymentStatus, PaymentTransaction } from '@/types/marketplace';
 
 const PAYMENT_TABS = [
   { value: 'all', label: 'All Transactions' },
-  { value: 'pending_verification', label: 'Manual Verification Queue' },
+  { value: 'pending_verification', label: 'Verification Queue' },
   { value: 'paid', label: 'Paid & Confirmed' },
   { value: 'refunds', label: 'Refunds & Failed' },
 ];
@@ -34,16 +42,41 @@ export default function AdminPaymentsPage() {
     role: 'admin',
     adminPermission: 'can_confirm_manual_payments',
   });
+  const token = useAuthToken();
 
   const [transactions, setTransactions] = useState<PaymentTransaction[]>(() =>
     getAdminTransactions()
   );
+  const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('all');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<PaymentTransaction | null>(null);
   const [verificationNotes, setVerificationNotes] = useState('');
-  const [confirmAction, setConfirmAction] = useState<'paid' | 'refunded' | 'failed' | null>(null);
+  const [partialRefundNgn, setPartialRefundNgn] = useState('');
+  const [confirmAction, setConfirmAction] = useState<
+    'paid' | 'refunded' | 'partially_refunded' | 'failed' | null
+  >(null);
   const [notice, setNotice] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!authorized || !token) return;
+    let active = true;
+    setLoading(true);
+    fetchAdminRevenueWorkspace(token)
+      .then((res) => {
+        if (active) setTransactions(res.transactions);
+      })
+      .catch(() => {
+        if (active) setTransactions(getAdminTransactions());
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [authorized, token]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -67,6 +100,7 @@ export default function AdminPaymentsPage() {
       if (!q) return true;
       return (
         t.reference.toLowerCase().includes(q) ||
+        (t.invoice_number ?? '').toLowerCase().includes(q) ||
         t.request_title.toLowerCase().includes(q) ||
         t.customer_name.toLowerCase().includes(q) ||
         (t.artisan_name ?? '').toLowerCase().includes(q)
@@ -82,27 +116,33 @@ export default function AdminPaymentsPage() {
   ).length;
 
   async function applyPaymentDecision(nextStatus: PaymentStatus) {
-    if (!selected) return;
-    const res = await submitAdminModerationAction(
-      `Set payment ${selected.reference} to ${nextStatus}`
-    );
+    if (!selected || !token) return;
+    setSubmitting(true);
+    try {
+      const refundedAmount =
+        nextStatus === 'partially_refunded'
+          ? Math.max(0, Number(partialRefundNgn) || Math.round(selected.amount_ngn * 0.25))
+          : undefined;
 
-    setTransactions((prev) =>
-      prev.map((t) =>
-        t.id === selected.id
-          ? {
-              ...t,
-              status: nextStatus,
-              verified_at: nextStatus === 'paid' ? new Date().toISOString() : t.verified_at,
-              notes: verificationNotes.trim() || t.notes,
-            }
-          : t
-      )
-    );
-    setNotice(res.message);
-    setConfirmAction(null);
-    setSelected(null);
-    setVerificationNotes('');
+      const updated = await moderateAdminPaymentTransaction(token, selected.id, {
+        status: nextStatus,
+        refunded_amount_ngn: refundedAmount,
+        notes: verificationNotes.trim() || undefined,
+      });
+
+      setTransactions((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+      setNotice(
+        `Transaction ${updated.reference} updated to ${updated.status.replace(/_/g, ' ')} and logged to audit trail.`
+      );
+      setConfirmAction(null);
+      setSelected(null);
+      setVerificationNotes('');
+      setPartialRefundNgn('');
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Unable to update payment record.');
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   const columns: TableColumn<PaymentTransaction>[] = [
@@ -111,9 +151,20 @@ export default function AdminPaymentsPage() {
       header: 'Reference / Item',
       cell: (t) => (
         <div className="min-w-0">
-          <p className="font-mono text-xs font-semibold text-ink">{t.reference}</p>
+          <p className="font-mono text-xs font-semibold text-ink tabular-nums">
+            {t.reference}
+          </p>
           <p className="text-xs text-ink-secondary line-clamp-1">{t.request_title}</p>
         </div>
+      ),
+    },
+    {
+      key: 'stream',
+      header: 'Revenue Stream',
+      cell: (t) => (
+        <Badge variant="neutral" size="sm">
+          {REVENUE_STREAM_LABELS[t.revenue_stream] ?? t.category_label}
+        </Badge>
       ),
     },
     {
@@ -127,18 +178,16 @@ export default function AdminPaymentsPage() {
       ),
     },
     {
-      key: 'method',
-      header: 'Method',
-      cell: (t) => <span className="text-xs text-ink-secondary">{t.gateway_label}</span>,
-    },
-    {
       key: 'amount',
-      header: 'Amount',
+      header: 'Gross / Platform Fee',
       align: 'right',
       cell: (t) => (
-        <span className="text-sm font-bold text-ink tabular-nums">
-          {formatNgn(t.amount_ngn)}
-        </span>
+        <div className="text-right tabular-nums">
+          <p className="text-sm font-bold text-ink">{formatNgn(t.amount_ngn)}</p>
+          <p className="text-[11px] text-brand">
+            Fee: {formatNgn(t.platform_fee_ngn)}
+          </p>
+        </div>
       ),
     },
     {
@@ -158,6 +207,7 @@ export default function AdminPaymentsPage() {
           onClick={() => {
             setSelected(t);
             setVerificationNotes(t.notes ?? '');
+            setPartialRefundNgn(String(Math.round(t.amount_ngn * 0.25)));
           }}
         >
           Inspect
@@ -171,12 +221,12 @@ export default function AdminPaymentsPage() {
       title="Payments & Transfers"
       subtitle="Confirm bank transfers, settlements, and refunds"
     >
-      {!authorized ? (
-        <LoadingState label="Verifying payment confirmation permissions…" />
+      {!authorized || loading ? (
+        <LoadingState label="Loading payment transactions…" />
       ) : (
         <div className="space-y-5">
           {notice && (
-            <Alert variant="warning" onClose={() => setNotice('')}>
+            <Alert variant="success" onClose={() => setNotice('')}>
               {notice}
             </Alert>
           )}
@@ -185,19 +235,19 @@ export default function AdminPaymentsPage() {
             <StatCard
               label="Confirmed Volume"
               value={formatNgn(totalConfirmedVolume)}
-              helper="Settled payments"
+              helper="Settled gross payments"
               icon={<BanknoteIcon size={20} />}
             />
             <StatCard
               label="Awaiting Verification"
               value={pendingCount}
-              helper="Manual transfers"
+              helper="Pending transfers & invoices"
               icon={<CreditCardIcon size={20} />}
             />
             <StatCard
               label="Total Transactions"
               value={transactions.length}
-              helper="All recorded payments"
+              helper="Across all 5 revenue streams"
               icon={<ReceiptIcon size={20} />}
             />
           </div>
@@ -218,7 +268,7 @@ export default function AdminPaymentsPage() {
             data={filtered}
             keyExtractor={(t) => t.id}
             emptyTitle="No transactions in this queue"
-            emptyDescription="Manual transfers and settled card payments will appear here."
+            emptyDescription="Manual transfers and settled payments will appear here."
           />
 
           <Modal
@@ -243,20 +293,46 @@ export default function AdminPaymentsPage() {
                     <span className="font-semibold text-ink">{selected.customer_name}</span>
                   </div>
                   <div className="flex justify-between">
+                    <span className="text-ink-muted">Revenue Stream</span>
+                    <span className="font-medium text-ink">
+                      {REVENUE_STREAM_LABELS[selected.revenue_stream]}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-ink-muted">Platform Fee / Commission</span>
+                    <span className="font-semibold text-brand tabular-nums">
+                      {formatNgn(selected.platform_fee_ngn)}
+                      {selected.commission_rate_percent ? ` (${selected.commission_rate_percent}%)` : ''}
+                    </span>
+                  </div>
+                  {(selected.refunded_amount_ngn ?? 0) > 0 && (
+                    <div className="flex justify-between text-status-error">
+                      <span>Refunded Amount</span>
+                      <span className="font-semibold tabular-nums">
+                        -{formatNgn(selected.refunded_amount_ngn ?? 0)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
                     <span className="text-ink-muted">Method</span>
                     <span className="text-ink">{selected.gateway_label}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-ink-muted">Receipt No.</span>
-                    <span className="font-mono text-ink">{selected.receipt_number}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-ink-muted">Created</span>
-                    <span className="text-ink">
-                      {new Date(selected.created_at).toLocaleString('en-NG')}
+                    <span className="text-ink-muted">Invoice / Receipt</span>
+                    <span className="font-mono text-ink tabular-nums">
+                      {selected.invoice_number ?? '—'} · {selected.receipt_number}
                     </span>
                   </div>
                 </div>
+
+                <Input
+                  label="Partial Refund Amount (₦) — if issuing partial refund"
+                  type="number"
+                  min={0}
+                  max={selected.amount_ngn}
+                  value={partialRefundNgn}
+                  onChange={(e) => setPartialRefundNgn(e.target.value)}
+                />
 
                 <Textarea
                   label="Bank Reconciliation / Audit Note"
@@ -271,9 +347,17 @@ export default function AdminPaymentsPage() {
                     type="button"
                     variant="outline"
                     size="sm"
+                    onClick={() => setConfirmAction('partially_refunded')}
+                  >
+                    Partial Refund
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={() => setConfirmAction('refunded')}
                   >
-                    Mark Refunded
+                    Full Refund
                   </Button>
                   <Button
                     type="button"
@@ -281,7 +365,7 @@ export default function AdminPaymentsPage() {
                     size="sm"
                     onClick={() => setConfirmAction('failed')}
                   >
-                    Reject Transfer
+                    Reject
                   </Button>
                   <Button
                     type="button"
@@ -289,7 +373,7 @@ export default function AdminPaymentsPage() {
                     leftIcon={<CheckCircleIcon size={14} />}
                     onClick={() => setConfirmAction('paid')}
                   >
-                    Confirm Payment
+                    Confirm Paid
                   </Button>
                 </div>
               </div>
@@ -302,16 +386,19 @@ export default function AdminPaymentsPage() {
             onConfirm={() => {
               if (confirmAction) void applyPaymentDecision(confirmAction);
             }}
+            loading={submitting}
             title={
               confirmAction === 'paid'
                 ? 'Confirm payment received?'
-                : confirmAction === 'refunded'
-                  ? 'Mark transaction refunded?'
-                  : 'Reject bank transfer?'
+                : confirmAction === 'partially_refunded'
+                  ? `Issue partial refund (${formatNgn(Number(partialRefundNgn) || 0)})?`
+                  : confirmAction === 'refunded'
+                    ? 'Mark transaction fully refunded?'
+                    : 'Reject payment transfer?'
             }
-            description="This action updates transaction settlement status and writes to the administrator audit trail once connected to the backend."
+            description="This action updates Revenue Centre totals, activates any linked subscription or promotion, and logs an entry in Audit Logs."
             confirmLabel="Confirm Action"
-            destructive={confirmAction === 'failed'}
+            destructive={confirmAction === 'failed' || confirmAction === 'refunded'}
           />
         </div>
       )}
