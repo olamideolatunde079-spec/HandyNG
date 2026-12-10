@@ -1,0 +1,8 @@
+{
+  "name": "HandyNG",
+  "description": "Connecting You to Trusted Hands — Local services and artisan marketplace in Jalingo, Taraba State and across Nigeria.",
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_APPLET",
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
