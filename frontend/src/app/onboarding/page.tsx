@@ -42,6 +42,7 @@ import {
 import { submitOnboardingProfile } from '@/services/capabilities';
 import { uploadAvatar } from '@/services/profile';
 import { NIGERIA_STATES_SUGGESTIONS, TARABA_LOCATIONS } from '@/lib/categoryMedia';
+import { formatFullName, splitFullName } from '@/lib/nameUtils';
 
 function CapabilityIcon({ id }: { id: CapabilityId }) {
   switch (id) {
@@ -97,8 +98,7 @@ export default function OnboardingPage() {
   const [completed, setCompleted] = useState(false);
 
   // Step 1: Personal + Location
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
+  const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [stateName, setStateName] = useState('Taraba');
   const [lga, setLga] = useState('Jalingo');
@@ -129,8 +129,7 @@ export default function OnboardingPage() {
 
   useEffect(() => {
     if (!profile) return;
-    setFirstName((prev) => prev || profile.first_name || '');
-    setLastName((prev) => prev || profile.last_name || '');
+    setFullName((prev) => prev || formatFullName(profile.first_name, profile.last_name));
     setPhone((prev) => prev || profile.phone || '');
     setStateName((prev) => prev || profile.state || 'Taraba');
     setCity((prev) => prev || profile.city || 'Jalingo');
@@ -152,8 +151,8 @@ export default function OnboardingPage() {
   }
 
   function handleNextFromStep1() {
-    if (!firstName.trim() || !lastName.trim()) {
-      setNotice('Please provide your first and last name before continuing.');
+    if (!fullName.trim()) {
+      setNotice('Please provide your full name before continuing.');
       return;
     }
     setNotice('');
@@ -177,12 +176,13 @@ export default function OnboardingPage() {
         new Set<CapabilityId>(['find_services', ...capabilities, ...selectedCaps])
       );
 
+      const { first_name, last_name } = splitFullName(fullName);
       const res = await submitOnboardingProfile(
         token,
         {
           personal: {
-            first_name: firstName.trim(),
-            last_name: lastName.trim(),
+            first_name,
+            last_name,
             phone: phone.trim(),
             state: stateName.trim(),
             lga: lga.trim(),
@@ -358,7 +358,7 @@ export default function OnboardingPage() {
                 <div className="lg:col-span-4 flex flex-col items-center justify-center rounded-2xl border border-line bg-canvas/70 p-6 text-center">
                   <AvatarUpload
                     currentUrl={profile?.avatar_url ?? null}
-                    name={`${firstName || profile?.first_name || 'Handy'} ${lastName || profile?.last_name || 'User'}`}
+                    name={fullName || formatFullName(profile?.first_name, profile?.last_name) || 'HandyNG User'}
                     onUpload={handleAvatarUpload}
                     size={96}
                   />
@@ -368,20 +368,16 @@ export default function OnboardingPage() {
                 </div>
 
                 <div className="lg:col-span-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Input
-                    label="First name"
-                    required
-                    value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
-                    placeholder="e.g. Amina"
-                  />
-                  <Input
-                    label="Last name"
-                    required
-                    value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
-                    placeholder="e.g. Danladi"
-                  />
+                  <div className="sm:col-span-2">
+                    <Input
+                      label="Full name"
+                      autoComplete="name"
+                      required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="e.g. Amina Danladi"
+                    />
+                  </div>
                   <Input
                     label="Phone number"
                     type="tel"
@@ -798,7 +794,7 @@ export default function OnboardingPage() {
                     <div className="flex justify-between gap-2">
                       <dt>Full Name</dt>
                       <dd className="font-medium text-ink">
-                        {firstName} {lastName}
+                        {fullName.trim() || 'Not provided'}
                       </dd>
                     </div>
                     <div className="flex justify-between gap-2">

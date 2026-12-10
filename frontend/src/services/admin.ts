@@ -21,8 +21,13 @@ import type {
   AdminTeamMember,
   AuditLogEntry,
   DisputeRecord,
+  NegotiationStatus,
   PaymentTransaction,
+  RequestFinalAgreement,
+  RequestQuotation,
 } from '@/types/marketplace';
+import type { PopulatedServiceRequest } from '@/services/requests';
+import type { RequestMessage } from '@/lib/mockStore';
 import { ALL_ADMIN_PERMISSIONS } from '@/types/marketplace';
 
 export interface AdminUserRecord {
@@ -42,17 +47,29 @@ export interface AdminUserRecord {
 
 export interface AdminServiceRequestRecord {
   id: string;
+  reference_number: string;
   title: string;
   customer_name: string;
   artisan_name: string;
   artisan_id: string;
   location: string;
   status: MarketplaceStatus;
+  negotiation_status?: NegotiationStatus;
   estimated_price: number | null;
+  final_agreed_amount: number | null;
+  dispute_status?: 'none' | 'open' | 'investigating' | 'resolved' | 'dismissed';
   preferred_date: string | null;
+  last_activity_at?: string;
   description: string;
   created_at: string;
   is_demonstration: boolean;
+}
+
+export interface AdminNegotiationDetailPayload {
+  request: PopulatedServiceRequest;
+  offers: RequestQuotation[];
+  messages: RequestMessage[];
+  final_agreement: RequestFinalAgreement | null;
 }
 
 export interface AdminReviewRecord {
@@ -191,16 +208,26 @@ export function getAdminServiceRequests(): AdminServiceRequestRecord[] {
   const baseRequests: AdminServiceRequestRecord[] = db.requests.map((req) => {
     const cust = db.profiles.find((p) => p.user_id === req.customer_id);
     const art = db.artisanProfiles.find((a) => a.id === req.artisan_id);
+    const meta = db.requestMeta[req.id];
+    const dispute = DEMO_DISPUTES.find((d) => d.request_id === req.id);
     return {
       id: req.id,
+      reference_number:
+        meta?.reference_number ?? `REQ-HNG-2026-${req.id.replace(/[^a-zA-Z0-9]/g, '').slice(-3).toUpperCase()}`,
       title: req.title,
       customer_name: cust ? `${cust.first_name} ${cust.last_name}`.trim() : 'Customer',
       artisan_name: art?.business_name ?? 'Artisan',
       artisan_id: req.artisan_id,
       location: req.location,
       status: req.status,
+      negotiation_status: meta?.negotiation_status ?? 'awaiting_artisan_response',
       estimated_price: req.estimated_price,
+      final_agreed_amount: meta?.final_agreement?.locked
+        ? meta.final_agreement.agreed_amount_ngn
+        : null,
+      dispute_status: dispute ? dispute.status : 'none',
       preferred_date: req.preferred_date,
+      last_activity_at: meta?.last_activity_at ?? req.updated_at ?? req.created_at,
       description: req.description,
       created_at: req.created_at,
       is_demonstration: true,
@@ -212,20 +239,90 @@ export function getAdminServiceRequests(): AdminServiceRequestRecord[] {
     ...baseRequests,
     {
       id: 'req-demo-dispute',
+      reference_number: 'REQ-HNG-2026-088',
       title: 'Solar inverter battery wiring check',
       customer_name: 'Tunde Bakare',
       artisan_name: 'BelloPower Electrical & Solar',
       artisan_id: 'art-2',
       location: 'GRA, Jalingo, Taraba State',
       status: 'disputed',
+      negotiation_status: 'accepted',
       estimated_price: 25000,
+      final_agreed_amount: 25000,
+      dispute_status: 'open',
       preferred_date: '2026-02-12',
+      last_activity_at: '2026-02-20T09:45:00.000Z',
       description:
         'Changeover switch tripping under load; awaiting admin follow-up on agreed scope.',
       created_at: '2026-02-11T10:00:00.000Z',
       is_demonstration: true,
     },
   ];
+}
+
+export async function fetchAdminServiceRequests(
+  token: string
+): Promise<AdminServiceRequestRecord[]> {
+  try {
+    const res = await api.get<PopulatedServiceRequest[]>('/api/v1/admin/requests', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!Array.isArray(res.data)) return getAdminServiceRequests();
+
+    const mapped: AdminServiceRequestRecord[] = res.data.map((req) => {
+      const custName = req.customer
+        ? `${req.customer.first_name} ${req.customer.last_name}`.trim()
+        : 'Customer';
+      const artName = req.artisan?.business_name
+        ? req.artisan.business_name
+        : req.artisan?.user
+          ? `${req.artisan.user.first_name} ${req.artisan.user.last_name}`.trim()
+          : 'Artisan';
+      const dispute = DEMO_DISPUTES.find((d) => d.request_id === req.id);
+      return {
+        id: req.id,
+        reference_number:
+          req.reference_number ?? `REQ-HNG-2026-${req.id.replace(/[^a-zA-Z0-9]/g, '').slice(-3).toUpperCase()}`,
+        title: req.title,
+        customer_name: custName,
+        artisan_name: artName,
+        artisan_id: req.artisan_id,
+        location: req.location,
+        status: req.status,
+        negotiation_status: req.negotiation_status,
+        estimated_price: req.estimated_price,
+        final_agreed_amount: req.final_agreement?.locked
+          ? req.final_agreement.agreed_amount_ngn
+          : null,
+        dispute_status: dispute ? dispute.status : 'none',
+        preferred_date: req.preferred_date,
+        last_activity_at: req.last_activity_at ?? req.updated_at ?? req.created_at,
+        description: req.description,
+        created_at: req.created_at,
+        is_demonstration: req.id.startsWith('req-'),
+      };
+    });
+
+    const hasDisputeSample = mapped.some((r) => r.id === 'req-demo-dispute');
+    if (!hasDisputeSample) {
+      const fallbackDispute = getAdminServiceRequests().find((r) => r.id === 'req-demo-dispute');
+      if (fallbackDispute) mapped.push(fallbackDispute);
+    }
+    return mapped;
+  } catch {
+    return getAdminServiceRequests();
+  }
+}
+
+export async function fetchAdminRequestDetail(
+  token: string,
+  requestId: string
+): Promise<AdminNegotiationDetailPayload> {
+  const res = await api.get<AdminNegotiationDetailPayload>(
+    `/api/v1/admin/requests/${encodeURIComponent(requestId)}`,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  return res.data;
 }
 
 export function getAdminReviews(): AdminReviewRecord[] {

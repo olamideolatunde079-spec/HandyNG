@@ -1,44 +1,64 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
+import { useAuthToken } from '@/hooks/useAuthToken';
 import { ArtisanDashboardLayout } from '@/components/layout';
-import { Alert, Badge, Button, Card, EmptyState, LoadingState, Tabs } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, LoadingState, Tabs, useToast } from '@/components/ui';
 import { ArrowRightIcon, BellIcon, CheckCircleIcon } from '@/components/ui/Icons';
 import {
+  fetchNotifications,
   getNotificationsForScope,
-  persistNotificationReadState,
+  markAllNotificationsRead,
+  markNotificationRead,
 } from '@/services/notifications';
 import type { NotificationItem } from '@/types/marketplace';
 
 export default function ArtisanNotificationsPage() {
   const { initialized } = useRequireAuth('artisan');
+  const token = useAuthToken();
+  const { showToast } = useToast();
   const [items, setItems] = useState<NotificationItem[]>(() =>
     getNotificationsForScope('provider')
   );
+  const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<string>('all');
-  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!initialized || !token) return;
+    let active = true;
+    setLoading(true);
+    fetchNotifications(token, 'provider')
+      .then((data) => {
+        if (active) setItems(data);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialized, token]);
 
   const unreadCount = items.filter((n) => !n.read).length;
   const filtered = tab === 'unread' ? items.filter((n) => !n.read) : items;
 
   async function markOneRead(id: string) {
     setItems((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
-    const res = await persistNotificationReadState(id);
-    setNotice(res.message);
+    if (token) await markNotificationRead(token, id);
   }
 
   async function markAllRead() {
     setItems((prev) => prev.map((n) => ({ ...n, read: true })));
-    const res = await persistNotificationReadState('all');
-    setNotice(res.message);
+    if (token) await markAllNotificationsRead(token, 'provider');
+    showToast({ message: 'All provider notifications marked read.', variant: 'info' });
   }
 
   return (
     <ArtisanDashboardLayout
       title="Notifications"
-      subtitle="Job requests, quotes, and payout updates"
+      subtitle="Incoming requests, counteroffers, agreed quotes, and job updates"
       headerActions={
         unreadCount > 0 ? (
           <Button
@@ -46,23 +66,17 @@ export default function ArtisanNotificationsPage() {
             variant="outline"
             size="sm"
             leftIcon={<CheckCircleIcon size={14} />}
-            onClick={markAllRead}
+            onClick={() => void markAllRead()}
           >
             Mark All Read
           </Button>
         ) : undefined
       }
     >
-      {!initialized ? (
+      {!initialized || loading ? (
         <LoadingState label="Loading provider notifications…" />
       ) : (
         <div className="mx-auto max-w-3xl space-y-5">
-          {notice && (
-            <Alert variant="info" onClose={() => setNotice(null)}>
-              {notice}
-            </Alert>
-          )}
-
           <Tabs
             variant="segmented"
             value={tab}
@@ -77,7 +91,7 @@ export default function ArtisanNotificationsPage() {
             <EmptyState
               icon={<BellIcon size={24} />}
               title="No notifications to show"
-              description="New incoming service requests, verification updates, and payouts will appear here."
+              description="New incoming service requests, customer counteroffers, and confirmed agreements will appear here."
             />
           ) : (
             <div className="space-y-3">
@@ -98,7 +112,7 @@ export default function ArtisanNotificationsPage() {
                         <Badge variant="neutral" size="sm">
                           {item.category}
                         </Badge>
-                        <span className="text-xs text-ink-muted">
+                        <span className="text-xs text-ink-muted tabular-nums">
                           {new Date(item.created_at).toLocaleString('en-NG', {
                             dateStyle: 'medium',
                             timeStyle: 'short',
@@ -115,7 +129,7 @@ export default function ArtisanNotificationsPage() {
                           type="button"
                           variant="ghost"
                           size="sm"
-                          onClick={() => markOneRead(item.id)}
+                          onClick={() => void markOneRead(item.id)}
                         >
                           Mark read
                         </Button>
@@ -123,6 +137,9 @@ export default function ArtisanNotificationsPage() {
                       {item.href && (
                         <Link
                           href={item.href}
+                          onClick={() => {
+                            if (!item.read) void markOneRead(item.id);
+                          }}
                           className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-canvas"
                         >
                           <span>Open</span>

@@ -115,6 +115,13 @@ export type MarketplaceStatus =
   | 'unavailable'
   | 'declined'
   | 'revised'
+  | 'superseded'
+  | 'awaiting_artisan_response'
+  | 'quotation_received'
+  | 'counteroffer_sent'
+  | 'counteroffer_received'
+  | 'awaiting_customer_response'
+  | 'ready_for_payment'
   | 'not_set';
 
 const STATUS_MAP: Record<MarketplaceStatus, { label: string; variant: BadgeVariant }> = {
@@ -130,7 +137,7 @@ const STATUS_MAP: Record<MarketplaceStatus, { label: string; variant: BadgeVaria
   suspended: { label: 'Suspended', variant: 'error' },
   quotes_received: { label: 'Quotes Received', variant: 'info' },
   quote_accepted: { label: 'Quote Accepted', variant: 'info' },
-  accepted: { label: 'Accepted', variant: 'info' },
+  accepted: { label: 'Accepted', variant: 'success' },
   in_progress: { label: 'In Progress', variant: 'info' },
   completed: { label: 'Completed', variant: 'success' },
   cancelled: { label: 'Cancelled', variant: 'neutral' },
@@ -138,6 +145,7 @@ const STATUS_MAP: Record<MarketplaceStatus, { label: string; variant: BadgeVaria
   disputed: { label: 'Disputed', variant: 'error' },
   unpaid: { label: 'Unpaid', variant: 'neutral' },
   awaiting_payment: { label: 'Awaiting Payment', variant: 'warning' },
+  ready_for_payment: { label: 'Ready for Payment', variant: 'success' },
   payment_verification_pending: { label: 'Payment Verifying', variant: 'warning' },
   processing: { label: 'Processing', variant: 'info' },
   paid: { label: 'Paid', variant: 'success' },
@@ -165,6 +173,12 @@ const STATUS_MAP: Record<MarketplaceStatus, { label: string; variant: BadgeVaria
   unavailable: { label: 'Unavailable', variant: 'neutral' },
   declined: { label: 'Declined', variant: 'error' },
   revised: { label: 'Revised', variant: 'info' },
+  superseded: { label: 'Superseded', variant: 'neutral' },
+  awaiting_artisan_response: { label: 'Awaiting Artisan Response', variant: 'warning' },
+  quotation_received: { label: 'Quotation Received', variant: 'info' },
+  counteroffer_sent: { label: 'Counteroffer Sent', variant: 'info' },
+  counteroffer_received: { label: 'Counteroffer Received', variant: 'warning' },
+  awaiting_customer_response: { label: 'Awaiting Customer Response', variant: 'warning' },
   not_set: { label: 'Not Set', variant: 'neutral' },
 };
 

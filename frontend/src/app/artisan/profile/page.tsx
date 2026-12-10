@@ -49,6 +49,7 @@ import {
   TrashIcon,
 } from '@/components/ui/Icons';
 import { getInitials } from '@/lib/categoryMedia';
+import { formatFullName, splitFullName } from '@/lib/nameUtils';
 
 interface PortfolioSample {
   id: string;
@@ -69,8 +70,7 @@ export default function ArtisanProfilePage() {
   const [loading, setLoading] = useState(true);
 
   const [base, setBase] = useState({
-    first_name: '',
-    last_name: '',
+    full_name: '',
     phone: '',
     city: '',
     state: '',
@@ -161,8 +161,7 @@ export default function ArtisanProfilePage() {
   useEffect(() => {
     if (!profile) return;
     setBase({
-      first_name: profile.first_name ?? '',
-      last_name: profile.last_name ?? '',
+      full_name: formatFullName(profile.first_name, profile.last_name),
       phone: profile.phone ?? '',
       city: profile.city ?? '',
       state: profile.state ?? '',
@@ -206,16 +205,17 @@ export default function ArtisanProfilePage() {
     setError('');
     setSuccess('');
 
-    if (!base.first_name.trim() || !base.last_name.trim()) {
-      setError('First name and last name are required.');
+    const { first_name, last_name } = splitFullName(base.full_name);
+    if (!first_name) {
+      setError('Full name is required.');
       return;
     }
 
     setSaving(true);
     try {
       await updateMyProfile(token, {
-        first_name: base.first_name.trim(),
-        last_name: base.last_name.trim(),
+        first_name,
+        ...(last_name ? { last_name } : {}),
         phone: base.phone.trim() || null,
         city: base.city.trim() || null,
         state: base.state.trim() || null,
@@ -431,22 +431,15 @@ export default function ArtisanProfilePage() {
               <form onSubmit={handleSubmit} noValidate className="space-y-5">
                 <div className="space-y-4">
                   <h2 className="text-sm font-semibold text-ink">Personal Details</h2>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Input
-                      label="First name"
-                      type="text"
-                      required
-                      value={base.first_name}
-                      onChange={setB('first_name')}
-                    />
-                    <Input
-                      label="Last name"
-                      type="text"
-                      required
-                      value={base.last_name}
-                      onChange={setB('last_name')}
-                    />
-                  </div>
+                  <Input
+                    label="Full name"
+                    type="text"
+                    autoComplete="name"
+                    required
+                    value={base.full_name}
+                    onChange={setB('full_name')}
+                    placeholder="e.g. Chidi Okafor"
+                  />
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                     <Input
                       label="Phone number"

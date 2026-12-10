@@ -9,8 +9,21 @@ import {
   UserRole,
   VerificationStatus,
 } from '@/types/database';
-import type { RequestQuotation } from '@/types/marketplace';
+import type {
+  NegotiationStatus,
+  NotificationItem,
+  RequestFinalAgreement,
+  RequestQuotation,
+} from '@/types/marketplace';
 import type { AdvertisementRequest, BusinessProfile } from '@/types/opportunities';
+
+export interface RequestNegotiationMeta {
+  reference_number: string;
+  initial_budget_ngn: number | null;
+  negotiation_status: NegotiationStatus;
+  last_activity_at: string;
+  final_agreement: RequestFinalAgreement | null;
+}
 
 const NOW = '2026-01-15T10:00:00.000Z';
 
@@ -295,12 +308,14 @@ interface MockDatabase {
   serviceAreas: ServiceArea[];
   portfolio: MockPortfolioItem[];
   requests: ServiceRequest[];
+  requestMeta: Record<string, RequestNegotiationMeta>;
   quotations: RequestQuotation[];
   messages: RequestMessage[];
   reviews: Review[];
   verificationRequests: MockVerificationRequest[];
   businesses: BusinessProfile[];
   advertisements: AdvertisementRequest[];
+  notifications: NotificationItem[];
 }
 
 function createInitialDb(): MockDatabase {
@@ -674,6 +689,54 @@ function createInitialDb(): MockDatabase {
 
   const requests: ServiceRequest[] = [
     {
+      id: 'req-2',
+      customer_id: 'user-cust-1',
+      artisan_id: 'art-1',
+      service_id: 'srv-1',
+      title: 'Burst pipe repair under bathroom sink',
+      description:
+        'Main cold-water feed joint behind the pedestal sink is leaking continuously and needs replacement PVC elbow + sealant.',
+      location: '14 Allen Avenue, Ikeja, Lagos',
+      preferred_date: '2026-02-24',
+      preferred_time: '11:00',
+      status: 'pending',
+      estimated_price: 15000,
+      created_at: '2026-02-20T09:00:00.000Z',
+      updated_at: '2026-02-20T12:15:00.000Z',
+    },
+    {
+      id: 'req-3',
+      customer_id: 'user-cust-1',
+      artisan_id: 'art-2',
+      service_id: 'srv-4',
+      title: 'Inverter automatic changeover calibration',
+      description:
+        'Changeover unit clicks when switching between PHCN and 3.5kVA inverter; needs contact cleaning and load test.',
+      location: 'GRA, Jalingo, Taraba',
+      preferred_date: '2026-02-25',
+      preferred_time: '14:00',
+      status: 'accepted',
+      estimated_price: 32000,
+      created_at: '2026-02-19T08:30:00.000Z',
+      updated_at: '2026-02-20T11:30:00.000Z',
+    },
+    {
+      id: 'req-4',
+      customer_id: 'user-cust-1',
+      artisan_id: 'art-1',
+      service_id: 'srv-2',
+      title: 'Install bathroom mixer tap & overhead shower',
+      description:
+        'Replace old dual-handle tap with a concealed brass mixer and fit rain showerhead.',
+      location: 'Maryland, Lagos',
+      preferred_date: '2026-02-27',
+      preferred_time: '09:30',
+      status: 'pending',
+      estimated_price: 25000,
+      created_at: '2026-02-20T13:00:00.000Z',
+      updated_at: '2026-02-20T13:00:00.000Z',
+    },
+    {
       id: 'req-1',
       customer_id: 'user-cust-1',
       artisan_id: 'art-1',
@@ -690,6 +753,70 @@ function createInitialDb(): MockDatabase {
     },
   ];
 
+  const requestMeta: Record<string, RequestNegotiationMeta> = {
+    'req-2': {
+      reference_number: 'REQ-HNG-2026-041',
+      initial_budget_ngn: 15000,
+      negotiation_status: 'counteroffer_sent',
+      last_activity_at: '2026-02-20T12:15:00.000Z',
+      final_agreement: null,
+    },
+    'req-3': {
+      reference_number: 'REQ-HNG-2026-043',
+      initial_budget_ngn: 30000,
+      negotiation_status: 'awaiting_payment',
+      last_activity_at: '2026-02-20T11:30:00.000Z',
+      final_agreement: {
+        request_id: 'req-3',
+        quotation_id: 'qt-seed-3',
+        agreed_amount_ngn: 32000,
+        labour_cost_ngn: 20000,
+        material_cost_ngn: 10000,
+        transport_cost_ngn: 2000,
+        other_charges_ngn: 0,
+        work_description:
+          'Inspect changeover relay, replace burnt contactor terminals, balance inverter load phases, and run 30-minute load test.',
+        estimated_duration: '2 – 3 hours',
+        terms_notes: 'Includes 30-day workmanship warranty on replaced contactor.',
+        agreed_by_customer: true,
+        agreed_by_artisan: true,
+        locked: true,
+        agreed_at: '2026-02-20T11:30:00.000Z',
+        payment_handoff_status: 'ready_for_payment',
+      },
+    },
+    'req-4': {
+      reference_number: 'REQ-HNG-2026-044',
+      initial_budget_ngn: 25000,
+      negotiation_status: 'awaiting_artisan_response',
+      last_activity_at: '2026-02-20T13:00:00.000Z',
+      final_agreement: null,
+    },
+    'req-1': {
+      reference_number: 'REQ-HNG-2026-019',
+      initial_budget_ngn: 15000,
+      negotiation_status: 'accepted',
+      last_activity_at: NOW,
+      final_agreement: {
+        request_id: 'req-1',
+        quotation_id: 'qt-seed-1',
+        agreed_amount_ngn: 15000,
+        labour_cost_ngn: 10000,
+        material_cost_ngn: 5000,
+        transport_cost_ngn: 0,
+        other_charges_ngn: 0,
+        work_description: 'Replace cracked PVC trap and pressure-test sink drain.',
+        estimated_duration: '1 – 2 hours',
+        terms_notes: null,
+        agreed_by_customer: true,
+        agreed_by_artisan: true,
+        locked: true,
+        agreed_at: NOW,
+        payment_handoff_status: 'ready_for_payment',
+      },
+    },
+  };
+
   const reviews: Review[] = [
     {
       id: 'rev-1',
@@ -703,8 +830,249 @@ function createInitialDb(): MockDatabase {
     },
   ];
 
-  const quotations: RequestQuotation[] = [];
-  const messages: RequestMessage[] = [];
+  const quotations: RequestQuotation[] = [
+    {
+      id: 'qt-seed-2b',
+      request_id: 'req-2',
+      artisan_id: 'art-1',
+      offer_type: 'counteroffer',
+      author_role: 'customer',
+      author_name: 'Tunde Bakare',
+      labour_cost_ngn: 0,
+      material_cost_ngn: 0,
+      transport_cost_ngn: 0,
+      other_charges_ngn: 0,
+      amount_ngn: 18000,
+      materials_included: true,
+      estimated_duration: '2 – 3 hours',
+      breakdown:
+        'Counteroffer of ₦18,000 — I already bought the PTFE tape and extra PVC pipe sleeve on site, so materials cost should be lower.',
+      notes: 'Can we meet at ₦18,000 total if I supply the spare sleeve?',
+      terms_notes: null,
+      response_note: null,
+      responded_at: null,
+      agreed_by_customer: true,
+      agreed_by_artisan: false,
+      status: 'pending',
+      created_at: '2026-02-20T12:15:00.000Z',
+      updated_at: '2026-02-20T12:15:00.000Z',
+    },
+    {
+      id: 'qt-seed-2a',
+      request_id: 'req-2',
+      artisan_id: 'art-1',
+      offer_type: 'quotation',
+      author_role: 'provider',
+      author_name: 'ChidiFlow Plumbing & Waterworks',
+      labour_cost_ngn: 12000,
+      material_cost_ngn: 6500,
+      transport_cost_ngn: 1500,
+      other_charges_ngn: 0,
+      amount_ngn: 20000,
+      materials_included: true,
+      estimated_duration: '2 – 3 hours',
+      breakdown:
+        'Shut off main riser, cut out cracked elbow, fit heavy-duty 3/4" PVC union + brass valve, sealant cure, and pressure check.',
+      notes: 'Covers all fittings and transport to Allen Avenue.',
+      terms_notes: 'Includes 14-day leak-free workmanship warranty.',
+      response_note: 'Superseded by customer counteroffer (₦18,000).',
+      responded_at: '2026-02-20T12:15:00.000Z',
+      agreed_by_customer: false,
+      agreed_by_artisan: true,
+      status: 'superseded',
+      created_at: '2026-02-20T10:30:00.000Z',
+      updated_at: '2026-02-20T12:15:00.000Z',
+    },
+    {
+      id: 'qt-seed-3',
+      request_id: 'req-3',
+      artisan_id: 'art-2',
+      offer_type: 'quotation',
+      author_role: 'provider',
+      author_name: 'BelloPower Electrical & Solar',
+      labour_cost_ngn: 20000,
+      material_cost_ngn: 10000,
+      transport_cost_ngn: 2000,
+      other_charges_ngn: 0,
+      amount_ngn: 32000,
+      materials_included: true,
+      estimated_duration: '2 – 3 hours',
+      breakdown:
+        'Inspect changeover relay, replace burnt contactor terminals, balance inverter load phases, and run 30-minute load test.',
+      notes: 'Original 32A heavy-duty contactor supplied.',
+      terms_notes: 'Includes 30-day workmanship warranty on replaced contactor.',
+      response_note: 'Confirmed and locked by both parties.',
+      responded_at: '2026-02-20T11:30:00.000Z',
+      agreed_by_customer: true,
+      agreed_by_artisan: true,
+      status: 'accepted',
+      created_at: '2026-02-20T09:45:00.000Z',
+      updated_at: '2026-02-20T11:30:00.000Z',
+    },
+    {
+      id: 'qt-seed-1',
+      request_id: 'req-1',
+      artisan_id: 'art-1',
+      offer_type: 'quotation',
+      author_role: 'provider',
+      author_name: 'ChidiFlow Plumbing & Waterworks',
+      labour_cost_ngn: 10000,
+      material_cost_ngn: 5000,
+      transport_cost_ngn: 0,
+      other_charges_ngn: 0,
+      amount_ngn: 15000,
+      materials_included: true,
+      estimated_duration: '1 – 2 hours',
+      breakdown: 'Replace cracked PVC trap and pressure-test sink drain.',
+      notes: null,
+      terms_notes: null,
+      response_note: 'Accepted by customer.',
+      responded_at: NOW,
+      agreed_by_customer: true,
+      agreed_by_artisan: true,
+      status: 'accepted',
+      created_at: NOW,
+      updated_at: NOW,
+    },
+  ];
+
+  const messages: RequestMessage[] = [
+    {
+      id: 'msg-seed-2a',
+      request_id: 'req-2',
+      sender_id: 'user-cust-1',
+      sender_role: 'customer',
+      sender_name: 'Tunde Bakare',
+      body: 'Hello Chidi, water pools near the wall socket when the main tap opens. Can you inspect tomorrow morning?',
+      created_at: '2026-02-20T09:10:00.000Z',
+    },
+    {
+      id: 'msg-seed-2b',
+      request_id: 'req-2',
+      sender_id: 'user-art-1',
+      sender_role: 'provider',
+      sender_name: 'ChidiFlow Plumbing & Waterworks',
+      body: 'Yes, I can come at 11:00 AM. I have sent a formal quotation of ₦20,000 covering heavy-duty brass valve & pipe fittings.',
+      created_at: '2026-02-20T10:32:00.000Z',
+    },
+    {
+      id: 'msg-seed-3a',
+      request_id: 'req-3',
+      sender_id: 'user-art-2',
+      sender_role: 'provider',
+      sender_name: 'BelloPower Electrical & Solar',
+      body: 'Please confirm your inverter wattage so I carry the matching 32A relay.',
+      created_at: '2026-02-20T09:15:00.000Z',
+    },
+    {
+      id: 'msg-seed-3b',
+      request_id: 'req-3',
+      sender_id: 'user-cust-1',
+      sender_role: 'customer',
+      sender_name: 'Tunde Bakare',
+      body: 'It is a 3.5kVA 24V system. The ₦32,000 quotation works for me.',
+      created_at: '2026-02-20T11:25:00.000Z',
+    },
+  ];
+
+  const notifications: NotificationItem[] = [
+    {
+      id: 'notif-acc-q1',
+      scope: 'account',
+      title: 'Quotation ready for payment — ₦32,000',
+      description:
+        'BelloPower Electrical & Solar and you agreed on ₦32,000 for Inverter automatic changeover calibration (REQ-HNG-2026-043).',
+      category: 'quotation',
+      href: '/dashboard/requests?request_id=req-3',
+      read: false,
+      created_at: '2026-02-20T11:30:00.000Z',
+      is_demonstration: true,
+    },
+    {
+      id: 'notif-acc-q2',
+      scope: 'account',
+      title: 'Counteroffer sent on REQ-HNG-2026-041',
+      description:
+        'Your ₦18,000 counteroffer for Burst pipe repair under bathroom sink was sent to ChidiFlow Plumbing & Waterworks.',
+      category: 'quotation',
+      href: '/dashboard/requests?request_id=req-2',
+      read: false,
+      created_at: '2026-02-20T12:15:00.000Z',
+      is_demonstration: true,
+    },
+    {
+      id: 'notif-acc-3',
+      scope: 'account',
+      title: 'Leave a review for completed job',
+      description:
+        'Share your rating to help other customers find trusted artisans.',
+      category: 'request',
+      href: '/dashboard/reviews',
+      read: true,
+      created_at: '2026-02-17T09:00:00.000Z',
+      is_demonstration: true,
+    },
+    {
+      id: 'notif-prov-q1',
+      scope: 'provider',
+      title: 'Customer counteroffer received — ₦18,000',
+      description:
+        'Tunde Bakare proposed ₦18,000 on Burst pipe repair under bathroom sink (REQ-HNG-2026-041). Review and respond.',
+      category: 'quotation',
+      href: '/artisan/requests?request_id=req-2',
+      read: false,
+      created_at: '2026-02-20T12:15:00.000Z',
+      is_demonstration: true,
+    },
+    {
+      id: 'notif-prov-q2',
+      scope: 'provider',
+      title: 'New service request awaiting quotation',
+      description:
+        'Tunde Bakare requested Install bathroom mixer tap & overhead shower (REQ-HNG-2026-044, Budget ₦25,000).',
+      category: 'request',
+      href: '/artisan/requests?request_id=req-4',
+      read: false,
+      created_at: '2026-02-20T13:00:00.000Z',
+      is_demonstration: true,
+    },
+    {
+      id: 'notif-prov-3',
+      scope: 'provider',
+      title: 'Final price agreed — ₦32,000',
+      description:
+        'Inverter automatic changeover calibration (REQ-HNG-2026-043) is locked and ready for customer payment.',
+      category: 'payment',
+      href: '/artisan/requests?request_id=req-3',
+      read: true,
+      created_at: '2026-02-20T11:30:00.000Z',
+      is_demonstration: true,
+    },
+    {
+      id: 'notif-adm-1',
+      scope: 'admin',
+      title: 'New artisan verification submission',
+      description:
+        'Government ID uploaded for verification review in Jalingo, Taraba State.',
+      category: 'verification',
+      href: '/admin/verification',
+      read: false,
+      created_at: '2026-02-20T12:05:00.000Z',
+      is_demonstration: true,
+    },
+    {
+      id: 'notif-adm-2',
+      scope: 'admin',
+      title: 'Dispute opened on service request',
+      description:
+        'Solar inverter battery wiring check has been escalated for administrator resolution.',
+      category: 'dispute',
+      href: '/admin/disputes',
+      read: false,
+      created_at: '2026-02-19T17:10:00.000Z',
+      is_demonstration: true,
+    },
+  ];
 
   const businesses: BusinessProfile[] = [
     {
@@ -864,12 +1232,14 @@ function createInitialDb(): MockDatabase {
     serviceAreas,
     portfolio: [],
     requests,
+    requestMeta,
     quotations,
     messages,
     reviews,
     verificationRequests: [],
     businesses,
     advertisements,
+    notifications,
   };
 }
 

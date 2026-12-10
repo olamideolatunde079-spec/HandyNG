@@ -17,9 +17,10 @@ import ProfileCompletionIndicator from '@/components/ui/ProfileCompletionIndicat
 import { LoadingState } from '@/components/ui/LoadingState';
 import { getCapabilityDefinition } from '@/types/capabilities';
 
+import { formatFullName, splitFullName } from '@/lib/nameUtils';
+
 interface FormState {
-  first_name: string;
-  last_name: string;
+  full_name: string;
   phone: string;
   city: string;
   state: string;
@@ -32,8 +33,7 @@ export default function CustomerProfilePage() {
   const token = useAuthToken();
 
   const [form, setForm] = useState<FormState>({
-    first_name: '',
-    last_name: '',
+    full_name: '',
     phone: '',
     city: '',
     state: '',
@@ -47,8 +47,7 @@ export default function CustomerProfilePage() {
   useEffect(() => {
     if (!profile) return;
     setForm({
-      first_name: profile.first_name ?? '',
-      last_name: profile.last_name ?? '',
+      full_name: formatFullName(profile.first_name, profile.last_name),
       phone: profile.phone ?? '',
       city: profile.city ?? '',
       state: profile.state ?? '',
@@ -66,11 +65,16 @@ export default function CustomerProfilePage() {
     if (!token) return;
     setError('');
     setSuccess('');
+    const { first_name, last_name } = splitFullName(form.full_name);
+    if (!first_name) {
+      setError('Full name is required.');
+      return;
+    }
     setSaving(true);
     try {
       await updateMyProfile(token, {
-        first_name: form.first_name || undefined,
-        last_name: form.last_name || undefined,
+        first_name,
+        ...(last_name ? { last_name } : {}),
         phone: form.phone || null,
         city: form.city || null,
         state: form.state || null,
@@ -92,7 +96,7 @@ export default function CustomerProfilePage() {
   }
 
   const completionFields = [
-    { label: 'Name', completed: Boolean(form.first_name && form.last_name) },
+    { label: 'Name', completed: Boolean(form.full_name.trim()) },
     { label: 'Phone', completed: Boolean(form.phone) },
     { label: 'City & State', completed: Boolean(form.city && form.state) },
     { label: 'Address', completed: Boolean(form.address) },
@@ -116,7 +120,7 @@ export default function CustomerProfilePage() {
             <div className="flex flex-col items-center gap-2 border-b border-line bg-canvas/70 px-6 py-8">
               <AvatarUpload
                 currentUrl={profile.avatar_url}
-                name={`${profile.first_name} ${profile.last_name}`}
+                name={formatFullName(profile.first_name, profile.last_name)}
                 onUpload={handleAvatarUpload}
                 size={96}
               />
@@ -127,24 +131,15 @@ export default function CustomerProfilePage() {
               {success && <Alert variant="success">{success}</Alert>}
               {error && <Alert variant="error">{error}</Alert>}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Input
-                  label="First name"
-                  type="text"
-                  autoComplete="given-name"
-                  required
-                  value={form.first_name}
-                  onChange={set('first_name')}
-                />
-                <Input
-                  label="Last name"
-                  type="text"
-                  autoComplete="family-name"
-                  required
-                  value={form.last_name}
-                  onChange={set('last_name')}
-                />
-              </div>
+              <Input
+                label="Full name"
+                type="text"
+                autoComplete="name"
+                required
+                value={form.full_name}
+                onChange={set('full_name')}
+                placeholder="e.g. Tunde Bakare"
+              />
 
               <Input
                 label="Phone number"

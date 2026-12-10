@@ -25,6 +25,8 @@ import {
   AdminTeamMember,
 } from '@/types/marketplace';
 
+import { splitFullName } from '@/lib/nameUtils';
+
 export default function AdminTeamPage() {
   const { authorized } = useRequireAuth({ role: 'admin', adminTier: 'super_admin' });
 
@@ -33,8 +35,7 @@ export default function AdminTeamPage() {
 
   // Assign new admin modal
   const [createOpen, setCreateOpen] = useState(false);
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
+  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [selectedPerms, setSelectedPerms] = useState<AdminPermission[]>(['can_verify_artisans']);
   const [createError, setCreateError] = useState('');
@@ -53,7 +54,8 @@ export default function AdminTeamPage() {
   async function handleAssignAdmin(e: FormEvent) {
     e.preventDefault();
     setCreateError('');
-    if (!firstName.trim() || !lastName.trim() || !email.trim()) {
+    const { first_name, last_name } = splitFullName(fullName);
+    if (!first_name || !email.trim()) {
       setCreateError('Full name and work email address are required.');
       return;
     }
@@ -68,8 +70,8 @@ export default function AdminTeamPage() {
     const created: AdminTeamMember = {
       id: `adm-preview-${Date.now()}`,
       user_id: `admin-preview-${Date.now()}`,
-      first_name: firstName.trim(),
-      last_name: lastName.trim(),
+      first_name,
+      last_name,
       email: email.trim().toLowerCase(),
       admin_tier: 'assigned_admin',
       permissions: [...selectedPerms],
@@ -82,8 +84,7 @@ export default function AdminTeamPage() {
 
     setMembers((prev) => [created, ...prev]);
     setNotice(res.message);
-    setFirstName('');
-    setLastName('');
+    setFullName('');
     setEmail('');
     setSelectedPerms(['can_verify_artisans']);
     setCreateOpen(false);
@@ -234,20 +235,14 @@ export default function AdminTeamPage() {
             <form onSubmit={handleAssignAdmin} className="space-y-4">
               {createError && <Alert variant="error">{createError}</Alert>}
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Input
-                  label="First Name"
-                  required
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                />
-                <Input
-                  label="Last Name"
-                  required
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                />
-              </div>
+              <Input
+                label="Full name"
+                autoComplete="name"
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="e.g. Amina Danladi"
+              />
 
               <Input
                 label="Operator Email"

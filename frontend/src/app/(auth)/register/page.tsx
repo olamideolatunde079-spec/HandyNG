@@ -10,11 +10,12 @@ import Alert from '@/components/ui/Alert';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { CheckIcon, EyeIcon, EyeOffIcon, MailIcon } from '@/components/ui/Icons';
 
+import { formatFullName, splitFullName } from '@/lib/nameUtils';
+
 // ── Types ──────────────────────────────────────────────────────
 
 interface FormFields {
-  first_name: string;
-  last_name: string;
+  full_name: string;
   email: string;
   password: string;
   confirm_password: string;
@@ -28,8 +29,9 @@ type FormErrors = Partial<Record<keyof FormFields, string>>;
 function validate(fields: FormFields): FormErrors {
   const errors: FormErrors = {};
 
-  if (!fields.first_name.trim()) errors.first_name = 'First name is required';
-  if (!fields.last_name.trim()) errors.last_name = 'Last name is required';
+  if (!fields.full_name.trim()) {
+    errors.full_name = 'Full name is required';
+  }
 
   if (!fields.email.trim()) {
     errors.email = 'Email is required';
@@ -73,8 +75,7 @@ function RegisterForm() {
   }, [user, profile, router]);
 
   const [fields, setFields] = useState<FormFields>({
-    first_name: '',
-    last_name: '',
+    full_name: '',
     email: '',
     password: '',
     confirm_password: '',
@@ -107,14 +108,16 @@ function RegisterForm() {
       return;
     }
 
+    const { first_name, last_name } = splitFullName(formatFullName(fields.full_name));
+
     setSubmitting(true);
     try {
       const { error, requiresEmailConfirmation } = await signUp(
         fields.email.trim(),
         fields.password,
         {
-          first_name: fields.first_name.trim(),
-          last_name: fields.last_name.trim(),
+          first_name,
+          last_name,
         }
       );
 
@@ -217,27 +220,16 @@ function RegisterForm() {
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         {apiError && <Alert variant="error">{apiError}</Alert>}
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Input
-            label="First name"
-            type="text"
-            autoComplete="given-name"
-            required
-            value={fields.first_name}
-            onChange={setText('first_name')}
-            error={errors.first_name}
-          />
-
-          <Input
-            label="Last name"
-            type="text"
-            autoComplete="family-name"
-            required
-            value={fields.last_name}
-            onChange={setText('last_name')}
-            error={errors.last_name}
-          />
-        </div>
+        <Input
+          label="Full name"
+          type="text"
+          autoComplete="name"
+          required
+          value={fields.full_name}
+          onChange={setText('full_name')}
+          error={errors.full_name}
+          placeholder="e.g. Tunde Bakare"
+        />
 
         <Input
           label="Email address"

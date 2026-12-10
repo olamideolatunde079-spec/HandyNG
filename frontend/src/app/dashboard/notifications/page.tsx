@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
+import { useAuthToken } from '@/hooks/useAuthToken';
 import { CustomerDashboardLayout } from '@/components/layout';
 import {
-  Alert,
   Badge,
   Button,
   Card,
@@ -16,38 +16,55 @@ import {
 } from '@/components/ui';
 import { BellIcon, CheckIcon } from '@/components/ui/Icons';
 import {
+  fetchNotifications,
   getNotificationsForScope,
-  persistNotificationReadState,
+  markAllNotificationsRead,
+  markNotificationRead,
 } from '@/services/notifications';
 import type { NotificationItem } from '@/types/marketplace';
 
 export default function AccountNotificationsPage() {
   const { initialized } = useRequireAuth();
+  const token = useAuthToken();
   const { showToast } = useToast();
   const [items, setItems] = useState<NotificationItem[]>(() => getNotificationsForScope('account'));
+  const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
-  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    if (!initialized || !token) return;
+    let active = true;
+    setLoading(true);
+    fetchNotifications(token, 'account')
+      .then((data) => {
+        if (active) setItems(data);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialized, token]);
 
   const unreadCount = items.filter((n) => !n.read).length;
   const displayed = filter === 'unread' ? items.filter((n) => !n.read) : items;
 
   async function markRead(id: string) {
     setItems((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
-    const res = await persistNotificationReadState(id);
-    setNotice(res.message);
+    if (token) await markNotificationRead(token, id);
   }
 
   async function markAllRead() {
     setItems((prev) => prev.map((n) => ({ ...n, read: true })));
-    const res = await persistNotificationReadState('all');
-    setNotice(res.message);
-    showToast({ message: 'All notifications marked read for this session.', variant: 'info' });
+    if (token) await markAllNotificationsRead(token, 'account');
+    showToast({ message: 'All notifications marked read.', variant: 'info' });
   }
 
   return (
     <CustomerDashboardLayout
       title="Notifications"
-      subtitle="Request, quote, and payment alerts"
+      subtitle="Request, quotation, counteroffer, and payment updates"
       headerActions={
         unreadCount > 0 ? (
           <Button
@@ -62,16 +79,10 @@ export default function AccountNotificationsPage() {
         ) : undefined
       }
     >
-      {!initialized ? (
+      {!initialized || loading ? (
         <LoadingState label="Loading notifications…" />
       ) : (
         <div className="space-y-5">
-          {notice && (
-            <Alert variant="info" onClose={() => setNotice('')}>
-              {notice}
-            </Alert>
-          )}
-
           <Tabs
             variant="segmented"
             items={[
@@ -86,7 +97,7 @@ export default function AccountNotificationsPage() {
             <EmptyState
               icon={<BellIcon size={22} />}
               title="No unread notifications"
-              description="Updates on your active requests, received quotations, and payment receipts will appear here."
+              description="Updates on your active requests, received quotations, counteroffers, and agreed prices will appear here."
             />
           ) : (
             <div className="space-y-3">
@@ -110,7 +121,7 @@ export default function AccountNotificationsPage() {
                         </Badge>
                       </div>
                       <p className="text-sm text-ink-secondary">{item.description}</p>
-                      <p className="text-xs text-ink-muted">
+                      <p className="text-xs text-ink-muted tabular-nums">
                         {new Date(item.created_at).toLocaleString('en-NG', {
                           dateStyle: 'medium',
                           timeStyle: 'short',
@@ -122,6 +133,9 @@ export default function AccountNotificationsPage() {
                       {item.href && (
                         <Link
                           href={item.href}
+                          onClick={() => {
+                            if (!item.read) void markRead(item.id);
+                          }}
                           className="inline-flex min-h-[34px] items-center rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-brand hover:border-brand-border"
                         >
                           Open &rarr;

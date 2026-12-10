@@ -1,13 +1,14 @@
 'use client';
 
-import { useState, useMemo, Suspense } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuthToken } from '@/hooks/useAuthToken';
 import { CustomerDashboardLayout } from '@/components/layout';
 import {
   Alert,
+  Badge,
   Button,
   Card,
   EmptyState,
@@ -20,44 +21,18 @@ import {
   formatNgn,
 } from '@/components/ui';
 import {
-  BanknoteIcon,
+  ArrowLeftIcon,
   CheckCircleIcon,
-  CreditCardIcon,
   DownloadIcon,
+  LockIcon,
   ReceiptIcon,
   RefreshCwIcon,
 } from '@/components/ui/Icons';
-import { getCustomerTransactions, initiatePaymentCheckout } from '@/services/payments';
-import type { PaymentMethod, PaymentStatus, PaymentTransaction } from '@/types/marketplace';
-
-const METHOD_OPTIONS: Array<{
-  value: PaymentMethod;
-  label: string;
-  description: string;
-}> = [
-  {
-    value: 'card',
-    label: 'Debit / Credit Card',
-    description: 'Instant settlement via Verve, Mastercard, or Visa.',
-  },
-  {
-    value: 'bank_transfer',
-    label: 'Direct Bank Transfer',
-    description: 'Transfer to verified escrow account and await confirmation.',
-  },
-  {
-    value: 'ussd',
-    label: 'USSD Bank Code',
-    description: 'Dial quick USSD code from your mobile bank line.',
-  },
-];
-
-const OUTCOME_PREVIEW_OPTIONS: Array<{ value: PaymentStatus; label: string }> = [
-  { value: 'paid', label: 'Paid & Confirmed' },
-  { value: 'payment_verification_pending', label: 'Verification Pending (Bank Transfer)' },
-  { value: 'processing', label: 'Processing' },
-  { value: 'failed', label: 'Failed / Declined' },
-];
+import { getCustomerTransactions } from '@/services/payments';
+import { fetchNegotiationThread } from '@/services/quotations';
+import type { PopulatedServiceRequest } from '@/services/requests';
+import type { PaymentTransaction, RequestFinalAgreement } from '@/types/marketplace';
+import { formatFullName } from '@/lib/nameUtils';
 
 function downloadTextReceipt(tx: PaymentTransaction) {
   const lines = [
@@ -77,7 +52,7 @@ function downloadTextReceipt(tx: PaymentTransaction) {
     `Total Paid     : ${formatNgn(tx.amount_ngn)}`,
     '========================================',
     tx.is_demonstration
-      ? 'NOTE: Demonstration preview receipt (no live charge).'
+      ? 'NOTE: Demonstration receipt record.'
       : 'Connecting You to Trusted Hands — HandyNG',
   ];
 
@@ -94,33 +69,63 @@ function downloadTextReceipt(tx: PaymentTransaction) {
 
 function PaymentsPageContent() {
   const { initialized } = useRequireAuth();
-  const { profile } = useAuth();
+  const token = useAuthToken();
   const searchParams = useSearchParams();
 
   const requestIdParam = searchParams.get('request_id');
   const amountParam = searchParams.get('amount');
   const titleParam = searchParams.get('title');
+  const refParam = searchParams.get('ref');
 
   const initialAmount = amountParam && !Number.isNaN(Number(amountParam)) ? Number(amountParam) : 0;
 
-  const [transactions, setTransactions] = useState<PaymentTransaction[]>(() =>
-    getCustomerTransactions()
-  );
+  const [transactions] = useState<PaymentTransaction[]>(() => getCustomerTransactions());
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selectedReceipt, setSelectedReceipt] = useState<PaymentTransaction | null>(null);
 
-  // Checkout state
-  const [checkoutOpen, setCheckoutOpen] = useState<boolean>(
-    Boolean(requestIdParam || initialAmount > 0)
-  );
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('card');
-  const [simulatedOutcome, setSimulatedOutcome] = useState<PaymentStatus>('paid');
-  const [processing, setProcessing] = useState(false);
-  const [checkoutBanner, setCheckoutBanner] = useState<string | null>(null);
+  const [handoffRequest, setHandoffRequest] = useState<PopulatedServiceRequest | null>(null);
+  const [handoffAgreement, setHandoffAgreement] = useState<RequestFinalAgreement | null>(null);
+  const [loadingHandoff, setLoadingHandoff] = useState(Boolean(requestIdParam));
+  const [gatewayNotice, setGatewayNotice] = useState<string | null>(null);
 
-  const checkoutAmount = initialAmount > 0 ? initialAmount : 18500;
-  const checkoutFee = Math.round(checkoutAmount * 0.05);
-  const checkoutTitle = titleParam || 'Service Request Settlement';
+  useEffect(() => {
+    if (!initialized || !token || !requestIdParam) {
+      setLoadingHandoff(false);
+      return;
+    }
+    let active = true;
+    setLoadingHandoff(true);
+    fetchNegotiationThread(token, requestIdParam)
+      .then((thread) => {
+        if (!active) return;
+        setHandoffRequest(thread.request);
+        setHandoffAgreement(thread.final_agreement);
+      })
+      .catch(() => {
+        // Retain URL-passed handoff metadata if thread fetch is unavailable
+      })
+      .finally(() => {
+        if (active) setLoadingHandoff(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialized, token, requestIdParam]);
+
+  const handoffAmount =
+    handoffAgreement?.agreed_amount_ngn ?? (initialAmount > 0 ? initialAmount : 0);
+  const handoffTitle = handoffRequest?.title ?? titleParam ?? 'Agreed Service Request';
+  const handoffRef =
+    handoffRequest?.reference_number ??
+    refParam ??
+    (requestIdParam ? `REQ-HNG-${requestIdParam.slice(-4).toUpperCase()}` : null);
+
+  const artisanName = handoffRequest
+    ? handoffRequest.artisan?.business_name ||
+      (handoffRequest.artisan?.user
+        ? formatFullName(handoffRequest.artisan.user.first_name, handoffRequest.artisan.user.last_name)
+        : 'Verified HandyNG Provider')
+    : 'Verified HandyNG Provider';
 
   const filteredTransactions = useMemo(() => {
     if (statusFilter === 'all') return transactions;
@@ -144,64 +149,34 @@ function PaymentsPageContent() {
     .filter((t) => t.status === 'paid')
     .reduce((acc, t) => acc + t.amount_ngn, 0);
 
-  async function handleCheckoutSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setProcessing(true);
-    setCheckoutBanner(null);
-
-    try {
-      const fullName = profile
-        ? `${profile.first_name} ${profile.last_name}`.trim() || 'HandyNG Customer'
-        : 'HandyNG Customer';
-
-      const res = await initiatePaymentCheckout({
-        request_id: requestIdParam,
-        request_title: checkoutTitle,
-        customer_name: fullName,
-        artisan_name: 'Verified HandyNG Provider',
-        amount_ngn: checkoutAmount,
-        method: paymentMethod,
-        simulatedOutcome,
-      });
-
-      setTransactions((prev) => [res.previewTransaction, ...prev]);
-      setSelectedReceipt(res.previewTransaction);
-      setCheckoutOpen(false);
-      setCheckoutBanner(res.message);
-    } finally {
-      setProcessing(false);
-    }
-  }
-
   return (
     <CustomerDashboardLayout
       title="Payments"
-      subtitle="Invoices, bank transfers, and receipts"
+      subtitle="Agreed service payment handoff and historical receipts"
       headerActions={
-        <Button
-          type="button"
-          size="sm"
-          leftIcon={<CreditCardIcon size={14} />}
-          onClick={() => setCheckoutOpen((prev) => !prev)}
+        <Link
+          href="/dashboard/requests"
+          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-canvas transition-colors"
         >
-          {checkoutOpen ? 'Hide Checkout' : 'Make Payment'}
-        </Button>
+          <ArrowLeftIcon size={13} />
+          My Service Requests
+        </Link>
       }
     >
       {!initialized ? (
         <LoadingState label="Loading payments…" />
       ) : (
         <div className="space-y-6">
-          {checkoutBanner && (
-            <Alert variant="warning" onClose={() => setCheckoutBanner(null)}>
-              {checkoutBanner}
+          {gatewayNotice && (
+            <Alert variant="info" onClose={() => setGatewayNotice(null)}>
+              {gatewayNotice}
             </Alert>
           )}
 
           {/* Summary Row */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Card padding="md">
-              <p className="text-xs font-medium text-ink-muted">Total Paid</p>
+              <p className="text-xs font-medium text-ink-muted">Total Settled</p>
               <p className="mt-1 text-2xl font-bold text-ink tabular-nums">
                 {formatNgn(totalPaidNgn)}
               </p>
@@ -224,129 +199,129 @@ function PaymentsPageContent() {
             </Card>
           </div>
 
-          {/* Checkout Flow Panel */}
-          {checkoutOpen && (
+          {/* Payment Handoff Summary from Negotiation */}
+          {(requestIdParam || handoffAmount > 0) && (
             <div className="grid grid-cols-1 lg:grid-cols-[1.25fr_1fr] gap-6">
-              <Card padding="lg">
-                <form onSubmit={handleCheckoutSubmit} className="space-y-5">
+              <Card padding="lg" className="space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3.5">
                   <div>
-                    <h2 className="text-base font-semibold text-ink">
-                      Provider-Agnostic Checkout
-                    </h2>
-                    <p className="mt-0.5 text-xs text-ink-secondary">
-                      Select a Nigerian payment method to initiate settlement for{' '}
-                      <strong>{checkoutTitle}</strong>.
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {handoffRef && (
+                        <span className="rounded-md border border-line bg-canvas px-2 py-0.5 font-mono text-[11px] font-semibold text-ink">
+                          {handoffRef}
+                        </span>
+                      )}
+                      <Badge variant="primary" size="sm" icon={<LockIcon size={11} />}>
+                        Final Agreement Locked
+                      </Badge>
+                    </div>
+                    <h2 className="mt-1.5 text-base font-bold text-ink">{handoffTitle}</h2>
+                    <p className="text-xs text-ink-secondary">Provider: {artisanName}</p>
                   </div>
+                  <StatusBadge status="ready_for_payment" size="sm" />
+                </div>
 
-                  <div className="space-y-2.5">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                      Payment Method
-                    </p>
-                    <div className="grid grid-cols-1 gap-2.5">
-                      {METHOD_OPTIONS.map((opt) => {
-                        const selected = paymentMethod === opt.value;
-                        return (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => {
-                              setPaymentMethod(opt.value);
-                              if (opt.value === 'bank_transfer') {
-                                setSimulatedOutcome('payment_verification_pending');
-                              } else {
-                                setSimulatedOutcome('paid');
-                              }
-                            }}
-                            className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition-colors ${
-                              selected
-                                ? 'border-brand bg-brand-subtle/60'
-                                : 'border-line bg-surface hover:border-line-strong'
-                            }`}
-                          >
-                            <span
-                              className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                                selected ? 'bg-brand text-white' : 'bg-canvas text-brand'
-                              }`}
-                            >
-                              {opt.value === 'bank_transfer' ? (
-                                <BanknoteIcon size={16} />
-                              ) : (
-                                <CreditCardIcon size={16} />
-                              )}
-                            </span>
-                            <div>
-                              <p className="text-sm font-semibold text-ink">{opt.label}</p>
-                              <p className="text-xs text-ink-secondary mt-0.5">{opt.description}</p>
+                {loadingHandoff ? (
+                  <LoadingState label="Loading agreed price details…" />
+                ) : (
+                  <>
+                    {handoffAgreement && (
+                      <div className="rounded-xl border border-line bg-canvas p-4 space-y-2 text-xs">
+                        <p className="font-semibold text-ink">Agreed Quotation Breakdown</p>
+                        <dl className="space-y-1.5">
+                          <div className="flex justify-between">
+                            <dt className="text-ink-muted">Labour Cost</dt>
+                            <dd className="font-medium text-ink tabular-nums">
+                              {formatNgn(handoffAgreement.labour_cost_ngn)}
+                            </dd>
+                          </div>
+                          <div className="flex justify-between">
+                            <dt className="text-ink-muted">Material Cost</dt>
+                            <dd className="font-medium text-ink tabular-nums">
+                              {formatNgn(handoffAgreement.material_cost_ngn)}
+                            </dd>
+                          </div>
+                          {handoffAgreement.transport_cost_ngn > 0 && (
+                            <div className="flex justify-between">
+                              <dt className="text-ink-muted">Transportation / Logistics</dt>
+                              <dd className="font-medium text-ink tabular-nums">
+                                {formatNgn(handoffAgreement.transport_cost_ngn)}
+                              </dd>
                             </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                          )}
+                          {handoffAgreement.other_charges_ngn > 0 && (
+                            <div className="flex justify-between">
+                              <dt className="text-ink-muted">Other Charges</dt>
+                              <dd className="font-medium text-ink tabular-nums">
+                                {formatNgn(handoffAgreement.other_charges_ngn)}
+                              </dd>
+                            </div>
+                          )}
+                          <div className="flex justify-between border-t border-line pt-1.5">
+                            <dt className="text-ink-muted">Estimated Completion Time</dt>
+                            <dd className="font-medium text-ink">
+                              {handoffAgreement.estimated_duration}
+                            </dd>
+                          </div>
+                        </dl>
+                        <p className="pt-1 text-ink-secondary leading-relaxed">
+                          {handoffAgreement.work_description}
+                        </p>
+                      </div>
+                    )}
 
-                  {paymentMethod === 'bank_transfer' && (
-                    <div className="rounded-xl border border-brand-border bg-brand-light/40 p-3.5 text-xs text-ink-secondary space-y-1">
-                      <p className="font-semibold text-ink">Manual Bank Transfer Instructions</p>
-                      <p>Bank: Zenith Bank PLC · Account: 1018492014 (HandyNG Escrow)</p>
-                      <p>
-                        After transferring, your transaction remains in{' '}
-                        <strong>Verification Pending</strong> until an administrator confirms credit.
-                      </p>
-                    </div>
-                  )}
+                    <Alert variant="warning">
+                      <strong>Backend Payment Gateway Pending:</strong> Your final agreed price of{' '}
+                      <strong className="tabular-nums">{formatNgn(handoffAmount)}</strong> is locked
+                      and handed off for checkout. Live card, bank transfer, and USSD settlement
+                      requires connecting the backend checkout endpoint (
+                      <code className="font-mono text-[11px]">POST /api/v1/payments/checkout</code>
+                      ). No simulated charge has been executed.
+                    </Alert>
 
-                  <div className="space-y-2">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                      Preview Outcome State
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {OUTCOME_PREVIEW_OPTIONS.map((out) => (
-                        <button
-                          key={out.value}
-                          type="button"
-                          onClick={() => setSimulatedOutcome(out.value)}
-                          className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                            simulatedOutcome === out.value
-                              ? 'border-brand bg-brand text-white'
-                              : 'border-line bg-canvas text-ink-secondary hover:text-ink'
-                          }`}
-                        >
-                          {out.label}
-                        </button>
-                      ))}
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                      <Link
+                        href={
+                          requestIdParam
+                            ? `/dashboard/requests?request_id=${encodeURIComponent(requestIdParam)}`
+                            : '/dashboard/requests'
+                        }
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-canvas"
+                      >
+                        <ArrowLeftIcon size={13} />
+                        Return to Negotiation
+                      </Link>
+                      <Button
+                        type="button"
+                        size="sm"
+                        leftIcon={<CheckCircleIcon size={14} />}
+                        onClick={() =>
+                          setGatewayNotice(
+                            `Payment handoff (${handoffRef ?? 'Agreement'} · ${formatNgn(handoffAmount)}) is ready. Connect the backend payment gateway endpoint to process live charges.`
+                          )
+                        }
+                      >
+                        Payment Handoff Ready ({formatNgn(handoffAmount)})
+                      </Button>
                     </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setCheckoutOpen(false)}
-                    >
-                      Cancel
-                    </Button>
-                    <Button type="submit" loading={processing} leftIcon={<CheckCircleIcon size={15} />}>
-                      Complete Payment ({formatNgn(checkoutAmount + checkoutFee)})
-                    </Button>
-                  </div>
-                </form>
+                  </>
+                )}
               </Card>
 
               <div className="space-y-4">
                 <PaymentSummary
-                  title={checkoutTitle}
-                  subtitle={requestIdParam ? `Request ID: ${requestIdParam}` : 'Standard Escrow Checkout'}
-                  serviceAmountNgn={checkoutAmount}
-                  platformFeeNgn={checkoutFee}
-                  status={simulatedOutcome}
+                  title={handoffTitle}
+                  subtitle={handoffRef ? `Reference: ${handoffRef}` : 'Agreed Service Settlement'}
+                  serviceAmountNgn={handoffAmount}
+                  platformFeeNgn={0}
+                  status="awaiting_payment"
+                  reference={handoffRef ?? undefined}
                 />
                 <Card padding="md" className="text-xs text-ink-secondary space-y-1.5">
-                  <p className="font-semibold text-ink">Escrow &amp; Dispute Protection</p>
+                  <p className="font-semibold text-ink">Verified Price Lock</p>
                   <p>
-                    If a dispute is opened on a paid job, settlement to the provider is paused while
-                    HandyNG administrators review evidence and determine full or partial refund eligibility.
+                    Only mutually agreed and locked negotiation prices are handed off to payment.
+                    No unilateral price changes can occur once confirmed by both parties.
                   </p>
                 </Card>
               </div>
@@ -356,7 +331,7 @@ function PaymentsPageContent() {
           {/* Transaction History */}
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-base font-semibold text-ink">Transaction History</h2>
+              <h2 className="text-base font-semibold text-ink">Payment Records &amp; Receipts</h2>
               <Link
                 href="/dashboard/requests"
                 className="text-xs font-semibold text-brand hover:underline"
@@ -403,7 +378,7 @@ function PaymentsPageContent() {
               <EmptyState
                 icon={<ReceiptIcon size={24} />}
                 title="No transactions in this view"
-                description="Your completed service payments, ad settlements, and receipts will appear here."
+                description="Your completed service payments and receipts will appear here."
               />
             ) : (
               <div className="space-y-3">
@@ -458,7 +433,7 @@ function PaymentsPageContent() {
                     </div>
                     <div className="flex justify-between gap-2">
                       <dt className="text-ink-muted">Date</dt>
-                      <dd className="text-ink">
+                      <dd className="text-ink tabular-nums">
                         {new Date(selectedReceipt.created_at).toLocaleString('en-NG')}
                       </dd>
                     </div>
@@ -522,8 +497,8 @@ export default function CustomerPaymentsPage() {
     <Suspense
       fallback={
         <CustomerDashboardLayout
-          title="Payments & Receipts"
-          subtitle="Pay for approved quotations and download receipts"
+          title="Payments"
+          subtitle="Agreed service payment handoff and historical receipts"
         >
           <LoadingState label="Loading payments…" />
         </CustomerDashboardLayout>

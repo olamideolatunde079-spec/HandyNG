@@ -4,11 +4,18 @@ import { ReactNode, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import { useAuthToken } from '@/hooks/useAuthToken';
 import BrandLogo from '@/components/ui/BrandLogo';
 import InitialsAvatar from '@/components/ui/InitialsAvatar';
 import DropdownMenu, { DropdownItem } from '@/components/ui/DropdownMenu';
 import NotificationDropdown from '@/components/ui/NotificationDropdown';
-import { getNotificationsForScope, NotificationScope } from '@/services/notifications';
+import {
+  fetchNotifications,
+  getNotificationsForScope,
+  markAllNotificationsRead,
+  markNotificationRead,
+  NotificationScope,
+} from '@/services/notifications';
 import type { NotificationItem } from '@/types/marketplace';
 import {
   ChevronDownIcon,
@@ -76,6 +83,7 @@ export default function DashboardShell({
   const pathname = usePathname();
   const router = useRouter();
   const { profile, user, signOut, adminTier } = useAuth();
+  const token = useAuthToken();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [notificationItems, setNotificationItems] = useState<NotificationItem[]>(() => {
@@ -100,6 +108,17 @@ export default function DashboardShell({
   }, [pathname]);
 
   useEffect(() => {
+    if ((propNotifications && propNotifications.length > 0) || !token) return;
+    let active = true;
+    fetchNotifications(token, notificationScope).then((items) => {
+      if (active) setNotificationItems(items);
+    });
+    return () => {
+      active = false;
+    };
+  }, [token, notificationScope, pathname, propNotifications]);
+
+  useEffect(() => {
     if (!drawerOpen) return;
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
@@ -112,10 +131,12 @@ export default function DashboardShell({
 
   function handleMarkRead(id: string) {
     setNotificationItems((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    if (token) void markNotificationRead(token, id);
   }
 
   function handleMarkAllRead() {
     setNotificationItems((prev) => prev.map((n) => ({ ...n, read: true })));
+    if (token) void markAllNotificationsRead(token, notificationScope);
   }
 
   async function handleSignOut() {

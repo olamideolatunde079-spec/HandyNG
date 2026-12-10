@@ -86,18 +86,70 @@ export interface AuditLogEntry {
 
 export type CapabilityStatus = 'active' | 'pending_setup' | 'not_enabled' | 'suspended';
 
+export type NegotiationStatus =
+  | 'awaiting_artisan_response'
+  | 'quotation_received'
+  | 'counteroffer_sent'
+  | 'counteroffer_received'
+  | 'awaiting_customer_response'
+  | 'accepted'
+  | 'rejected'
+  | 'expired'
+  | 'cancelled'
+  | 'awaiting_payment'
+  | 'ready_for_payment';
+
+export type QuotationOfferStatus =
+  | 'pending'
+  | 'accepted'
+  | 'declined'
+  | 'rejected'
+  | 'revised'
+  | 'superseded'
+  | 'expired';
+
 export interface RequestQuotation {
   id: string;
   request_id: string;
   artisan_id: string;
+  offer_type?: 'quotation' | 'counteroffer';
+  author_role?: 'customer' | 'provider';
+  author_name?: string;
+  labour_cost_ngn?: number;
+  material_cost_ngn?: number;
+  transport_cost_ngn?: number;
+  other_charges_ngn?: number;
   amount_ngn: number;
   materials_included: boolean;
   estimated_duration: string;
   breakdown: string;
   notes: string | null;
-  status: 'pending' | 'accepted' | 'declined' | 'revised';
+  terms_notes?: string | null;
+  response_note?: string | null;
+  responded_at?: string | null;
+  agreed_by_customer?: boolean;
+  agreed_by_artisan?: boolean;
+  status: QuotationOfferStatus;
   created_at: string;
   updated_at: string;
+}
+
+export interface RequestFinalAgreement {
+  request_id: string;
+  quotation_id: string;
+  agreed_amount_ngn: number;
+  labour_cost_ngn: number;
+  material_cost_ngn: number;
+  transport_cost_ngn: number;
+  other_charges_ngn: number;
+  work_description: string;
+  estimated_duration: string;
+  terms_notes: string | null;
+  agreed_by_customer: boolean;
+  agreed_by_artisan: boolean;
+  locked: boolean;
+  agreed_at: string | null;
+  payment_handoff_status: 'pending_confirmation' | 'ready_for_payment';
 }
 
 export interface RequestAttachment {

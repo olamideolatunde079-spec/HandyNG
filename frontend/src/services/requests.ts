@@ -1,7 +1,20 @@
 import { api } from '@/lib/api';
 import { ServiceRequest, RequestStatus } from '@/types/database';
+import type {
+  NegotiationStatus,
+  RequestFinalAgreement,
+  RequestQuotation,
+} from '@/types/marketplace';
 
 export interface PopulatedServiceRequest extends ServiceRequest {
+  reference_number?: string;
+  initial_budget_ngn?: number | null;
+  negotiation_status?: NegotiationStatus;
+  last_activity_at?: string;
+  final_agreement?: RequestFinalAgreement | null;
+  current_offer?: RequestQuotation | null;
+  offers_count?: number;
+  messages_count?: number;
   service?: {
     id: string;
     name: string;

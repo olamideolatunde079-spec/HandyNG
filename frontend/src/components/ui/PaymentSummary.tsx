@@ -49,7 +49,7 @@ export default function PaymentSummary({
           <dd className="font-medium text-ink tabular-nums">{formatNgn(serviceAmountNgn)}</dd>
         </div>
         <div className="flex items-center justify-between gap-3">
-          <dt className="text-ink-secondary">Platform &amp; Escrow Processing</dt>
+          <dt className="text-ink-secondary">Platform Processing Fee</dt>
           <dd className="font-medium text-ink tabular-nums">
             {platformFeeNgn > 0 ? formatNgn(platformFeeNgn) : '₦0'}
           </dd>

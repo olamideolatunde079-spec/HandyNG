@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { useAuthToken } from '@/hooks/useAuthToken';
 import { ArtisanDashboardLayout } from '@/components/layout';
@@ -12,88 +13,79 @@ import {
   Card,
   EmptyState,
   FileUploadField,
-  ImageGallery,
-  Input,
   LoadingState,
   Modal,
-  Spinner,
   StatusBadge,
   Textarea,
   formatNgn,
 } from '@/components/ui';
+import type { MarketplaceStatus } from '@/components/ui';
 import {
+  CalendarIcon,
   CheckCircleIcon,
   ClipboardIcon,
+  ClockIcon,
   FileTextIcon,
   MapPinIcon,
   MessageSquareIcon,
-  PhoneIcon,
 } from '@/components/ui/Icons';
+import { NegotiationWorkspace, QuotationBuilderModal } from '@/components/requests';
 import {
   fetchMyRequests,
   updateServiceRequestStatus,
   PopulatedServiceRequest,
 } from '@/services/requests';
-import {
-  fetchQuotationsForRequest,
-  fetchRequestMessages,
-  getAttachmentsForRequest,
-  sendRequestMessage,
-  submitQuotation,
-} from '@/services/quotations';
-import type { RequestMessage } from '@/lib/mockStore';
 import { RequestStatus } from '@/types/database';
-import type { RequestQuotation } from '@/types/marketplace';
 import { getInitials } from '@/lib/categoryMedia';
+import { formatFullName } from '@/lib/nameUtils';
 
-const STATUS_TABS: Array<{ label: string; value: RequestStatus | 'all' }> = [
-  { label: 'All', value: 'all' },
-  { label: 'Pending', value: 'pending' },
-  { label: 'Accepted', value: 'accepted' },
+type ArtisanFilterTab =
+  | 'all'
+  | 'awaiting_quote'
+  | 'negotiating'
+  | 'agreed'
+  | 'in_progress'
+  | 'completed'
+  | 'closed';
+
+const STATUS_TABS: Array<{ label: string; value: ArtisanFilterTab }> = [
+  { label: 'All Requests', value: 'all' },
+  { label: 'New / Needs Quote', value: 'awaiting_quote' },
+  { label: 'In Negotiation', value: 'negotiating' },
+  { label: 'Agreed / Ready', value: 'agreed' },
   { label: 'In Progress', value: 'in_progress' },
   { label: 'Completed', value: 'completed' },
-  { label: 'Declined / Cancelled', value: 'rejected' },
+  { label: 'Declined / Cancelled', value: 'closed' },
 ];
 
-const STATUS_LABELS: Record<RequestStatus, string> = {
-  pending: 'Needs Response',
-  accepted: 'Accepted',
-  in_progress: 'In Progress',
-  completed: 'Completed',
-  rejected: 'Declined',
-  cancelled: 'Cancelled by Customer',
-};
+function getArtisanNegotiationBadge(r: PopulatedServiceRequest): MarketplaceStatus {
+  if (r.status === 'cancelled') return 'cancelled';
+  if (r.status === 'rejected') return 'rejected';
+  if (r.status === 'completed') return 'completed';
+  if (r.status === 'in_progress') return 'in_progress';
+  if (r.final_agreement?.locked && r.final_agreement.payment_handoff_status === 'ready_for_payment') {
+    return 'ready_for_payment';
+  }
+  return r.negotiation_status ?? r.status;
+}
 
-export default function ArtisanRequestsPage() {
+function ArtisanRequestsContent() {
   const { initialized } = useRequireAuth('artisan');
   const token = useAuthToken();
+  const searchParams = useSearchParams();
+  const requestIdParam = searchParams.get('request_id');
 
   const [requests, setRequests] = useState<PopulatedServiceRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [infoMsg, setInfoMsg] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<RequestStatus | 'all'>('all');
+  const [activeTab, setActiveTab] = useState<ArtisanFilterTab>('all');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
-  const [detailTarget, setDetailTarget] = useState<PopulatedServiceRequest | null>(null);
+  const [workspaceRequestId, setWorkspaceRequestId] = useState<string | null>(null);
   const [quoteTarget, setQuoteTarget] = useState<PopulatedServiceRequest | null>(null);
   const [completeTarget, setCompleteTarget] = useState<PopulatedServiceRequest | null>(null);
 
-  // Quotation form state
-  const [quoteAmount, setQuoteAmount] = useState('');
-  const [quoteDuration, setQuoteDuration] = useState('2 – 4 hours');
-  const [quoteMaterials, setQuoteMaterials] = useState(true);
-  const [quoteBreakdown, setQuoteBreakdown] = useState('');
-  const [quoteNotes, setQuoteNotes] = useState('');
-  const [quoteSubmitting, setQuoteSubmitting] = useState(false);
-  const [sentQuotes, setSentQuotes] = useState<Record<string, RequestQuotation[]>>({});
-  const [messagesByRequest, setMessagesByRequest] = useState<Record<string, RequestMessage[]>>({});
-  const [loadingThread, setLoadingThread] = useState(false);
-  const [newMessage, setNewMessage] = useState('');
-  const [sendingMessage, setSendingMessage] = useState(false);
-
-  // Completion evidence preview
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
   const [completionNotes, setCompletionNotes] = useState('');
 
@@ -102,8 +94,7 @@ export default function ArtisanRequestsPage() {
     try {
       setLoading(true);
       setError(null);
-      const filter = activeTab === 'all' ? undefined : activeTab;
-      const data = await fetchMyRequests(token, filter, 'provider');
+      const data = await fetchMyRequests(token, undefined, 'provider');
       setRequests(data);
     } catch (err) {
       setError(
@@ -112,7 +103,7 @@ export default function ArtisanRequestsPage() {
     } finally {
       setLoading(false);
     }
-  }, [token, activeTab]);
+  }, [token]);
 
   useEffect(() => {
     if (initialized && token) {
@@ -121,26 +112,41 @@ export default function ArtisanRequestsPage() {
   }, [initialized, token, loadRequests]);
 
   useEffect(() => {
-    if (!detailTarget || !token) return;
-    const reqId = detailTarget.id;
-    let active = true;
-    setLoadingThread(true);
-    Promise.all([
-      fetchQuotationsForRequest(token, reqId).catch(() => [] as RequestQuotation[]),
-      fetchRequestMessages(token, reqId).catch(() => [] as RequestMessage[]),
-    ])
-      .then(([quotes, msgs]) => {
-        if (!active) return;
-        setSentQuotes((prev) => ({ ...prev, [reqId]: quotes }));
-        setMessagesByRequest((prev) => ({ ...prev, [reqId]: msgs }));
-      })
-      .finally(() => {
-        if (active) setLoadingThread(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [detailTarget, token]);
+    if (requestIdParam && requests.some((r) => r.id === requestIdParam)) {
+      setWorkspaceRequestId(requestIdParam);
+    }
+  }, [requestIdParam, requests]);
+
+  const filteredRequests = useMemo(() => {
+    return requests.filter((r) => {
+      if (activeTab === 'all') return true;
+      if (activeTab === 'closed') return r.status === 'rejected' || r.status === 'cancelled';
+      if (activeTab === 'completed') return r.status === 'completed';
+      if (activeTab === 'in_progress') return r.status === 'in_progress';
+      if (activeTab === 'agreed') {
+        return (
+          Boolean(r.final_agreement?.locked) &&
+          r.status !== 'completed' &&
+          r.status !== 'cancelled'
+        );
+      }
+      if (activeTab === 'negotiating') {
+        return (
+          r.negotiation_status === 'quotation_received' ||
+          r.negotiation_status === 'counteroffer_sent' ||
+          r.negotiation_status === 'counteroffer_received' ||
+          r.negotiation_status === 'awaiting_customer_response'
+        );
+      }
+      if (activeTab === 'awaiting_quote') {
+        return (
+          r.status === 'pending' &&
+          (!r.negotiation_status || r.negotiation_status === 'awaiting_artisan_response')
+        );
+      }
+      return true;
+    });
+  }, [requests, activeTab]);
 
   async function handleStatusChange(requestId: string, newStatus: RequestStatus) {
     if (!token) {
@@ -163,82 +169,15 @@ export default function ArtisanRequestsPage() {
     }
   }
 
-  function openQuoteModal(req: PopulatedServiceRequest) {
-    const existing = sentQuotes[req.id]?.[0];
-    setQuoteAmount(
-      req.estimated_price != null
-        ? String(req.estimated_price)
-        : existing
-          ? String(existing.amount_ngn)
-          : '15000'
-    );
-    setQuoteDuration(existing?.estimated_duration ?? '2 – 4 hours');
-    setQuoteMaterials(existing?.materials_included ?? true);
-    setQuoteBreakdown(
-      existing?.breakdown ?? 'Inspection, diagnostic testing, workmanship, and cleanup.'
-    );
-    setQuoteNotes(existing?.notes ?? '');
-    setQuoteTarget(req);
-  }
-
-  async function handleSendQuotation(e: React.FormEvent) {
-    e.preventDefault();
-    if (!token || !quoteTarget || !quoteAmount || Number(quoteAmount) <= 0) return;
-
-    setQuoteSubmitting(true);
-    setError(null);
-    try {
-      const amount = Number(quoteAmount);
-      const res = await submitQuotation(token, {
-        request_id: quoteTarget.id,
-        amount_ngn: amount,
-        materials_included: quoteMaterials,
-        estimated_duration: quoteDuration.trim() || 'Same day',
-        breakdown: quoteBreakdown.trim() || 'Labour and inspection.',
-        notes: quoteNotes.trim() || undefined,
-      });
-
-      setSentQuotes((prev) => ({
-        ...prev,
-        [quoteTarget.id]: [res.quotation, ...(prev[quoteTarget.id] ?? [])],
-      }));
-
-      setSuccessMsg(res.message);
-      setQuoteTarget(null);
-      await loadRequests();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to send quotation.');
-    } finally {
-      setQuoteSubmitting(false);
-    }
-  }
-
-  async function handleSendMessage(e: React.FormEvent) {
-    e.preventDefault();
-    if (!token || !detailTarget || !newMessage.trim()) return;
-    setSendingMessage(true);
-    try {
-      const created = await sendRequestMessage(token, detailTarget.id, newMessage.trim());
-      setMessagesByRequest((prev) => ({
-        ...prev,
-        [detailTarget.id]: [...(prev[detailTarget.id] ?? []), created],
-      }));
-      setNewMessage('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to send message.');
-    } finally {
-      setSendingMessage(false);
-    }
-  }
-
-  const attachments = detailTarget ? getAttachmentsForRequest() : [];
-  const detailQuotes = detailTarget ? (sentQuotes[detailTarget.id] ?? []) : [];
-  const detailMessages = detailTarget ? (messagesByRequest[detailTarget.id] ?? []) : [];
+  const activeWorkspaceRequest = useMemo(
+    () => requests.find((r) => r.id === workspaceRequestId) ?? null,
+    [requests, workspaceRequestId]
+  );
 
   return (
     <ArtisanDashboardLayout
       title="Incoming Requests"
-      subtitle="Client requests, quotations, and job updates"
+      subtitle="Review requests, send formal quotations, and negotiate prices"
       headerActions={
         <Link
           href="/artisan/services"
@@ -249,7 +188,7 @@ export default function ArtisanRequestsPage() {
       }
     >
       {!initialized ? (
-        <LoadingState label="Loading service requests…" />
+        <LoadingState label="Loading incoming requests…" />
       ) : (
         <div className="space-y-6">
           {error && (
@@ -262,248 +201,40 @@ export default function ArtisanRequestsPage() {
               {successMsg}
             </Alert>
           )}
-          {infoMsg && (
-            <Alert variant="info" onClose={() => setInfoMsg(null)}>
-              {infoMsg}
-            </Alert>
+
+          {workspaceRequestId && (
+            <NegotiationWorkspace
+              requestId={workspaceRequestId}
+              role="provider"
+              token={token}
+              open={Boolean(workspaceRequestId)}
+              onClose={() => setWorkspaceRequestId(null)}
+              initialRequest={activeWorkspaceRequest}
+              onChanged={loadRequests}
+              onOpenCompleteModal={(req) => {
+                setWorkspaceRequestId(null);
+                setCompleteTarget(req);
+              }}
+            />
           )}
 
-          {/* Request Details & Attachments Modal */}
-          <Modal
-            open={Boolean(detailTarget)}
-            onClose={() => setDetailTarget(null)}
-            title={detailTarget?.title ?? 'Job Details'}
-            description="Client issue attachments, quotation details, and job metadata"
-            size="lg"
-          >
-            {detailTarget && (
-              <div className="space-y-5">
-                <div className="rounded-xl border border-line bg-canvas p-4 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <StatusBadge
-                      status={detailTarget.status}
-                      label={STATUS_LABELS[detailTarget.status]}
-                      size="sm"
-                    />
-                    <span className="text-xs text-ink-muted">{detailTarget.location}</span>
-                  </div>
-                  <p className="text-sm text-ink-secondary leading-relaxed whitespace-pre-line">
-                    {detailTarget.description}
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                    Client Attachments &amp; Job Photos
-                  </p>
-                  <ImageGallery
-                    columns={2}
-                    items={attachments.map((att) => ({
-                      id: att.id,
-                      image_url: att.url,
-                      caption: att.name,
-                      description:
-                        att.kind === 'client_issue'
-                          ? 'Uploaded by customer'
-                          : 'Completion photo sample',
-                    }))}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                    Sent Quotations
-                  </p>
-                  {loadingThread ? (
-                    <div className="flex items-center gap-2 py-1 text-xs text-ink-muted">
-                      <Spinner size="sm" label="Loading quotations" />
-                      <span>Loading quotations…</span>
-                    </div>
-                  ) : detailQuotes.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-line bg-canvas p-3.5 text-xs text-ink-secondary">
-                      No itemized quotation sent yet. Click <strong>Send / Revise Quotation</strong>{' '}
-                      below to share your price breakdown with the customer.
-                    </div>
-                  ) : (
-                    detailQuotes.map((q) => (
-                      <div
-                        key={q.id}
-                        className="rounded-xl border border-line bg-canvas p-3.5 text-xs space-y-1.5"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold text-ink tabular-nums">
-                            {formatNgn(q.amount_ngn)}
-                          </span>
-                          <StatusBadge status={q.status} size="sm" />
-                        </div>
-                        <p className="text-ink-secondary">{q.breakdown}</p>
-                        <p className="text-ink-muted">
-                          Est. duration: {q.estimated_duration} ·{' '}
-                          {q.materials_included ? 'Materials included' : 'Labour only'}
-                        </p>
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                {/* Direct Customer Conversation */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                      Customer Messages
-                    </p>
-                    {detailTarget.customer?.phone && (
-                      <a
-                        href={`tel:${detailTarget.customer.phone}`}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
-                      >
-                        <PhoneIcon size={12} />
-                        Call {detailTarget.customer.phone}
-                      </a>
-                    )}
-                  </div>
-
-                  <div className="max-h-56 overflow-y-auto space-y-2.5 rounded-xl border border-line bg-canvas p-3">
-                    {loadingThread ? (
-                      <div className="flex items-center gap-2 py-1 text-xs text-ink-muted">
-                        <Spinner size="sm" label="Loading conversation" />
-                        <span>Loading conversation…</span>
-                      </div>
-                    ) : detailMessages.length === 0 ? (
-                      <p className="text-xs text-ink-muted">
-                        No messages yet. Ask clarifying questions or confirm your arrival time below.
-                      </p>
-                    ) : (
-                      detailMessages.map((msg) => {
-                        const isMine = msg.sender_role === 'provider';
-                        return (
-                          <div
-                            key={msg.id}
-                            className={`rounded-xl px-3 py-2 text-xs ${
-                              isMine
-                                ? 'ml-6 bg-brand text-white'
-                                : 'mr-6 border border-line bg-surface text-ink'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2 opacity-80 text-[10px] mb-0.5">
-                              <span className="font-semibold">{msg.sender_name}</span>
-                              <span>
-                                {new Date(msg.created_at).toLocaleTimeString('en-NG', {
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
-                              </span>
-                            </div>
-                            <p className="leading-relaxed whitespace-pre-wrap">{msg.body}</p>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-
-                  <form onSubmit={handleSendMessage} className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={newMessage}
-                      onChange={(e) => setNewMessage(e.target.value)}
-                      placeholder="Reply to customer (questions, arrival time, materials)…"
-                      className="flex-1 min-h-[40px] rounded-xl border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
-                    />
-                    <Button type="submit" size="sm" loading={sendingMessage}>
-                      Send
-                    </Button>
-                  </form>
-                </div>
-
-                <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      const target = detailTarget;
-                      setDetailTarget(null);
-                      openQuoteModal(target);
-                    }}
-                  >
-                    Send / Revise Quotation
-                  </Button>
-                  <Button type="button" size="sm" onClick={() => setDetailTarget(null)}>
-                    Close
-                  </Button>
-                </div>
-              </div>
-            )}
-          </Modal>
-
-          {/* Send / Revise Quotation Modal */}
-          <Modal
-            open={Boolean(quoteTarget)}
-            onClose={() => setQuoteTarget(null)}
-            title="Send / Revise Quotation"
-            description={
-              quoteTarget
-                ? `Provide an itemized price breakdown for "${quoteTarget.title}".`
-                : undefined
-            }
-            size="md"
-          >
-            <form onSubmit={handleSendQuotation} className="space-y-4">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Input
-                  label="Quoted Amount (₦)"
-                  type="number"
-                  min="500"
-                  required
-                  value={quoteAmount}
-                  onChange={(e) => setQuoteAmount(e.target.value)}
-                />
-                <Input
-                  label="Estimated Duration"
-                  required
-                  value={quoteDuration}
-                  onChange={(e) => setQuoteDuration(e.target.value)}
-                  placeholder="e.g. 2 – 3 hours"
-                />
-              </div>
-
-              <label className="flex items-center gap-2.5 rounded-xl border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={quoteMaterials}
-                  onChange={(e) => setQuoteMaterials(e.target.checked)}
-                  className="h-4 w-4 rounded border-line-strong text-brand focus:ring-brand"
-                />
-                <span>Materials &amp; replacement parts included in this quote</span>
-              </label>
-
-              <Textarea
-                label="Scope & Price Breakdown"
-                required
-                rows={3}
-                value={quoteBreakdown}
-                onChange={(e) => setQuoteBreakdown(e.target.value)}
-                placeholder="List materials, labour, and testing covered by this quotation."
-              />
-
-              <Textarea
-                label="Notes for Customer (Optional)"
-                rows={2}
-                value={quoteNotes}
-                onChange={(e) => setQuoteNotes(e.target.value)}
-                placeholder="Availability window or warranty note…"
-              />
-
-              <div className="flex justify-end gap-2 border-t border-line pt-4">
-                <Button type="button" variant="outline" size="sm" onClick={() => setQuoteTarget(null)}>
-                  Cancel
-                </Button>
-                <Button type="submit" size="sm" loading={quoteSubmitting}>
-                  Send Quotation
-                </Button>
-              </div>
-            </form>
-          </Modal>
+          {quoteTarget && token && (
+            <QuotationBuilderModal
+              open={Boolean(quoteTarget)}
+              onClose={() => setQuoteTarget(null)}
+              token={token}
+              requestId={quoteTarget.id}
+              requestTitle={quoteTarget.title}
+              referenceNumber={quoteTarget.reference_number}
+              initialBudgetNgn={quoteTarget.initial_budget_ngn ?? quoteTarget.estimated_price}
+              existingOffer={quoteTarget.current_offer}
+              agreementLocked={Boolean(quoteTarget.final_agreement?.locked)}
+              onSubmitted={async (_q, msg) => {
+                setSuccessMsg(msg);
+                await loadRequests();
+              }}
+            />
+          )}
 
           {/* Complete Job with Evidence Modal */}
           <Modal
@@ -557,7 +288,6 @@ export default function ArtisanRequestsPage() {
             )}
           </Modal>
 
-          {/* Filter Tabs */}
           <div
             className="flex overflow-x-auto border-b border-line pb-px gap-2"
             role="tablist"
@@ -586,14 +316,14 @@ export default function ArtisanRequestsPage() {
 
           {loading ? (
             <LoadingState label="Loading incoming requests…" />
-          ) : requests.length === 0 ? (
+          ) : filteredRequests.length === 0 ? (
             <EmptyState
               icon={<ClipboardIcon size={22} />}
-              title="No service requests found"
+              title="No incoming requests found"
               description={
                 activeTab === 'all'
                   ? 'You have not received any service requests yet. Keep your services and profile details up to date.'
-                  : `No requests with status "${activeTab.replace('_', ' ')}".`
+                  : 'No requests match the selected filter.'
               }
               actionLabel={activeTab === 'all' ? 'Manage Services' : 'Show All Requests'}
               actionHref={activeTab === 'all' ? '/artisan/services' : undefined}
@@ -601,86 +331,92 @@ export default function ArtisanRequestsPage() {
             />
           ) : (
             <div className="space-y-4">
-              {requests.map((r) => {
+              {filteredRequests.map((r) => {
                 const customerName = r.customer
-                  ? `${r.customer.first_name} ${r.customer.last_name}`.trim()
+                  ? formatFullName(r.customer.first_name, r.customer.last_name)
                   : 'Customer';
                 const initials = getInitials(customerName);
+                const refNum = r.reference_number ?? `REQ-HNG-${r.id.slice(-4).toUpperCase()}`;
+                const badgeStatus = getArtisanNegotiationBadge(r);
                 const isPending = r.status === 'pending';
                 const isAccepted = r.status === 'accepted';
                 const isInProgress = r.status === 'in_progress';
                 const isCompleted = r.status === 'completed';
+                const isLocked = Boolean(r.final_agreement?.locked);
                 const isUpdating = updatingId === r.id;
-                const customQuote = sentQuotes[r.id]?.[0];
+                const customerSentCounter = r.negotiation_status === 'counteroffer_sent';
 
                 return (
                   <Card key={r.id} padding="md" className="space-y-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <StatusBadge
-                            status={r.status}
-                            label={STATUS_LABELS[r.status]}
-                            size="sm"
-                          />
+                          <span className="rounded-md border border-line bg-canvas px-2 py-0.5 font-mono text-[11px] font-semibold text-ink">
+                            {refNum}
+                          </span>
+                          <StatusBadge status={badgeStatus} size="sm" />
                           {r.service && (
                             <Badge variant="neutral" size="sm">
                               {r.service.name}
                             </Badge>
                           )}
-                          {customQuote && (
-                            <Badge variant="info" size="sm">
-                              Quote Sent: {formatNgn(customQuote.amount_ngn)}
-                            </Badge>
-                          )}
-                          <span className="text-xs text-ink-muted">
-                            {new Date(r.created_at).toLocaleDateString('en-NG', {
-                              month: 'short',
-                              day: 'numeric',
-                              year: 'numeric',
-                            })}
-                          </span>
                         </div>
                         <h2 className="text-base font-semibold text-ink">{r.title}</h2>
                       </div>
 
-                      {r.estimated_price != null && (
-                        <div className="text-left sm:text-right">
-                          <span className="text-xs text-ink-muted">Customer Budget</span>
-                          <p className="text-base font-bold text-ink tabular-nums">
-                            {formatNgn(Number(r.estimated_price))}
+                      <div className="flex flex-wrap gap-5 text-left sm:text-right">
+                        {r.initial_budget_ngn != null && (
+                          <div>
+                            <span className="text-[11px] text-ink-muted block">Customer Budget</span>
+                            <p className="text-sm font-semibold text-ink-secondary tabular-nums">
+                              {formatNgn(Number(r.initial_budget_ngn))}
+                            </p>
+                          </div>
+                        )}
+                        <div>
+                          <span className="text-[11px] text-ink-muted block">
+                            {isLocked ? 'Agreed Price' : 'Active Offer'}
+                          </span>
+                          <p className="text-base font-bold text-brand tabular-nums">
+                            {isLocked && r.final_agreement
+                              ? formatNgn(r.final_agreement.agreed_amount_ngn)
+                              : r.current_offer
+                                ? formatNgn(r.current_offer.amount_ngn)
+                                : r.estimated_price != null
+                                  ? formatNgn(Number(r.estimated_price))
+                                  : 'No quote yet'}
                           </p>
                         </div>
-                      )}
+                      </div>
                     </div>
 
-                    <div className="rounded-xl border border-line bg-canvas p-3.5">
-                      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                        Job Description
-                      </p>
-                      <p className="whitespace-pre-line text-sm text-ink-secondary leading-relaxed">
-                        {r.description}
-                      </p>
-                    </div>
+                    <p className="text-sm text-ink-secondary leading-relaxed line-clamp-2">
+                      {r.description}
+                    </p>
 
-                    <div className="grid grid-cols-1 gap-2.5 text-xs text-ink-secondary sm:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-2.5 border-t border-line pt-3 text-xs text-ink-secondary sm:grid-cols-3">
                       <span className="flex items-center gap-1.5">
                         <MapPinIcon size={14} className="shrink-0 text-brand" />
                         <span className="truncate">{r.location}</span>
                       </span>
-                      <span className="text-ink-muted">
+                      <span className="flex items-center gap-1.5 text-ink-muted tabular-nums">
+                        <CalendarIcon size={14} className="shrink-0 text-brand" />
                         {r.preferred_date
-                          ? `Date: ${new Date(r.preferred_date).toLocaleDateString('en-NG', {
+                          ? new Date(r.preferred_date).toLocaleDateString('en-NG', {
                               weekday: 'short',
                               month: 'short',
                               day: 'numeric',
-                            })}`
-                          : 'Date: Flexible'}
+                            })
+                          : 'Flexible'}
+                        {r.preferred_time ? ` · ${r.preferred_time.slice(0, 5)}` : ''}
                       </span>
-                      <span className="text-ink-muted">
-                        {r.preferred_time
-                          ? `Time: ${r.preferred_time.slice(0, 5)}`
-                          : 'Time: Flexible'}
+                      <span className="flex items-center gap-1.5 text-ink-muted tabular-nums">
+                        <ClockIcon size={14} className="shrink-0 text-brand" />
+                        Activity:{' '}
+                        {new Date(r.last_activity_at ?? r.updated_at ?? r.created_at).toLocaleDateString(
+                          'en-NG',
+                          { month: 'short', day: 'numeric', year: 'numeric' }
+                        )}
                       </span>
                     </div>
 
@@ -694,61 +430,47 @@ export default function ArtisanRequestsPage() {
                         </div>
                         <div>
                           <p className="text-xs font-semibold text-ink">{customerName}</p>
-                          {r.customer?.phone && (
-                            <a
-                              href={`tel:${r.customer.phone}`}
-                              className="mt-0.5 inline-block text-xs font-medium text-brand hover:underline"
-                            >
-                              {r.customer.phone}
-                            </a>
-                          )}
+                          <p className="text-[11px] text-ink-muted tabular-nums">
+                            {(r.offers_count ?? 0)} offer{(r.offers_count ?? 0) === 1 ? '' : 's'} ·{' '}
+                            {(r.messages_count ?? 0)} message{(r.messages_count ?? 0) === 1 ? '' : 's'}
+                          </p>
                         </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
                         <Button
                           type="button"
-                          variant="outline"
+                          variant={customerSentCounter ? 'primary' : 'outline'}
                           size="sm"
                           leftIcon={<MessageSquareIcon size={13} />}
-                          onClick={() => setDetailTarget(r)}
+                          onClick={() => setWorkspaceRequestId(r.id)}
                         >
-                          Messages &amp; Details
+                          {customerSentCounter ? 'Review Counteroffer' : 'Open Negotiation'}
                         </Button>
 
-                        {(isPending || isAccepted) && (
+                        {(isPending || isAccepted) && !isLocked && (
                           <Button
                             type="button"
                             variant="secondary"
                             size="sm"
                             leftIcon={<FileTextIcon size={13} />}
-                            onClick={() => openQuoteModal(r)}
+                            onClick={() => setQuoteTarget(r)}
                           >
-                            {customQuote ? 'Revise Quote' : 'Send Quote'}
+                            {r.current_offer ? 'Send Revised Quote' : 'Submit Quotation'}
                           </Button>
                         )}
 
-                        {isPending && (
-                          <>
-                            <Button
-                              type="button"
-                              size="sm"
-                              loading={isUpdating}
-                              onClick={() => handleStatusChange(r.id, 'accepted')}
-                            >
-                              Accept
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={isUpdating}
-                              onClick={() => handleStatusChange(r.id, 'rejected')}
-                              className="text-status-error border-status-error-border hover:bg-status-error-bg"
-                            >
-                              Decline
-                            </Button>
-                          </>
+                        {isPending && !isLocked && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isUpdating}
+                            onClick={() => handleStatusChange(r.id, 'rejected')}
+                            className="text-status-error border-status-error-border hover:bg-status-error-bg"
+                          >
+                            Decline
+                          </Button>
                         )}
 
                         {isAccepted && (
@@ -788,5 +510,22 @@ export default function ArtisanRequestsPage() {
         </div>
       )}
     </ArtisanDashboardLayout>
+  );
+}
+
+export default function ArtisanRequestsPage() {
+  return (
+    <Suspense
+      fallback={
+        <ArtisanDashboardLayout
+          title="Incoming Requests"
+          subtitle="Review requests, send formal quotations, and negotiate prices"
+        >
+          <LoadingState label="Loading incoming requests…" />
+        </ArtisanDashboardLayout>
+      }
+    >
+      <ArtisanRequestsContent />
+    </Suspense>
   );
 }

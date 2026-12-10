@@ -143,7 +143,7 @@ export default function AdminDisputesPage() {
   return (
     <AdminDashboardLayout
       title="Disputes"
-      subtitle="Review evidence and decide escrow outcomes"
+      subtitle="Review evidence and resolve service disputes"
     >
       {!authorized ? (
         <LoadingState label="Verifying moderation permissions…" />

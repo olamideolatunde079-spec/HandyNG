@@ -1,6 +1,19 @@
 import { api } from '@/lib/api';
 import type { RequestMessage } from '@/lib/mockStore';
-import type { DisputeRecord, RequestAttachment, RequestQuotation } from '@/types/marketplace';
+import type { PopulatedServiceRequest } from '@/services/requests';
+import type {
+  DisputeRecord,
+  RequestAttachment,
+  RequestFinalAgreement,
+  RequestQuotation,
+} from '@/types/marketplace';
+
+export interface NegotiationThreadPayload {
+  request: PopulatedServiceRequest;
+  offers: RequestQuotation[];
+  messages: RequestMessage[];
+  final_agreement: RequestFinalAgreement | null;
+}
 
 const DEMO_ATTACHMENTS: RequestAttachment[] = [
   {
@@ -47,6 +60,17 @@ export function getAttachmentsForRequest(): RequestAttachment[] {
   return DEMO_ATTACHMENTS.map((a) => ({ ...a }));
 }
 
+export async function fetchNegotiationThread(
+  token: string,
+  requestId: string
+): Promise<NegotiationThreadPayload> {
+  const res = await api.get<NegotiationThreadPayload>(
+    `/api/v1/requests/${encodeURIComponent(requestId)}/negotiation`,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  return res.data;
+}
+
 export async function fetchQuotationsForRequest(
   token: string,
   requestId: string
@@ -58,43 +82,91 @@ export async function fetchQuotationsForRequest(
   return res.data;
 }
 
+export interface SubmitQuotationInput {
+  request_id: string;
+  offer_type?: 'quotation' | 'counteroffer';
+  labour_cost_ngn?: number;
+  material_cost_ngn?: number;
+  transport_cost_ngn?: number;
+  other_charges_ngn?: number;
+  amount_ngn: number;
+  materials_included: boolean;
+  estimated_duration: string;
+  breakdown: string;
+  notes?: string;
+  terms_notes?: string;
+}
+
 export async function submitQuotation(
   token: string,
-  input: {
-    request_id: string;
-    amount_ngn: number;
-    materials_included: boolean;
-    estimated_duration: string;
-    breakdown: string;
-    notes?: string;
-  }
+  input: SubmitQuotationInput
 ): Promise<{ ok: true; quotation: RequestQuotation; message: string }> {
   const res = await api.post<RequestQuotation>(
     `/api/v1/requests/${encodeURIComponent(input.request_id)}/quotations`,
-    input,
+    { ...input, offer_type: input.offer_type ?? 'quotation' },
     { headers: { Authorization: `Bearer ${token}` } }
   );
   return {
     ok: true,
     quotation: res.data,
-    message: res.message || 'Quotation sent to customer.',
+    message: res.message || 'Quotation sent.',
+  };
+}
+
+export async function submitCounteroffer(
+  token: string,
+  input: {
+    request_id: string;
+    amount_ngn: number;
+    breakdown: string;
+    estimated_duration?: string;
+    notes?: string;
+  }
+): Promise<{ ok: true; quotation: RequestQuotation; message: string }> {
+  const res = await api.post<RequestQuotation>(
+    `/api/v1/requests/${encodeURIComponent(input.request_id)}/quotations`,
+    {
+      request_id: input.request_id,
+      offer_type: 'counteroffer',
+      amount_ngn: input.amount_ngn,
+      materials_included: true,
+      estimated_duration: input.estimated_duration || 'As discussed',
+      breakdown: input.breakdown,
+      notes: input.notes,
+    },
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  return {
+    ok: true,
+    quotation: res.data,
+    message: res.message || 'Counteroffer submitted.',
   };
 }
 
 export async function respondToQuotation(
   token: string,
   quotationId: string,
-  decision: 'accepted' | 'declined'
-): Promise<{ ok: true; quotation: RequestQuotation; message: string }> {
-  const res = await api.patch<RequestQuotation>(
+  decision: 'accepted' | 'rejected' | 'declined' | 'confirm_final',
+  responseNote?: string
+): Promise<{
+  ok: true;
+  quotation: RequestQuotation;
+  final_agreement: RequestFinalAgreement | null;
+  message: string;
+}> {
+  const res = await api.patch<{
+    quotation: RequestQuotation;
+    final_agreement: RequestFinalAgreement | null;
+  }>(
     `/api/v1/quotations/${encodeURIComponent(quotationId)}`,
-    { status: decision },
+    { status: decision, ...(responseNote ? { response_note: responseNote } : {}) },
     { headers: { Authorization: `Bearer ${token}` } }
   );
   return {
     ok: true,
-    quotation: res.data,
-    message: res.message || `Quotation ${decision}.`,
+    quotation: res.data.quotation,
+    final_agreement: res.data.final_agreement ?? null,
+    message: res.message || `Offer ${decision}.`,
   };
 }
 

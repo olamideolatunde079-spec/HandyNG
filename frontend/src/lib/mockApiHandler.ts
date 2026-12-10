@@ -31,7 +31,12 @@ interface ParsedUser {
 }
 
 import { CapabilityId, deriveCapabilitiesFromProfile } from '@/types/capabilities';
-import type { RequestQuotation } from '@/types/marketplace';
+import type {
+  NegotiationStatus,
+  NotificationItem,
+  RequestFinalAgreement,
+  RequestQuotation,
+} from '@/types/marketplace';
 import {
   AdPlacementType,
   AdvertisementRequest,
@@ -39,6 +44,100 @@ import {
   BusinessPlanId,
   BusinessProfile,
 } from '@/types/opportunities';
+import type { ServiceRequest } from '@/types/database';
+import type { RequestNegotiationMeta } from './mockStore';
+
+function formatNaira(amount: number): string {
+  return `₦${Number(amount).toLocaleString('en-NG')}`;
+}
+
+function getOrInitRequestMeta(
+  db: ReturnType<typeof getMockDb>,
+  reqItem: ServiceRequest
+): RequestNegotiationMeta {
+  if (!db.requestMeta[reqItem.id]) {
+    const suffix = reqItem.id.replace(/[^a-zA-Z0-9]/g, '').slice(-4).toUpperCase() || '0001';
+    let initialStatus: NegotiationStatus = 'awaiting_artisan_response';
+    if (reqItem.status === 'cancelled') initialStatus = 'cancelled';
+    else if (reqItem.status === 'rejected') initialStatus = 'rejected';
+    else if (reqItem.status === 'accepted') initialStatus = 'awaiting_payment';
+    else if (reqItem.status === 'in_progress' || reqItem.status === 'completed') {
+      initialStatus = 'accepted';
+    }
+    db.requestMeta[reqItem.id] = {
+      reference_number: `REQ-HNG-2026-${suffix}`,
+      initial_budget_ngn: reqItem.estimated_price,
+      negotiation_status: initialStatus,
+      last_activity_at: reqItem.updated_at || reqItem.created_at,
+      final_agreement: null,
+    };
+  }
+  return db.requestMeta[reqItem.id];
+}
+
+function pushNegotiationNotification(
+  db: ReturnType<typeof getMockDb>,
+  input: Omit<NotificationItem, 'id' | 'created_at' | 'read'>
+) {
+  db.notifications.unshift({
+    id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    read: false,
+    created_at: new Date().toISOString(),
+    ...input,
+  });
+}
+
+function buildPopulatedRequest(db: ReturnType<typeof getMockDb>, r: ServiceRequest) {
+  const srv = r.service_id ? db.services.find((s) => s.id === r.service_id) : null;
+  const art = db.artisanProfiles.find((a) => a.id === r.artisan_id);
+  const artProf = art ? db.profiles.find((p) => p.user_id === art.user_id) : null;
+  const custProf = db.profiles.find((p) => p.user_id === r.customer_id);
+  const meta = getOrInitRequestMeta(db, r);
+  const reqOffers = db.quotations
+    .filter((q) => q.request_id === r.id)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const reqMessages = db.messages.filter((m) => m.request_id === r.id);
+  const activeOffer = reqOffers.find((q) => q.status === 'pending') ?? reqOffers[0] ?? null;
+
+  return {
+    ...r,
+    reference_number: meta.reference_number,
+    initial_budget_ngn: meta.initial_budget_ngn,
+    negotiation_status: meta.negotiation_status,
+    last_activity_at: meta.last_activity_at,
+    final_agreement: meta.final_agreement,
+    current_offer: activeOffer,
+    offers_count: reqOffers.length,
+    messages_count: reqMessages.length,
+    service: srv ? { id: srv.id, name: srv.name, pricing_type: srv.pricing_type } : null,
+    artisan: art
+      ? {
+          id: art.id,
+          business_name: art.business_name,
+          verification_status: art.verification_status,
+          average_rating: art.average_rating,
+          user: artProf
+            ? {
+                first_name: artProf.first_name,
+                last_name: artProf.last_name,
+                avatar_url: artProf.avatar_url,
+                phone: artProf.phone,
+                city: artProf.city,
+                state: artProf.state,
+              }
+            : null,
+        }
+      : undefined,
+    customer: custProf
+      ? {
+          first_name: custProf.first_name,
+          last_name: custProf.last_name,
+          avatar_url: custProf.avatar_url,
+          phone: custProf.phone,
+        }
+      : null,
+  };
+}
 
 function computeBusinessQuotaState(
   business: BusinessProfile | null,
@@ -730,50 +829,24 @@ export function handleMockApiRequest(
         list = list.filter((r) => r.status === statusFilter);
       }
 
-      const populated = list.map((r) => {
-        const srv = r.service_id ? db.services.find((s) => s.id === r.service_id) : null;
-        const art = db.artisanProfiles.find((a) => a.id === r.artisan_id);
-        const artProf = art ? db.profiles.find((p) => p.user_id === art.user_id) : null;
-        const custProf = db.profiles.find((p) => p.user_id === r.customer_id);
-        return {
-          ...r,
-          service: srv ? { id: srv.id, name: srv.name, pricing_type: srv.pricing_type } : null,
-          artisan: art
-            ? {
-                id: art.id,
-                business_name: art.business_name,
-                verification_status: art.verification_status,
-                average_rating: art.average_rating,
-                user: artProf
-                  ? {
-                      first_name: artProf.first_name,
-                      last_name: artProf.last_name,
-                      avatar_url: artProf.avatar_url,
-                      phone: artProf.phone,
-                      city: artProf.city,
-                      state: artProf.state,
-                    }
-                  : null,
-              }
-            : undefined,
-          customer: custProf
-            ? {
-                first_name: custProf.first_name,
-                last_name: custProf.last_name,
-                avatar_url: custProf.avatar_url,
-                phone: custProf.phone,
-              }
-            : null,
-        };
-      });
+      const populated = list
+        .map((r) => buildPopulatedRequest(db, r))
+        .sort((a, b) => b.last_activity_at.localeCompare(a.last_activity_at));
 
       return ok(populated);
     }
 
     if (upperMethod === 'POST') {
       const now = new Date().toISOString();
-      const created = {
-        id: `req-${Date.now()}`,
+      const id = `req-${Date.now()}`;
+      const refNum = `REQ-HNG-2026-${String(Math.floor(100 + Math.random() * 900))}`;
+      const initialBudget =
+        typeof body.estimated_price === 'number' && body.estimated_price > 0
+          ? body.estimated_price
+          : null;
+
+      const created: ServiceRequest = {
+        id,
         customer_id: user.id,
         artisan_id: String(body.artisan_id ?? ''),
         service_id: body.service_id ? String(body.service_id) : null,
@@ -783,16 +856,58 @@ export function handleMockApiRequest(
         preferred_date: body.preferred_date ? String(body.preferred_date) : null,
         preferred_time: body.preferred_time ? String(body.preferred_time) : null,
         status: 'pending' as RequestStatus,
-        estimated_price: typeof body.estimated_price === 'number' ? body.estimated_price : null,
+        estimated_price: initialBudget,
         created_at: now,
         updated_at: now,
       };
       db.requests.unshift(created);
-      return ok(created, 'Service request created', 201);
+      db.requestMeta[id] = {
+        reference_number: refNum,
+        initial_budget_ngn: initialBudget,
+        negotiation_status: 'awaiting_artisan_response',
+        last_activity_at: now,
+        final_agreement: null,
+      };
+
+      const customerDisplay = `${user.first_name} ${user.last_name}`.trim() || 'A customer';
+      pushNegotiationNotification(db, {
+        scope: 'provider',
+        title: `New service request (${refNum})`,
+        description: `${customerDisplay} requested "${created.title}"${initialBudget ? ` with budget ${formatNaira(initialBudget)}` : ''}.`,
+        category: 'request',
+        href: `/artisan/requests?request_id=${id}`,
+        is_demonstration: false,
+      });
+
+      return ok(buildPopulatedRequest(db, created), 'Service request created', 201);
     }
   }
 
-  // ── Request Quotations & Messages ────────────────────────────
+  // ── Full Negotiation Thread (Unified Request + Offers + Messages + Agreement) ──
+  if (path.startsWith('/requests/') && path.endsWith('/negotiation') && upperMethod === 'GET') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    const reqId = path.slice('/requests/'.length, -'/negotiation'.length);
+    const reqItem = db.requests.find((r) => r.id === reqId);
+    if (!reqItem) return fail(404, 'NOT_FOUND', 'Request not found');
+
+    const meta = getOrInitRequestMeta(db, reqItem);
+    const offers = db.quotations
+      .filter((q) => q.request_id === reqId)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const messages = db.messages
+      .filter((m) => m.request_id === reqId)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
+
+    return ok({
+      request: buildPopulatedRequest(db, reqItem),
+      offers,
+      messages,
+      final_agreement: meta.final_agreement,
+    });
+  }
+
+  // ── Request Quotations & Counteroffers ───────────────────────
   if (path.startsWith('/requests/') && path.endsWith('/quotations')) {
     const user = resolveUserFromAuth(authHeader);
     if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
@@ -808,28 +923,126 @@ export function handleMockApiRequest(
     }
 
     if (upperMethod === 'POST') {
-      const now = new Date().toISOString();
-      const amount = Number(body.amount_ngn ?? 0);
-      if (!amount || amount <= 0) {
-        return fail(400, 'BAD_REQUEST', 'Quotation amount must be greater than zero');
+      const meta = getOrInitRequestMeta(db, reqItem);
+      if (reqItem.status === 'cancelled' || reqItem.status === 'rejected') {
+        return fail(400, 'BAD_REQUEST', 'Cannot submit offers on a cancelled or declined request');
       }
+      if (meta.final_agreement?.locked && !body.reopen_agreement) {
+        return fail(
+          409,
+          'AGREEMENT_LOCKED',
+          'Final price is already mutually agreed and locked. Both parties must confirm any new agreement.'
+        );
+      }
+
+      const art = db.artisanProfiles.find((a) => a.id === reqItem.artisan_id);
+      const isProvider = art?.user_id === user.id;
+      const offerType: 'quotation' | 'counteroffer' =
+        body.offer_type === 'counteroffer' || !isProvider ? 'counteroffer' : 'quotation';
+      const authorRole: 'customer' | 'provider' = isProvider ? 'provider' : 'customer';
+
+      const labour = Math.max(0, Number(body.labour_cost_ngn ?? 0) || 0);
+      const material = Math.max(0, Number(body.material_cost_ngn ?? 0) || 0);
+      const transport = Math.max(0, Number(body.transport_cost_ngn ?? 0) || 0);
+      const other = Math.max(0, Number(body.other_charges_ngn ?? 0) || 0);
+      const computedSum = labour + material + transport + other;
+      const amount = Number(body.amount_ngn ?? computedSum ?? 0);
+
+      if (!amount || amount <= 0 || Number.isNaN(amount)) {
+        return fail(400, 'BAD_REQUEST', 'Offer amount must be greater than zero');
+      }
+
+      const now = new Date().toISOString();
+
+      // Enforce only ONE active pending offer at a time while preserving immutable history
+      db.quotations.forEach((existing) => {
+        if (existing.request_id === reqId && existing.status === 'pending') {
+          existing.status = 'superseded';
+          existing.responded_at = now;
+          existing.response_note = `Superseded by ${authorRole === 'provider' ? 'artisan' : 'customer'} ${offerType} (${formatNaira(amount)}).`;
+          existing.updated_at = now;
+        }
+      });
+
+      const authorDisplay = isProvider
+        ? art?.business_name || `${user.first_name} ${user.last_name}`.trim()
+        : `${user.first_name} ${user.last_name}`.trim();
+
       const created: RequestQuotation = {
         id: `qt-${Date.now()}`,
         request_id: reqId,
         artisan_id: reqItem.artisan_id,
+        offer_type: offerType,
+        author_role: authorRole,
+        author_name: authorDisplay,
+        labour_cost_ngn: labour,
+        material_cost_ngn: material,
+        transport_cost_ngn: transport,
+        other_charges_ngn: other,
         amount_ngn: amount,
-        materials_included: Boolean(body.materials_included),
+        materials_included: material > 0 ? true : Boolean(body.materials_included),
         estimated_duration: String(body.estimated_duration ?? 'Same day'),
-        breakdown: String(body.breakdown ?? 'Labour and inspection'),
+        breakdown: String(
+          body.breakdown ??
+            (offerType === 'counteroffer'
+              ? `Counteroffer of ${formatNaira(amount)}`
+              : 'Itemized labour and scope')
+        ),
         notes: body.notes ? String(body.notes) : null,
+        terms_notes: body.terms_notes ? String(body.terms_notes) : null,
+        response_note: null,
+        responded_at: null,
+        agreed_by_customer: authorRole === 'customer',
+        agreed_by_artisan: authorRole === 'provider',
         status: 'pending',
         created_at: now,
         updated_at: now,
       };
+
       db.quotations.unshift(created);
       reqItem.estimated_price = amount;
       reqItem.updated_at = now;
-      return ok(created, 'Quotation sent to customer', 201);
+      meta.last_activity_at = now;
+
+      if (offerType === 'quotation') {
+        meta.negotiation_status = 'quotation_received';
+        pushNegotiationNotification(db, {
+          scope: 'account',
+          title: `New quotation received — ${formatNaira(amount)}`,
+          description: `${authorDisplay} sent a formal quotation on "${reqItem.title}" (${meta.reference_number}).`,
+          category: 'quotation',
+          href: `/dashboard/requests?request_id=${reqId}`,
+          is_demonstration: false,
+        });
+      } else if (authorRole === 'customer') {
+        meta.negotiation_status = 'counteroffer_sent';
+        pushNegotiationNotification(db, {
+          scope: 'provider',
+          title: `New counteroffer received — ${formatNaira(amount)}`,
+          description: `${authorDisplay} sent a counteroffer on "${reqItem.title}" (${meta.reference_number}).`,
+          category: 'quotation',
+          href: `/artisan/requests?request_id=${reqId}`,
+          is_demonstration: false,
+        });
+      } else {
+        meta.negotiation_status = 'counteroffer_received';
+        pushNegotiationNotification(db, {
+          scope: 'account',
+          title: `Artisan counteroffer received — ${formatNaira(amount)}`,
+          description: `${authorDisplay} proposed ${formatNaira(amount)} on "${reqItem.title}" (${meta.reference_number}).`,
+          category: 'quotation',
+          href: `/dashboard/requests?request_id=${reqId}`,
+          is_demonstration: false,
+        });
+      }
+
+      return ok(
+        created,
+        offerType === 'quotation'
+          ? `Quotation (${formatNaira(amount)}) sent to customer.`
+          : `Counteroffer (${formatNaira(amount)}) submitted.`,
+        201
+      );
     }
   }
 
@@ -838,24 +1051,219 @@ export function handleMockApiRequest(
     if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
     const qId = path.slice('/quotations/'.length);
     const quote = db.quotations.find((q) => q.id === qId);
-    if (!quote) return fail(404, 'NOT_FOUND', 'Quotation not found');
+    if (!quote) return fail(404, 'NOT_FOUND', 'Quotation or counteroffer not found');
 
-    const decision = body.status === 'accepted' ? 'accepted' : 'declined';
+    const reqItem = db.requests.find((r) => r.id === quote.request_id);
+    if (!reqItem) return fail(404, 'NOT_FOUND', 'Service request not found');
+    const meta = getOrInitRequestMeta(db, reqItem);
+    const art = db.artisanProfiles.find((a) => a.id === reqItem.artisan_id);
+    const isProvider = art?.user_id === user.id;
+    const actorRole: 'customer' | 'provider' = isProvider ? 'provider' : 'customer';
+
+    const rawAction = String(body.status ?? '');
+    const responseNote = typeof body.response_note === 'string' && body.response_note.trim()
+      ? body.response_note.trim()
+      : null;
     const now = new Date().toISOString();
-    quote.status = decision;
-    quote.updated_at = now;
 
-    if (decision === 'accepted') {
-      const reqItem = db.requests.find((r) => r.id === quote.request_id);
-      if (reqItem) {
-        reqItem.estimated_price = quote.amount_ngn;
-        if (reqItem.status === 'pending') {
-          reqItem.status = 'accepted';
-        }
-        reqItem.updated_at = now;
+    if (rawAction === 'confirm_final') {
+      if (quote.status !== 'accepted') {
+        return fail(400, 'BAD_REQUEST', 'This offer must be accepted before final confirmation');
       }
+      quote.agreed_by_customer = true;
+      quote.agreed_by_artisan = true;
+      quote.updated_at = now;
+
+      const agreement: RequestFinalAgreement = {
+        request_id: reqItem.id,
+        quotation_id: quote.id,
+        agreed_amount_ngn: quote.amount_ngn,
+        labour_cost_ngn: quote.labour_cost_ngn ?? quote.amount_ngn,
+        material_cost_ngn: quote.material_cost_ngn ?? 0,
+        transport_cost_ngn: quote.transport_cost_ngn ?? 0,
+        other_charges_ngn: quote.other_charges_ngn ?? 0,
+        work_description: quote.breakdown,
+        estimated_duration: quote.estimated_duration,
+        terms_notes: quote.terms_notes ?? quote.notes ?? null,
+        agreed_by_customer: true,
+        agreed_by_artisan: true,
+        locked: true,
+        agreed_at: now,
+        payment_handoff_status: 'ready_for_payment',
+      };
+      meta.final_agreement = agreement;
+      meta.negotiation_status = 'awaiting_payment';
+      meta.last_activity_at = now;
+      reqItem.estimated_price = quote.amount_ngn;
+      if (reqItem.status === 'pending') reqItem.status = 'accepted';
+      reqItem.updated_at = now;
+
+      pushNegotiationNotification(db, {
+        scope: 'provider',
+        title: `Final price agreed — ${formatNaira(quote.amount_ngn)}`,
+        description: `Customer confirmed the final agreement for "${reqItem.title}" (${meta.reference_number}).`,
+        category: 'quotation',
+        href: `/artisan/requests?request_id=${reqItem.id}`,
+        is_demonstration: false,
+      });
+      pushNegotiationNotification(db, {
+        scope: 'account',
+        title: `Ready for Payment — ${formatNaira(quote.amount_ngn)}`,
+        description: `Final agreement locked for "${reqItem.title}" (${meta.reference_number}). Proceed to payment when ready.`,
+        category: 'payment',
+        href: `/dashboard/requests?request_id=${reqItem.id}`,
+        is_demonstration: false,
+      });
+
+      return ok(
+        { quotation: quote, final_agreement: agreement },
+        `Final price (${formatNaira(quote.amount_ngn)}) confirmed and locked. Ready for payment.`
+      );
     }
-    return ok(quote, `Quotation ${decision}`);
+
+    if (quote.status !== 'pending') {
+      return fail(409, 'OFFER_CLOSED', 'Only the active pending offer can be accepted or rejected');
+    }
+
+    if (quote.author_role && quote.author_role === actorRole) {
+      return fail(403, 'FORBIDDEN', 'You cannot accept or reject your own offer');
+    }
+
+    if (rawAction === 'declined' || rawAction === 'rejected') {
+      quote.status = 'rejected';
+      quote.response_note =
+        responseNote ??
+        `Rejected by ${actorRole === 'provider' ? 'artisan' : 'customer'}.`;
+      quote.responded_at = now;
+      quote.updated_at = now;
+      meta.negotiation_status = 'rejected';
+      meta.last_activity_at = now;
+      reqItem.updated_at = now;
+
+      pushNegotiationNotification(db, {
+        scope: actorRole === 'provider' ? 'account' : 'provider',
+        title: `${quote.offer_type === 'counteroffer' ? 'Counteroffer' : 'Quotation'} rejected (${formatNaira(quote.amount_ngn)})`,
+        description: `${actorRole === 'provider' ? 'Artisan' : 'Customer'} declined the ${formatNaira(quote.amount_ngn)} offer on "${reqItem.title}" (${meta.reference_number}).`,
+        category: 'quotation',
+        href: `${actorRole === 'provider' ? '/dashboard/requests' : '/artisan/requests'}?request_id=${reqItem.id}`,
+        is_demonstration: false,
+      });
+
+      return ok(
+        { quotation: quote, final_agreement: meta.final_agreement },
+        `${quote.offer_type === 'counteroffer' ? 'Counteroffer' : 'Quotation'} rejected.`
+      );
+    }
+
+    if (rawAction === 'accepted') {
+      quote.status = 'accepted';
+      quote.responded_at = now;
+      quote.updated_at = now;
+
+      if (quote.offer_type === 'counteroffer' && actorRole === 'provider') {
+        // Explicit two-step mutual confirmation: artisan accepts customer's counteroffer -> awaiting customer's final confirmation
+        quote.agreed_by_artisan = true;
+        quote.agreed_by_customer = false;
+        quote.response_note =
+          responseNote ??
+          `Artisan accepted customer's ${formatNaira(quote.amount_ngn)} counteroffer — awaiting customer's final confirmation.`;
+
+        const pendingAgreement: RequestFinalAgreement = {
+          request_id: reqItem.id,
+          quotation_id: quote.id,
+          agreed_amount_ngn: quote.amount_ngn,
+          labour_cost_ngn: quote.labour_cost_ngn ?? quote.amount_ngn,
+          material_cost_ngn: quote.material_cost_ngn ?? 0,
+          transport_cost_ngn: quote.transport_cost_ngn ?? 0,
+          other_charges_ngn: quote.other_charges_ngn ?? 0,
+          work_description: quote.breakdown,
+          estimated_duration: quote.estimated_duration,
+          terms_notes: quote.terms_notes ?? quote.notes ?? null,
+          agreed_by_customer: false,
+          agreed_by_artisan: true,
+          locked: false,
+          agreed_at: null,
+          payment_handoff_status: 'pending_confirmation',
+        };
+
+        meta.final_agreement = pendingAgreement;
+        meta.negotiation_status = 'awaiting_customer_response';
+        meta.last_activity_at = now;
+        reqItem.estimated_price = quote.amount_ngn;
+        reqItem.updated_at = now;
+
+        pushNegotiationNotification(db, {
+          scope: 'account',
+          title: `Counteroffer accepted — confirm ${formatNaira(quote.amount_ngn)}`,
+          description: `Artisan accepted your ${formatNaira(quote.amount_ngn)} counteroffer on "${reqItem.title}" (${meta.reference_number}). Confirm final agreement to lock price.`,
+          category: 'quotation',
+          href: `/dashboard/requests?request_id=${reqItem.id}`,
+          is_demonstration: false,
+        });
+
+        return ok(
+          { quotation: quote, final_agreement: pendingAgreement },
+          `Counteroffer accepted (${formatNaira(quote.amount_ngn)}) — awaiting customer's final confirmation.`
+        );
+      }
+
+      // Customer accepted artisan's quotation or artisan counteroffer -> mutual agreement complete & locked
+      quote.agreed_by_customer = true;
+      quote.agreed_by_artisan = true;
+      quote.response_note =
+        responseNote ?? `Accepted and mutually confirmed at ${formatNaira(quote.amount_ngn)}.`;
+
+      const lockedAgreement: RequestFinalAgreement = {
+        request_id: reqItem.id,
+        quotation_id: quote.id,
+        agreed_amount_ngn: quote.amount_ngn,
+        labour_cost_ngn: quote.labour_cost_ngn ?? quote.amount_ngn,
+        material_cost_ngn: quote.material_cost_ngn ?? 0,
+        transport_cost_ngn: quote.transport_cost_ngn ?? 0,
+        other_charges_ngn: quote.other_charges_ngn ?? 0,
+        work_description: quote.breakdown,
+        estimated_duration: quote.estimated_duration,
+        terms_notes: quote.terms_notes ?? quote.notes ?? null,
+        agreed_by_customer: true,
+        agreed_by_artisan: true,
+        locked: true,
+        agreed_at: now,
+        payment_handoff_status: 'ready_for_payment',
+      };
+
+      meta.final_agreement = lockedAgreement;
+      meta.negotiation_status = 'awaiting_payment';
+      meta.last_activity_at = now;
+      reqItem.estimated_price = quote.amount_ngn;
+      if (reqItem.status === 'pending') {
+        reqItem.status = 'accepted';
+      }
+      reqItem.updated_at = now;
+
+      pushNegotiationNotification(db, {
+        scope: 'provider',
+        title: `Final price agreed — ${formatNaira(quote.amount_ngn)}`,
+        description: `Customer accepted ${formatNaira(quote.amount_ngn)} for "${reqItem.title}" (${meta.reference_number}). Ready for payment.`,
+        category: 'quotation',
+        href: `/artisan/requests?request_id=${reqItem.id}`,
+        is_demonstration: false,
+      });
+      pushNegotiationNotification(db, {
+        scope: 'account',
+        title: `Quotation accepted — Ready for Payment`,
+        description: `Final agreement of ${formatNaira(quote.amount_ngn)} locked for "${reqItem.title}" (${meta.reference_number}).`,
+        category: 'payment',
+        href: `/dashboard/requests?request_id=${reqItem.id}`,
+        is_demonstration: false,
+      });
+
+      return ok(
+        { quotation: quote, final_agreement: lockedAgreement },
+        `Quotation accepted (${formatNaira(quote.amount_ngn)}). Ready for payment.`
+      );
+    }
+
+    return fail(400, 'BAD_REQUEST', 'Unsupported quotation action');
   }
 
   if (path.startsWith('/requests/') && path.endsWith('/messages')) {
@@ -878,18 +1286,36 @@ export function handleMockApiRequest(
       const art = db.artisanProfiles.find((a) => a.id === reqItem.artisan_id);
       const isProvider = art?.user_id === user.id;
       const now = new Date().toISOString();
+      const senderName = isProvider
+        ? art?.business_name || `${user.first_name} ${user.last_name}`.trim()
+        : `${user.first_name} ${user.last_name}`.trim();
+
       const created = {
         id: `msg-${Date.now()}`,
         request_id: reqId,
         sender_id: user.id,
         sender_role: (isProvider ? 'provider' : 'customer') as 'customer' | 'provider',
-        sender_name: isProvider
-          ? art?.business_name || `${user.first_name} ${user.last_name}`.trim()
-          : `${user.first_name} ${user.last_name}`.trim(),
+        sender_name: senderName,
         body: text,
         created_at: now,
       };
       db.messages.push(created);
+
+      const meta = getOrInitRequestMeta(db, reqItem);
+      meta.last_activity_at = now;
+      reqItem.updated_at = now;
+
+      pushNegotiationNotification(db, {
+        scope: isProvider ? 'account' : 'provider',
+        title: isProvider
+          ? `New message from ${senderName}`
+          : `New customer message from ${senderName}`,
+        description: `${meta.reference_number}: "${text.slice(0, 90)}${text.length > 90 ? '…' : ''}"`,
+        category: 'request',
+        href: `${isProvider ? '/dashboard/requests' : '/artisan/requests'}?request_id=${reqId}`,
+        is_demonstration: false,
+      });
+
       return ok(created, 'Message sent', 201);
     }
   }
@@ -901,15 +1327,43 @@ export function handleMockApiRequest(
     const reqItem = db.requests.find((r) => r.id === id);
     if (!reqItem) return fail(404, 'NOT_FOUND', 'Request not found');
 
-    if (upperMethod === 'GET') return ok(reqItem);
+    if (upperMethod === 'GET') return ok(buildPopulatedRequest(db, reqItem));
     if (upperMethod === 'PATCH') {
-      if (body.status) reqItem.status = body.status as RequestStatus;
+      const meta = getOrInitRequestMeta(db, reqItem);
+      const now = new Date().toISOString();
+      if (body.status) {
+        reqItem.status = body.status as RequestStatus;
+        if (body.status === 'cancelled') {
+          meta.negotiation_status = 'cancelled';
+          pushNegotiationNotification(db, {
+            scope: 'provider',
+            title: `Request cancelled (${meta.reference_number})`,
+            description: `Customer cancelled "${reqItem.title}".`,
+            category: 'request',
+            href: `/artisan/requests?request_id=${id}`,
+            is_demonstration: false,
+          });
+        } else if (body.status === 'rejected') {
+          meta.negotiation_status = 'rejected';
+          pushNegotiationNotification(db, {
+            scope: 'account',
+            title: `Request declined (${meta.reference_number})`,
+            description: `The service provider declined "${reqItem.title}".`,
+            category: 'request',
+            href: `/dashboard/requests?request_id=${id}`,
+            is_demonstration: false,
+          });
+        } else if (body.status === 'accepted' && !meta.final_agreement?.locked) {
+          meta.negotiation_status = 'accepted';
+        }
+      }
       if ('estimated_price' in body) {
         reqItem.estimated_price =
           typeof body.estimated_price === 'number' ? body.estimated_price : null;
       }
-      reqItem.updated_at = new Date().toISOString();
-      return ok(reqItem, 'Request updated');
+      reqItem.updated_at = now;
+      meta.last_activity_at = now;
+      return ok(buildPopulatedRequest(db, reqItem), 'Request updated');
     }
   }
 
@@ -1456,6 +1910,70 @@ export function handleMockApiRequest(
     }
 
     return fail(400, 'BAD_REQUEST', 'Unsupported advertisement moderation action');
+  }
+
+  // ── Notifications ────────────────────────────────────────────
+  if (path === '/notifications' && upperMethod === 'GET') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    const scope = (params.get('scope') ?? 'account') as NotificationItem['scope'];
+    const items = db.notifications
+      .filter((n) => n.scope === scope)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    return ok(items);
+  }
+
+  if (path === '/notifications/read-all' && upperMethod === 'PATCH') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    const scope = body.scope as NotificationItem['scope'] | undefined;
+    db.notifications.forEach((n) => {
+      if (!scope || n.scope === scope) n.read = true;
+    });
+    return ok({ ok: true }, 'All notifications marked read');
+  }
+
+  if (path.startsWith('/notifications/') && path.endsWith('/read') && upperMethod === 'PATCH') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    const id = decodeURIComponent(
+      path.slice('/notifications/'.length, -'/read'.length)
+    );
+    const item = db.notifications.find((n) => n.id === id);
+    if (item) item.read = true;
+    return ok(item ?? null, 'Notification marked read');
+  }
+
+  // ── Admin Service Requests & Read-Only Negotiation Transcripts ──
+  if (path === '/admin/requests' && upperMethod === 'GET') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    if (user.role !== 'admin') return fail(403, 'FORBIDDEN', 'Admin access required');
+
+    const rows = db.requests.map((r) => buildPopulatedRequest(db, r));
+    return ok(rows);
+  }
+
+  if (path.startsWith('/admin/requests/') && upperMethod === 'GET') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    if (user.role !== 'admin') return fail(403, 'FORBIDDEN', 'Admin access required');
+    const id = decodeURIComponent(path.slice('/admin/requests/'.length));
+    const reqItem = db.requests.find((r) => r.id === id);
+    if (!reqItem) return fail(404, 'NOT_FOUND', 'Request not found');
+    const meta = getOrInitRequestMeta(db, reqItem);
+    const offers = db.quotations
+      .filter((q) => q.request_id === id)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const messages = db.messages
+      .filter((m) => m.request_id === id)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
+    return ok({
+      request: buildPopulatedRequest(db, reqItem),
+      offers,
+      messages,
+      final_agreement: meta.final_agreement,
+    });
   }
 
   return fail(404, 'NOT_FOUND', `Route not found: ${upperMethod} ${path}`);
