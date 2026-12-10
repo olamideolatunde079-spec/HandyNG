@@ -26,7 +26,6 @@ import {
   CheckCircleIcon,
   ClipboardIcon,
   ClockIcon,
-  CreditCardIcon,
   MapPinIcon,
   MessageSquareIcon,
   ShieldCheckIcon,
@@ -47,7 +46,7 @@ type RequestFilterTab =
   | 'awaiting_artisan_response'
   | 'quotation_received'
   | 'counteroffers'
-  | 'ready_for_payment'
+  | 'agreed'
   | 'in_progress'
   | 'completed'
   | 'cancelled';
@@ -57,7 +56,7 @@ const STATUS_TABS: Array<{ label: string; value: RequestFilterTab }> = [
   { label: 'Awaiting Quote', value: 'awaiting_artisan_response' },
   { label: 'Quotation Received', value: 'quotation_received' },
   { label: 'Counteroffers', value: 'counteroffers' },
-  { label: 'Ready for Payment', value: 'ready_for_payment' },
+  { label: 'Agreed · Direct Settlement', value: 'agreed' },
   { label: 'In Progress', value: 'in_progress' },
   { label: 'Completed', value: 'completed' },
   { label: 'Cancelled', value: 'cancelled' },
@@ -72,8 +71,8 @@ function getCustomerNegotiationBadge(
   if (r.status === 'rejected') return 'rejected';
   if (r.status === 'completed') return 'completed';
   if (r.status === 'in_progress') return 'in_progress';
-  if (r.final_agreement?.locked && r.final_agreement.payment_handoff_status === 'ready_for_payment') {
-    return 'ready_for_payment';
+  if (r.final_agreement?.locked && r.final_agreement.settlement_status === 'direct_settlement') {
+    return 'direct_settlement';
   }
   return r.negotiation_status ?? r.status;
 }
@@ -135,7 +134,7 @@ function CustomerRequestsContent() {
       }
       if (activeTab === 'completed') return r.status === 'completed';
       if (activeTab === 'in_progress') return r.status === 'in_progress';
-      if (activeTab === 'ready_for_payment') {
+      if (activeTab === 'agreed') {
         return (
           Boolean(r.final_agreement?.locked) &&
           r.status !== 'completed' &&
@@ -357,7 +356,7 @@ function CustomerRequestsContent() {
                 const currentOfferAmount = r.final_agreement?.locked
                   ? r.final_agreement.agreed_amount_ngn
                   : (r.current_offer?.amount_ngn ?? r.estimated_price);
-                const canPay =
+                const isDirectSettlementReady =
                   Boolean(r.final_agreement?.locked) &&
                   r.status !== 'completed' &&
                   r.status !== 'cancelled' &&
@@ -479,14 +478,10 @@ function CustomerRequestsContent() {
                             : 'Negotiate & Quotes'}
                         </Button>
 
-                        {canPay && r.final_agreement && (
-                          <Link
-                            href={`/dashboard/payments?request_id=${encodeURIComponent(r.id)}&amount=${r.final_agreement.agreed_amount_ngn}&title=${encodeURIComponent(r.title)}&ref=${encodeURIComponent(refNum)}&source=negotiation`}
-                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover transition-colors"
-                          >
-                            <CreditCardIcon size={13} />
-                            Proceed to Payment
-                          </Link>
+                        {isDirectSettlementReady && r.final_agreement && (
+                          <Badge variant="success" size="md" icon={<CheckCircleIcon size={13} />}>
+                            Agreed — Settle Directly ({formatNgn(r.final_agreement.agreed_amount_ngn)})
+                          </Badge>
                         )}
 
                         {canCancel && (

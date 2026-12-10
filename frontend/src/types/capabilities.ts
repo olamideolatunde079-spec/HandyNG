@@ -20,7 +20,6 @@ export interface CapabilityDefinition {
   description: string;
   highlights: string[];
   isDefault: boolean;
-  /** Whether backend routes for this capability's workspace currently exist. */
   workspaceAvailable: boolean;
   workspaceHref?: string;
   workspaceLabel?: string;
@@ -29,14 +28,14 @@ export interface CapabilityDefinition {
 export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   {
     id: 'find_services',
-    title: 'Find & hire artisans',
+    title: 'Find & contact artisans',
     shortTitle: 'Find Services',
     description:
-      'Browse verified service providers, send structured job requests, track work progress, and leave reviews.',
+      'Browse verified service providers, send structured enquiries, negotiate terms, and settle directly with artisans.',
     highlights: [
       'Included automatically on every HandyNG account',
-      'Send service requests across Jalingo, Taraba State & Nigeria',
-      'Track job progress and submit verified customer reviews',
+      'Send service enquiries across Jalingo, Taraba State & Nigeria',
+      'Negotiate scope directly and leave verified customer reviews',
     ],
     isDefault: true,
     workspaceAvailable: true,
@@ -48,59 +47,59 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
     title: 'Offer services',
     shortTitle: 'Offer Services',
     description:
-      'List your trade services, define coverage areas, complete identity verification, and receive customer job requests.',
+      'Publish trade services with a New Provider Trial or Artisan Subscription, verify your ID, and connect directly with customers.',
     highlights: [
-      'Publish services with fixed, starting-from, or negotiable pricing',
+      'Start with an eligible New Provider Trial or Basic / Featured plan',
       'Submit identity verification for the Verified Artisan badge',
-      'Accept, start, and complete incoming customer requests',
+      'Receive customer enquiries, negotiate quotes, and settle directly',
     ],
     isDefault: false,
     workspaceAvailable: true,
     workspaceHref: '/artisan/dashboard',
-    workspaceLabel: 'Open Service Provider Portal',
+    workspaceLabel: 'Open Provider Studio',
   },
   {
     id: 'find_employment',
     title: 'Find employment',
     shortTitle: 'Find Employment',
     description:
-      'Explore local job vacancies from employers and workshops and contact hiring businesses directly.',
+      'Build your skills profile, browse local job vacancies for free, optionally boost discoverability, and contact employers directly.',
     highlights: [
-      'Discover skilled trade and everyday job openings near you',
-      'Highlight your experience and trade background',
-      'Contact employers directly on published vacancies',
+      'Browse all published job vacancies and employers at zero cost',
+      'Create a skills profile and toggle employer discoverability',
+      'Optional visibility boosts to highlight your profile to hiring firms',
     ],
     isDefault: false,
     workspaceAvailable: true,
     workspaceHref: '/dashboard/jobs',
-    workspaceLabel: 'Explore Employment',
+    workspaceLabel: 'Open Job Seeker Workspace',
   },
   {
     id: 'hire_workers',
     title: 'Hire workers',
     shortTitle: 'Hire Workers',
     description:
-      'Submit job vacancies for HandyNG administrator review and connect with local workers across Taraba and Nigeria.',
+      'Publish job vacancies, browse discoverable skilled job seekers, and contact candidates directly across Taraba and Nigeria.',
     highlights: [
-      'Submit structured vacancy listings for admin review and publication',
-      'No formal incorporation required for individual or shop employers',
-      'Receive direct inquiries from interested job seekers',
+      'Submit standard or featured vacancies for review and publication',
+      'Discover skilled candidates by trade, LGA, and availability',
+      'Settle employment terms directly with candidates outside HandyNG',
     ],
     isDefault: false,
     workspaceAvailable: true,
     workspaceHref: '/dashboard/hire',
-    workspaceLabel: 'Open Hiring Workspace',
+    workspaceLabel: 'Open Employer Workspace',
   },
   {
     id: 'business',
-    title: 'Business participation',
+    title: 'Business participation & advertising',
     shortTitle: 'Business',
     description:
-      'Present your store, equipment supply business, or local enterprise and request administrator-managed advertisements.',
+      'Present your store, equipment supply business, or local enterprise and publish sponsored ads via online or manual payment.',
     highlights: [
-      'Showcase tool stores, building suppliers, or local enterprises',
-      'Reach artisans and customers across Jalingo and Nigeria',
-      'Submit sponsored listing requests for admin moderation',
+      'Showcase hardware stores, solar depots, or local enterprises',
+      'Preview your ad placement before submitting for moderation',
+      'Pay via online checkout or manual bank transfer verification',
     ],
     isDefault: false,
     workspaceAvailable: true,

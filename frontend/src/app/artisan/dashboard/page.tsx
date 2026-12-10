@@ -6,13 +6,13 @@ import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthToken } from '@/hooks/useAuthToken';
 import { ArtisanDashboardLayout } from '@/components/layout';
-import { Alert, Badge, Card, LoadingState, StatCard, StatusBadge, formatNgn } from '@/components/ui';
+import { Alert, Badge, Card, LoadingState, StatCard, StatusBadge } from '@/components/ui';
 import {
   ArrowRightIcon,
-  BanknoteIcon,
   BellIcon,
   CheckCircleIcon,
   ClipboardIcon,
+  CreditCardIcon,
   ExternalLinkIcon,
   MapPinIcon,
   ShieldCheckIcon,
@@ -21,9 +21,13 @@ import {
 import { fetchMyArtisanProfile, fetchMyServiceAreas } from '@/services/profile';
 import { fetchMyServices } from '@/services/artisanServices';
 import { fetchMyRequests, PopulatedServiceRequest } from '@/services/requests';
-import { getArtisanEarningsSummary } from '@/services/payments';
+import {
+  fetchMySubscriptionWorkspace,
+  resolveArtisanSubscriptionState,
+} from '@/services/monetization';
 import { getNotificationsForScope } from '@/services/notifications';
 import { ArtisanProfile, Service, ServiceArea } from '@/types/database';
+import type { ProviderSubscriptionRecord } from '@/types/marketplace';
 
 export default function ArtisanDashboardPage() {
   const { initialized } = useRequireAuth('artisan');
@@ -34,10 +38,12 @@ export default function ArtisanDashboardPage() {
   const [services, setServices] = useState<Service[]>([]);
   const [areas, setAreas] = useState<ServiceArea[]>([]);
   const [requests, setRequests] = useState<PopulatedServiceRequest[]>([]);
+  const [subscription, setSubscription] = useState<ProviderSubscriptionRecord | null>(null);
+  const [trialEligible, setTrialEligible] = useState(false);
+  const [listingViews, setListingViews] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const earningsSummary = getArtisanEarningsSummary();
   const unreadAlerts = getNotificationsForScope('provider').filter((n) => !n.read).length;
 
   useEffect(() => {
@@ -51,13 +57,19 @@ export default function ArtisanDashboardPage() {
       fetchMyServices(token).catch(() => [] as Service[]),
       fetchMyServiceAreas(token).catch(() => [] as ServiceArea[]),
       fetchMyRequests(token, undefined, 'provider').catch(() => [] as PopulatedServiceRequest[]),
+      fetchMySubscriptionWorkspace(token).catch(() => null),
     ])
-      .then(([ap, svcs, ars, reqs]) => {
+      .then(([ap, svcs, ars, reqs, subWs]) => {
         if (!active) return;
         setArtisanProfile(ap);
         setServices(svcs);
         setAreas(ars);
         setRequests(reqs);
+        if (subWs) {
+          setSubscription(subWs.current);
+          setTrialEligible(Boolean(subWs.trial_eligible));
+          setListingViews(subWs.analytics?.listing_views ?? 0);
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -109,10 +121,12 @@ export default function ArtisanDashboardPage() {
     (completionSteps.filter((step) => step.done).length / completionSteps.length) * 100
   );
 
+  const subState = resolveArtisanSubscriptionState(subscription);
+
   return (
     <ArtisanDashboardLayout
       title={profile ? `Welcome, ${profile.first_name}` : 'Provider Studio'}
-      subtitle="Requests, quotations, services, and payouts"
+      subtitle="Requests, direct settlement, services, and subscriptions (0% job commission)"
       headerActions={
         artisanProfile ? (
           <Link
@@ -130,6 +144,44 @@ export default function ArtisanDashboardPage() {
       ) : (
         <div className="space-y-6">
           {error && <Alert variant="error">{error}</Alert>}
+
+          {/* Subscription & Trial Status Callout */}
+          {(!subState.isDiscoveryEligible || subState.subscriptionStatus === 'expiring_soon' || trialEligible) && (
+            <Card padding="md" className="border-brand-border bg-brand-subtle/30">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-brand border border-brand-border">
+                    <CreditCardIcon size={18} />
+                  </span>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-sm font-semibold text-ink">
+                        {trialEligible && !subscription
+                          ? '1-Month Free Provider Trial Available'
+                          : subscription?.plan_name ?? 'Provider Subscription'}
+                      </h2>
+                      <StatusBadge status={subState.subscriptionStatus} size="sm" />
+                      <StatusBadge status={subState.visibilityStatus} size="sm" />
+                    </div>
+                    <p className="mt-0.5 text-xs text-ink-secondary">
+                      {!subState.isDiscoveryEligible
+                        ? 'Your services are hidden from public search until your trial or plan is active. All your data stays saved.'
+                        : subState.subscriptionStatus === 'expiring_soon'
+                          ? `Plan expires in ${subState.daysRemaining} day(s). Renew early to stay visible.`
+                          : 'Activate your 30-day free trial and keep 100% of direct customer settlements.'}
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/artisan/subscription"
+                  className="inline-flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors"
+                >
+                  <span>Manage Plan</span>
+                  <ArrowRightIcon size={14} />
+                </Link>
+              </div>
+            </Card>
+          )}
 
           {/* Verification Callout */}
           {artisanProfile && artisanProfile.verification_status !== 'verified' && (
@@ -219,10 +271,14 @@ export default function ArtisanDashboardPage() {
               icon={<CheckCircleIcon size={20} />}
             />
             <StatCard
-              label="Completed Earnings"
-              value={formatNgn(earningsSummary.completedEarningsNgn)}
-              helper={`${formatNgn(earningsSummary.pendingSettlementNgn)} pending settlement`}
-              icon={<BanknoteIcon size={20} />}
+              label="Plan & Visibility"
+              value={subscription?.plan_name ?? 'No Plan'}
+              helper={
+                subState.isDiscoveryEligible
+                  ? `${listingViews} listing views · 0% job fee`
+                  : 'Hidden until plan activated'
+              }
+              icon={<CreditCardIcon size={20} />}
             />
             <StatCard
               label="Customer Rating"
@@ -344,10 +400,10 @@ export default function ArtisanDashboardPage() {
                   My Services
                 </Link>
                 <Link
-                  href="/artisan/profile"
+                  href="/artisan/subscription"
                   className="inline-flex min-h-[36px] items-center justify-center rounded-xl border border-line-strong bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-canvas transition-colors"
                 >
-                  Edit Profile
+                  Subscriptions
                 </Link>
               </div>
             </Card>

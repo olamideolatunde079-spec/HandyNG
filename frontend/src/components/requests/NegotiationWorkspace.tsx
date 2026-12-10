@@ -19,7 +19,6 @@ import {
   CalendarIcon,
   CheckCircleIcon,
   ClockIcon,
-  CreditCardIcon,
   FileTextIcon,
   HistoryIcon,
   LockIcon,
@@ -76,10 +75,10 @@ function getEffectiveNegotiationBadge(
   request: PopulatedServiceRequest,
   finalAgreement: RequestFinalAgreement | null
 ): MarketplaceStatus {
-  if (finalAgreement?.locked && finalAgreement.payment_handoff_status === 'ready_for_payment') {
+  if (finalAgreement?.locked && finalAgreement.settlement_status === 'direct_settlement') {
     if (request.status === 'completed') return 'completed';
     if (request.status === 'in_progress') return 'in_progress';
-    return 'ready_for_payment';
+    return 'direct_settlement';
   }
   if (request.negotiation_status) return request.negotiation_status;
   return request.status;
@@ -184,7 +183,7 @@ export default function NegotiationWorkspace({
 
   const awaitingCustomerFinalConfirmOffer = useMemo(() => {
     if (!finalAgreement || finalAgreement.locked) return null;
-    if (finalAgreement.payment_handoff_status !== 'pending_confirmation') return null;
+    if (finalAgreement.settlement_status !== 'pending_confirmation') return null;
     return offers.find((o) => o.id === finalAgreement.quotation_id) ?? null;
   }, [finalAgreement, offers]);
 
@@ -851,7 +850,7 @@ export default function NegotiationWorkspace({
                       status={
                         request.status === 'completed'
                           ? 'completed'
-                          : 'ready_for_payment'
+                          : 'direct_settlement'
                       }
                       size="sm"
                     />
@@ -919,18 +918,15 @@ export default function NegotiationWorkspace({
                     </span>
                   </div>
 
-                  {role === 'customer' &&
-                    request.status !== 'completed' &&
-                    request.status !== 'cancelled' &&
-                    request.status !== 'rejected' && (
-                      <Link
-                        href={`/dashboard/payments?request_id=${encodeURIComponent(request.id)}&amount=${finalAgreement.agreed_amount_ngn}&title=${encodeURIComponent(request.title)}&ref=${encodeURIComponent(referenceNumber)}&source=negotiation`}
-                        className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors"
-                      >
-                        <CreditCardIcon size={14} />
-                        Proceed to Payment ({formatNgn(finalAgreement.agreed_amount_ngn)})
-                      </Link>
-                    )}
+                  <div className="rounded-xl border border-brand-border bg-brand-subtle/60 p-3 text-xs text-ink-secondary space-y-1.5">
+                    <p className="font-semibold text-ink">
+                      Agreed — Settle Directly ({formatNgn(finalAgreement.agreed_amount_ngn)})
+                    </p>
+                    <p className="leading-relaxed">
+                      Price is locked. Arrange and settle payment directly between customer and
+                      provider outside HandyNG—HandyNG charges 0% commission on customer jobs.
+                    </p>
+                  </div>
                 </div>
               )}
 

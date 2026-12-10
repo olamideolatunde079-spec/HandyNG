@@ -18,9 +18,10 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://handyng.local'),
   title: { default: 'HandyNG', template: '%s | HandyNG' },
   description:
-    'HandyNG — Connecting You to Trusted Hands. Find trusted local artisans in Jalingo, Taraba State and across Nigeria.',
+    'Connecting You to Trusted Hands — Local services and artisan marketplace in Jalingo, Taraba State and across Nigeria.',
   keywords: ['artisan', 'Taraba', 'Jalingo', 'Nigeria', 'local services', 'handyman', 'plumber', 'electrician'],
   icons: {
     icon: '/assets/aistudio/HandyNGlogo_5741e3ef.png',
@@ -28,7 +29,8 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: 'HandyNG',
-    description: 'Connecting You to Trusted Hands in Taraba State and across Nigeria',
+    description:
+      'Connecting You to Trusted Hands — Local services and artisan marketplace in Jalingo, Taraba State and across Nigeria.',
     type: 'website',
     images: [
       {

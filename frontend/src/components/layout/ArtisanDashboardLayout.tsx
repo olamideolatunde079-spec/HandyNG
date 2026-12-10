@@ -4,10 +4,10 @@ import { ReactNode } from 'react';
 import Link from 'next/link';
 import DashboardShell, { DashboardNavItem } from './DashboardShell';
 import {
-  BanknoteIcon,
   BellIcon,
   BriefcaseIcon,
   ClipboardIcon,
+  CreditCardIcon,
   GridIcon,
   HomeIcon,
   ShieldCheckIcon,
@@ -38,10 +38,10 @@ const ARTISAN_SIDEBAR_NAV: DashboardNavItem[] = [
     section: 'Provider Studio',
   },
   {
-    href: '/artisan/earnings',
-    label: 'Earnings',
-    shortLabel: 'Earnings',
-    icon: <BanknoteIcon size={17} />,
+    href: '/artisan/subscription',
+    label: 'Subscriptions & Visibility',
+    shortLabel: 'Plan',
+    icon: <CreditCardIcon size={17} />,
     section: 'Provider Studio',
   },
   {

@@ -1,7 +1,8 @@
 import { api } from '@/lib/api';
 import type {
+  ArtisanSubscriptionStatus,
+  ArtisanVisibilityStatus,
   BillingCycle,
-  CommissionConfig,
   FeaturedPromoType,
   FeaturedPromotionRecord,
   MonetizationConfig,
@@ -20,41 +21,166 @@ import type {
 import type { EmploymentType, JobPublicationRequest } from '@/types/opportunities';
 
 export const REVENUE_STREAM_LABELS: Record<RevenueStreamId, string> = {
-  service_commission: 'Service Commissions',
-  job_publication: 'Job Publications',
+  artisan_subscription: 'Artisan Subscriptions',
+  artisan_promotion: 'Service Visibility & Promotions',
+  employer_vacancy: 'Employer Vacancy Fees',
+  featured_job: 'Featured Job Listings',
+  job_seeker_visibility: 'Job-Seeker Visibility',
   business_advertising: 'Business Advertising',
-  provider_subscription: 'Provider Subscriptions',
-  featured_promotion: 'Featured Promotions',
 };
 
 export const PAYMENT_PURPOSE_LABELS: Record<PaymentPurpose, string> = {
-  service_payment: 'Service Request Payment',
-  job_publication: 'Job Vacancy Publication',
+  provider_subscription: 'Artisan Subscription Plan',
+  featured_promotion: 'Service Visibility & Promotion',
+  job_publication: 'Employer Vacancy Publication',
   featured_job: 'Featured Job Upgrade',
+  job_seeker_visibility: 'Job-Seeker Visibility Boost',
   business_advertising: 'Business Advertising Package',
-  provider_subscription: 'Premium Provider Subscription',
-  featured_promotion: 'Featured Listing / Profile Promotion',
 };
 
+export function mapPurposeToRevenueStream(purpose: PaymentPurpose): RevenueStreamId {
+  switch (purpose) {
+    case 'provider_subscription':
+      return 'artisan_subscription';
+    case 'featured_promotion':
+      return 'artisan_promotion';
+    case 'job_publication':
+      return 'employer_vacancy';
+    case 'featured_job':
+      return 'featured_job';
+    case 'job_seeker_visibility':
+      return 'job_seeker_visibility';
+    case 'business_advertising':
+      return 'business_advertising';
+  }
+}
+
 export const DEFAULT_MONETIZATION_CONFIG: MonetizationConfig = {
-  commission: {
-    active: true,
-    default_rate_percent: 5,
-    min_commission_ngn: 200,
-    max_commission_ngn: 25000,
-    category_overrides: {
-      Plumbing: 5,
-      Electrical: 5,
-      Carpentry: 6,
-      'AC & Refrigeration': 6,
-      Tailoring: 5,
-      'Generator Repair': 6,
-    },
+  gateway: {
+    online_gateway_enabled: true,
+    gateway_provider_label: 'Online Checkout (Paystack / Flutterwave Pending Setup)',
+    manual_transfer_enabled: true,
+    manual_bank_name: 'Zenith Bank Plc',
+    manual_account_number: '1014829305',
+    manual_account_name: 'HandyNG Marketplace Technologies Ltd',
     gateway_fee_percent: 1.5,
     gateway_fixed_fee_ngn: 100,
     refund_policy: 'proportional',
     updated_at: '2026-02-20T08:00:00.000Z',
   },
+  rules: {
+    trial_enabled: true,
+    trial_duration_days: 30,
+    trial_eligible_new_providers_only: true,
+    pre_expiry_warning_days: 5,
+    hide_expired_artisan_listings: true,
+    preserve_expired_artisan_data: true,
+    require_verified_for_featured: true,
+    max_free_job_posts_per_employer: 1,
+    require_admin_review_before_job_publish: true,
+    require_admin_review_before_ad_publish: true,
+    updated_at: '2026-02-20T08:00:00.000Z',
+  },
+  subscription_plans: [
+    {
+      id: 'trial',
+      audience: 'artisan',
+      name: 'New Provider Trial',
+      tagline: 'One month free for eligible new service providers',
+      monthly_price_ngn: 0,
+      annual_price_ngn: 0,
+      duration_days: 30,
+      is_trial: true,
+      visibility_level: 'standard',
+      promotional_label: null,
+      max_active_services: 5,
+      active: true,
+      benefits: [
+        '1 month (30 days) free for eligible new providers',
+        'Publish eligible service listings with clear trial start & expiry dates',
+        'Standard discovery visibility & direct customer contact',
+        'Settle all customer jobs directly — zero HandyNG job commissions',
+      ],
+    },
+    {
+      id: 'basic',
+      audience: 'artisan',
+      name: 'Basic Provider',
+      tagline: 'Active service listings and standard marketplace discovery',
+      monthly_price_ngn: 1000,
+      annual_price_ngn: 10000,
+      duration_days: 30,
+      is_trial: false,
+      visibility_level: 'standard',
+      promotional_label: null,
+      max_active_services: 10,
+      active: true,
+      benefits: [
+        'Active service listings across Jalingo, Taraba & Nigeria',
+        'Standard discovery visibility in category & artisan search',
+        'Standard verified provider profile & customer reviews',
+        'Direct customer enquiries, negotiation, and offline settlement',
+      ],
+    },
+    {
+      id: 'featured',
+      audience: 'artisan',
+      name: 'Featured Provider',
+      tagline: 'Increased discovery visibility and featured placement',
+      monthly_price_ngn: 3000,
+      annual_price_ngn: 30000,
+      duration_days: 30,
+      is_trial: false,
+      visibility_level: 'featured',
+      promotional_label: 'Featured',
+      max_active_services: 25,
+      active: true,
+      benefits: [
+        'Priority placement above standard listings in relevant categories',
+        'Transparent Featured Provider badge on directory & profile cards',
+        'Expanded listing capacity & detailed listing analytics',
+        'Zero service commissions — keep 100% of your agreed job fee',
+      ],
+    },
+  ],
+  featured_promotions: [
+    {
+      id: 'promo-svc-7',
+      name: 'Category Service Boost (7 Days)',
+      promo_type: 'featured_service',
+      price_ngn: 1500,
+      duration_days: 7,
+      placement_label: 'Highlighted in Category Search',
+      requires_verified_artisan: true,
+      active: true,
+      description:
+        'Places one active service near the top of matching category searches with a Promoted label for 7 days. Increases exposure; customer enquiries depend on demand and profile quality.',
+    },
+    {
+      id: 'promo-art-14',
+      name: 'Taraba Directory Spotlight (14 Days)',
+      promo_type: 'featured_artisan',
+      price_ngn: 3000,
+      duration_days: 14,
+      placement_label: 'Artisans Directory Spotlight',
+      requires_verified_artisan: true,
+      active: true,
+      description:
+        'Highlights your active provider profile in your selected LGA and trade category for 14 days with a clear Promoted label.',
+    },
+    {
+      id: 'promo-cat-30',
+      name: 'Local Area Campaign (30 Days)',
+      promo_type: 'category_spotlight',
+      price_ngn: 5500,
+      duration_days: 30,
+      placement_label: 'Jalingo & Taraba Category Top Spot',
+      requires_verified_artisan: true,
+      active: true,
+      description:
+        'Full 30-day category and location visibility boost across Jalingo and surrounding Taraba LGAs for active providers.',
+    },
+  ],
   job_packages: [
     {
       id: 'basic',
@@ -67,9 +193,9 @@ export const DEFAULT_MONETIZATION_CONFIG: MonetizationConfig = {
       free_allowance_eligible: true,
       active: true,
       highlights: [
-        '14-day public job board listing after admin approval',
+        '14-day member job board listing after admin content review',
         'Direct applicant phone & walk-in instructions',
-        '100% free for job seekers to browse and contact',
+        '100% free for job seekers to browse and contact employers',
       ],
     },
     {
@@ -84,7 +210,7 @@ export const DEFAULT_MONETIZATION_CONFIG: MonetizationConfig = {
       active: true,
       highlights: [
         '30-day active placement across Taraba & Nigeria job search',
-        'Expiry alerts and instant renewal workflow',
+        'Published once payment & admin review are both confirmed',
         'Official employer invoice & payment receipt',
       ],
     },
@@ -99,9 +225,9 @@ export const DEFAULT_MONETIZATION_CONFIG: MonetizationConfig = {
       free_allowance_eligible: false,
       active: true,
       highlights: [
-        'Prominent Featured badge on public & dashboard job boards',
+        'Prominent Featured badge on authenticated job boards',
         'Pinned ahead of standard listings for 30 days',
-        'Included in category job alerts',
+        'Higher visibility in candidate searches',
       ],
     },
     {
@@ -117,58 +243,105 @@ export const DEFAULT_MONETIZATION_CONFIG: MonetizationConfig = {
       highlights: [
         '60-day extended run with priority moderation review',
         'Top Featured placement across Jalingo & regional feeds',
-        'Zero fees charged to job applicants',
+        'Direct candidate contact & invoice tracking',
+      ],
+    },
+  ],
+  job_seeker_packages: [
+    {
+      id: 'js_standard_free',
+      name: 'Standard Seeker Profile',
+      tagline: 'Free job browsing and standard employer discoverability',
+      price_ngn: 0,
+      duration_days: 365,
+      visibility_level: 'standard',
+      badge_label: null,
+      active: true,
+      benefits: [
+        'Browse all active job vacancies and employer contacts for free',
+        'Create a skills profile visible to employers when enabled',
+        'Apply or contact hiring workshops directly at no cost',
+      ],
+    },
+    {
+      id: 'js_featured_14',
+      name: 'Featured Candidate (14 Days)',
+      tagline: 'Optional visibility boost in employer candidate searches',
+      price_ngn: 1000,
+      duration_days: 14,
+      visibility_level: 'featured',
+      badge_label: 'Featured Candidate',
+      active: true,
+      benefits: [
+        'Priority placement when employers search discoverable candidates',
+        'Featured Candidate label on your skills profile for 14 days',
+        'Note: Increases profile visibility; employment depends on employer selection',
+      ],
+    },
+    {
+      id: 'js_featured_30',
+      name: 'Featured Candidate (30 Days)',
+      tagline: 'Extended 30-day priority visibility for active job seekers',
+      price_ngn: 1800,
+      duration_days: 30,
+      visibility_level: 'featured',
+      badge_label: 'Featured Candidate',
+      active: true,
+      benefits: [
+        '30-day priority placement across Taraba employer searches',
+        'Featured Candidate badge on your public-to-employers profile',
+        'No guarantee of job placement — settle employment terms directly',
       ],
     },
   ],
   ad_packages: [
     {
       id: 'starter',
-      name: 'Starter Storefront',
-      tagline: 'Entry visibility for local workshops and supply shops',
-      price_ngn: 10000,
-      duration_days: 14,
-      duration_label: '14 days',
-      post_limit: 2,
+      name: 'Basic Business Ad',
+      tagline: 'Monthly local storefront and trade supply visibility',
+      price_ngn: 7000,
+      duration_days: 30,
+      duration_label: '30 days',
+      post_limit: 3,
       visibility_tier: 'standard',
       visibility_rank: 1,
       visibility_label: 'Standard Directory Visibility',
       active: true,
       highlights: [
-        'Up to 2 sponsored ad posts per 14-day period',
-        'Standard placement in relevant service categories',
-        'Admin moderation review & Sponsored label',
+        'Up to 3 sponsored ad posts per 30-day period',
+        'Standard placement in relevant categories across Jalingo & Taraba',
+        'Supports online gateway checkout or manual transfer verification',
       ],
     },
     {
       id: 'growth',
       name: 'Featured Business',
-      tagline: 'Higher category placement and extended 30-day window',
-      price_ngn: 25000,
+      tagline: 'Higher category placement and extended store spotlight',
+      price_ngn: 15000,
       duration_days: 30,
       duration_label: '30 days',
-      post_limit: 5,
+      post_limit: 6,
       visibility_tier: 'featured',
       visibility_rank: 2,
       visibility_label: 'Featured Priority Placement',
       active: true,
       highlights: [
-        'Up to 5 sponsored ad posts per 30-day period',
-        'Featured priority ranking above Starter listings',
+        'Up to 6 sponsored ad posts per 30-day period',
+        'Featured priority ranking above Basic listings',
         'Store spotlight badge & invoice history',
       ],
     },
     {
       id: 'spotlight',
       name: 'Top Spotlight Pro',
-      tagline: 'Maximum visibility across homepage and category feeds',
-      price_ngn: 50000,
+      tagline: 'Maximum placement across member discovery & category feeds',
+      price_ngn: 30000,
       duration_days: 30,
       duration_label: '30 days',
       post_limit: 12,
       visibility_tier: 'spotlight',
       visibility_rank: 3,
-      visibility_label: 'Top Homepage & Directory Spotlight',
+      visibility_label: 'Top Directory Spotlight',
       active: true,
       highlights: [
         'Up to 12 sponsored ad posts per 30-day period',
@@ -177,187 +350,117 @@ export const DEFAULT_MONETIZATION_CONFIG: MonetizationConfig = {
       ],
     },
   ],
-  subscription_plans: [
-    {
-      id: 'free',
-      audience: 'both',
-      name: 'Free Plan (Always Available)',
-      tagline: 'Essential marketplace tools at zero recurring cost',
-      monthly_price_ngn: 0,
-      annual_price_ngn: 0,
-      commission_still_applies: true,
-      active: true,
-      benefits: [
-        'Create provider profile & list core services for free',
-        'Receive customer service requests, chat & send quotations',
-        'Eligible for Admin ID Verification badge',
-        'Standard service commission applies on completed jobs',
-      ],
-    },
-    {
-      id: 'artisan_pro',
-      audience: 'artisan',
-      name: 'Provider Pro',
-      tagline: 'Enhanced portfolio, priority insights & promotional discount',
-      monthly_price_ngn: 3500,
-      annual_price_ngn: 35000,
-      commission_still_applies: true,
-      active: true,
-      benefits: [
-        'Up to 20 portfolio showcase items & extended coverage zones',
-        'Downloadable financial statements & quote response templates',
-        '20% discount credit on Featured Service promotions',
-        'Note: Service transaction commission still applies per job',
-      ],
-    },
-    {
-      id: 'business_pro',
-      audience: 'business',
-      name: 'Business Growth Pro',
-      tagline: 'For active trade stores, suppliers & multi-service teams',
-      monthly_price_ngn: 8500,
-      annual_price_ngn: 85000,
-      commission_still_applies: true,
-      active: true,
-      benefits: [
-        'Priority storefront verification & catalog showcase',
-        'Consolidated invoice & receipt archive for team bookkeeping',
-        '15% discount on Spotlight advertising campaigns',
-        'Note: Service transaction commission still applies per job',
-      ],
-    },
-  ],
-  featured_promotions: [
-    {
-      id: 'promo-svc-7',
-      name: 'Featured Service Boost (7 Days)',
-      promo_type: 'featured_service',
-      price_ngn: 4000,
-      duration_days: 7,
-      placement_label: 'Highlighted in Category Search',
-      requires_verified_artisan: true,
-      active: true,
-      description:
-        'Gives one active service a clear Promoted label near the top of matching category searches for 7 days.',
-    },
-    {
-      id: 'promo-art-14',
-      name: 'Featured Artisan Spotlight (14 Days)',
-      promo_type: 'featured_artisan',
-      price_ngn: 7500,
-      duration_days: 14,
-      placement_label: 'Artisans Directory Spotlight',
-      requires_verified_artisan: true,
-      active: true,
-      description:
-        'Promotes your verified artisan profile in the Artisans Directory with a transparent Promoted tag.',
-    },
-    {
-      id: 'promo-cat-30',
-      name: 'Category & Location Campaign (30 Days)',
-      promo_type: 'category_spotlight',
-      price_ngn: 12000,
-      duration_days: 30,
-      placement_label: 'Jalingo & Regional Category Top Spot',
-      requires_verified_artisan: true,
-      active: true,
-      description:
-        'Full 30-day category and local area promotion for verified providers expanding in Taraba & Nigeria.',
-    },
-  ],
   discounts: [
     {
       id: 'disc-taraba10',
       code: 'TARABA10',
-      label: 'Taraba Launch 10% Off Promotions & Packages',
+      label: 'Taraba Launch 10% Off Subscriptions, Ads & Promotions',
       discount_type: 'percent',
       value: 10,
       valid_from: '2026-01-01',
       valid_to: '2026-12-31',
       max_uses: 500,
       used_count: 14,
-      applies_to: ['job_publication', 'featured_job', 'business_advertising', 'featured_promotion'],
+      applies_to: [
+        'provider_subscription',
+        'featured_promotion',
+        'job_publication',
+        'featured_job',
+        'job_seeker_visibility',
+        'business_advertising',
+      ],
       active: true,
     },
     {
-      id: 'disc-pro2000',
-      code: 'HANDYPRO2K',
-      label: '₦2,000 Off Annual Pro Subscriptions',
+      id: 'disc-biz1500',
+      code: 'BIZSTART1500',
+      label: '₦1,500 Off Featured Business Advertising',
       discount_type: 'fixed',
-      value: 2000,
+      value: 1500,
       valid_from: '2026-01-01',
       valid_to: '2026-12-31',
       max_uses: 200,
       used_count: 4,
-      applies_to: ['provider_subscription'],
+      applies_to: ['business_advertising'],
       active: true,
     },
   ],
   updated_at: '2026-02-20T08:00:00.000Z',
 };
 
-export interface CommissionCalculation {
-  active: boolean;
-  ratePercent: number;
-  grossAgreedNgn: number;
-  commissionNgn: number;
-  netArtisanNgn: number;
-  estimatedGatewayFeeNgn: number;
-}
-
 /**
- * Dynamically calculates HandyNG's service commission strictly from the mutually agreed final job price.
- * Never calculated on initial proposed budget, pending bookings, or cancelled transactions.
+ * Computes effective artisan subscription & visibility status, strictly separating
+ * subscription lifecycle from public discovery visibility.
  */
-export function calculateServiceCommission(
-  agreedAmountNgn: number,
-  categoryName?: string | null,
-  config: CommissionConfig = DEFAULT_MONETIZATION_CONFIG.commission
-): CommissionCalculation {
-  const safeAmount = Math.max(0, Math.round(agreedAmountNgn));
-  if (!config.active || safeAmount <= 0) {
+export function resolveArtisanSubscriptionState(
+  record: ProviderSubscriptionRecord | null | undefined,
+  warningDays = 5
+): {
+  subscriptionStatus: ArtisanSubscriptionStatus;
+  visibilityStatus: ArtisanVisibilityStatus;
+  daysRemaining: number | null;
+  isDiscoveryEligible: boolean;
+  isFeatured: boolean;
+} {
+  if (!record) {
     return {
-      active: config.active,
-      ratePercent: 0,
-      grossAgreedNgn: safeAmount,
-      commissionNgn: 0,
-      netArtisanNgn: safeAmount,
-      estimatedGatewayFeeNgn: 0,
+      subscriptionStatus: 'not_subscribed',
+      visibilityStatus: 'hidden_expired',
+      daysRemaining: null,
+      isDiscoveryEligible: false,
+      isFeatured: false,
     };
   }
 
-  let ratePercent = config.default_rate_percent;
-  if (categoryName) {
-    const normalized = categoryName.trim().toLowerCase();
-    const matchedKey = Object.keys(config.category_overrides).find(
-      (k) => k.toLowerCase() === normalized || normalized.includes(k.toLowerCase())
-    );
-    if (matchedKey) {
-      ratePercent = config.category_overrides[matchedKey];
-    }
+  if (record.status === 'awaiting_payment' || record.status === 'payment_verification_pending') {
+    return {
+      subscriptionStatus: record.status,
+      visibilityStatus: 'hidden_expired',
+      daysRemaining: null,
+      isDiscoveryEligible: false,
+      isFeatured: false,
+    };
   }
 
-  let commissionNgn = Math.round((safeAmount * ratePercent) / 100);
-  if (config.min_commission_ngn > 0 && commissionNgn > 0) {
-    commissionNgn = Math.max(config.min_commission_ngn, commissionNgn);
-  }
-  if (config.max_commission_ngn != null && config.max_commission_ngn > 0) {
-    commissionNgn = Math.min(config.max_commission_ngn, commissionNgn);
-  }
-  commissionNgn = Math.min(commissionNgn, safeAmount);
+  const now = Date.now();
+  const expiresMs = new Date(record.expires_at).getTime();
+  const daysRemaining = Number.isNaN(expiresMs)
+    ? null
+    : Math.ceil((expiresMs - now) / 86_400_000);
 
-  const estimatedGatewayFeeNgn =
-    safeAmount > 0
-      ? Math.round((safeAmount * config.gateway_fee_percent) / 100) + config.gateway_fixed_fee_ngn
-      : 0;
+  if (
+    record.status === 'expired' ||
+    record.status === 'cancelled' ||
+    (daysRemaining !== null && daysRemaining <= 0)
+  ) {
+    return {
+      subscriptionStatus: record.status === 'cancelled' ? 'cancelled' : 'expired',
+      visibilityStatus: 'hidden_expired',
+      daysRemaining: 0,
+      isDiscoveryEligible: false,
+      isFeatured: false,
+    };
+  }
+
+  const isFeatured = record.plan_id === 'featured';
+  const visibilityStatus: ArtisanVisibilityStatus = isFeatured ? 'featured' : 'standard';
+
+  if (daysRemaining !== null && daysRemaining <= warningDays) {
+    return {
+      subscriptionStatus: 'expiring_soon',
+      visibilityStatus,
+      daysRemaining,
+      isDiscoveryEligible: true,
+      isFeatured,
+    };
+  }
 
   return {
-    active: true,
-    ratePercent,
-    grossAgreedNgn: safeAmount,
-    commissionNgn,
-    netArtisanNgn: Math.max(0, safeAmount - commissionNgn),
-    estimatedGatewayFeeNgn,
+    subscriptionStatus: record.is_trial ? 'trial_active' : 'active',
+    visibilityStatus,
+    daysRemaining,
+    isDiscoveryEligible: true,
+    isFeatured,
   };
 }
 
@@ -452,25 +555,40 @@ export function isTransactionPending(status: PaymentStatus): boolean {
 }
 
 /**
- * Computes accurate accounting separation for the Admin Revenue Centre:
- * - Pending, failed, cancelled, and fully refunded transactions NEVER count toward earned revenue.
- * - Partial refunds adjust gross volume and commission/platform revenue proportionally.
- * - Strictly separates Gross Marketplace Volume vs Platform Revenue vs Gateway Charges vs Refunds vs Net Platform Revenue.
+ * Computes accurate accounting separation for the Admin Revenue Centre across
+ * HandyNG's 6 platform-billed revenue streams.
+ * - Pending, awaiting verification, failed, cancelled, and fully refunded transactions NEVER count toward earned revenue.
  */
 export function computeRevenueSummary(
   transactions: PaymentTransaction[],
   options?: {
     streamFilter?: RevenueStreamId | 'all';
     statusFilter?: PaymentStatus | 'all';
+    channelFilter?: 'all' | 'online_gateway' | 'manual_transfer';
     fromDate?: string;
     toDate?: string;
   }
 ): RevenueSummaryMetrics {
   const filtered = transactions.filter((tx) => {
-    if (options?.streamFilter && options.streamFilter !== 'all' && tx.revenue_stream !== options.streamFilter) {
+    if (
+      options?.streamFilter &&
+      options.streamFilter !== 'all' &&
+      tx.revenue_stream !== options.streamFilter
+    ) {
       return false;
     }
-    if (options?.statusFilter && options.statusFilter !== 'all' && tx.status !== options.statusFilter) {
+    if (
+      options?.statusFilter &&
+      options.statusFilter !== 'all' &&
+      tx.status !== options.statusFilter
+    ) {
+      return false;
+    }
+    if (
+      options?.channelFilter &&
+      options.channelFilter !== 'all' &&
+      tx.payment_channel !== options.channelFilter
+    ) {
       return false;
     }
     const txDay = (tx.paid_at ?? tx.created_at).slice(0, 10);
@@ -479,13 +597,15 @@ export function computeRevenueSummary(
     return true;
   });
 
-  let grossMarketplaceVolumeNgn = 0;
   let totalPlatformRevenueNgn = 0;
-  let commissionRevenueNgn = 0;
-  let jobPublicationRevenueNgn = 0;
+  let artisanSubscriptionRevenueNgn = 0;
+  let artisanPromotionRevenueNgn = 0;
+  let employerVacancyRevenueNgn = 0;
+  let featuredJobRevenueNgn = 0;
+  let jobSeekerVisibilityRevenueNgn = 0;
   let businessAdvertisingRevenueNgn = 0;
-  let subscriptionRevenueNgn = 0;
-  let featuredPromotionRevenueNgn = 0;
+  let onlineRevenueNgn = 0;
+  let manualRevenueNgn = 0;
   let pendingPaymentsNgn = 0;
   let pendingPaymentsCount = 0;
   let gatewayChargesNgn = 0;
@@ -495,11 +615,12 @@ export function computeRevenueSummary(
   let refundedCount = 0;
 
   const streamTotals: Record<RevenueStreamId, { revenueNgn: number; count: number }> = {
-    service_commission: { revenueNgn: 0, count: 0 },
-    job_publication: { revenueNgn: 0, count: 0 },
+    artisan_subscription: { revenueNgn: 0, count: 0 },
+    artisan_promotion: { revenueNgn: 0, count: 0 },
+    employer_vacancy: { revenueNgn: 0, count: 0 },
+    featured_job: { revenueNgn: 0, count: 0 },
+    job_seeker_visibility: { revenueNgn: 0, count: 0 },
     business_advertising: { revenueNgn: 0, count: 0 },
-    provider_subscription: { revenueNgn: 0, count: 0 },
-    featured_promotion: { revenueNgn: 0, count: 0 },
   };
 
   const statusBuckets = new Map<string, { label: string; amountNgn: number; count: number }>();
@@ -516,7 +637,7 @@ export function computeRevenueSummary(
           : 'failed_cancelled';
 
     const statusLabelMap: Record<string, string> = {
-      paid: 'Paid & Confirmed',
+      paid: 'Confirmed & Received',
       pending: 'Pending / Awaiting Verification',
       refunded: 'Refunded / Partial Refund',
       failed_cancelled: 'Failed & Cancelled',
@@ -548,13 +669,13 @@ export function computeRevenueSummary(
       continue;
     }
 
-    // Paid or partially_refunded
     const grossOriginal = tx.amount_ngn;
     const refundedAmt =
       tx.status === 'partially_refunded'
         ? Math.min(grossOriginal, Math.max(0, tx.refunded_amount_ngn ?? 0))
         : 0;
-    const retainedRatio = grossOriginal > 0 ? Math.max(0, (grossOriginal - refundedAmt) / grossOriginal) : 1;
+    const retainedRatio =
+      grossOriginal > 0 ? Math.max(0, (grossOriginal - refundedAmt) / grossOriginal) : 1;
 
     if (tx.status === 'partially_refunded') {
       refundedCount += 1;
@@ -563,32 +684,41 @@ export function computeRevenueSummary(
       paidCount += 1;
     }
 
-    const retainedGross = Math.round(grossOriginal * retainedRatio);
     const earnedPlatformRev = Math.round(tx.platform_fee_ngn * retainedRatio);
     const gatewayCost = tx.gateway_charge_ngn ?? 0;
 
-    grossMarketplaceVolumeNgn += retainedGross;
     totalPlatformRevenueNgn += earnedPlatformRev;
     gatewayChargesNgn += gatewayCost;
 
-    if (tx.revenue_stream === 'service_commission') commissionRevenueNgn += earnedPlatformRev;
-    else if (tx.revenue_stream === 'job_publication') jobPublicationRevenueNgn += earnedPlatformRev;
-    else if (tx.revenue_stream === 'business_advertising') businessAdvertisingRevenueNgn += earnedPlatformRev;
-    else if (tx.revenue_stream === 'provider_subscription') subscriptionRevenueNgn += earnedPlatformRev;
-    else if (tx.revenue_stream === 'featured_promotion') featuredPromotionRevenueNgn += earnedPlatformRev;
+    if (tx.payment_channel === 'online_gateway') onlineRevenueNgn += earnedPlatformRev;
+    else manualRevenueNgn += earnedPlatformRev;
 
-    streamTotals[tx.revenue_stream].revenueNgn += earnedPlatformRev;
-    streamTotals[tx.revenue_stream].count += 1;
+    if (tx.revenue_stream === 'artisan_subscription') {
+      artisanSubscriptionRevenueNgn += earnedPlatformRev;
+    } else if (tx.revenue_stream === 'artisan_promotion') {
+      artisanPromotionRevenueNgn += earnedPlatformRev;
+    } else if (tx.revenue_stream === 'employer_vacancy') {
+      employerVacancyRevenueNgn += earnedPlatformRev;
+    } else if (tx.revenue_stream === 'featured_job') {
+      featuredJobRevenueNgn += earnedPlatformRev;
+    } else if (tx.revenue_stream === 'job_seeker_visibility') {
+      jobSeekerVisibilityRevenueNgn += earnedPlatformRev;
+    } else if (tx.revenue_stream === 'business_advertising') {
+      businessAdvertisingRevenueNgn += earnedPlatformRev;
+    }
+
+    if (streamTotals[tx.revenue_stream]) {
+      streamTotals[tx.revenue_stream].revenueNgn += earnedPlatformRev;
+      streamTotals[tx.revenue_stream].count += 1;
+    }
 
     const catKey = tx.category_label || REVENUE_STREAM_LABELS[tx.revenue_stream];
     const catRow = categoryBuckets.get(catKey) ?? {
       category: catKey,
       platformRevenueNgn: 0,
-      grossVolumeNgn: 0,
       transactionCount: 0,
     };
     catRow.platformRevenueNgn += earnedPlatformRev;
-    catRow.grossVolumeNgn += retainedGross;
     catRow.transactionCount += 1;
     categoryBuckets.set(catKey, catRow);
 
@@ -603,17 +733,12 @@ export function computeRevenueSummary(
       dateKey: monthKey,
       label: monthLabel,
       platformRevenueNgn: 0,
-      grossVolumeNgn: 0,
-      commissionRevenueNgn: 0,
-      packageRevenueNgn: 0,
+      onlineRevenueNgn: 0,
+      manualRevenueNgn: 0,
     };
     point.platformRevenueNgn += earnedPlatformRev;
-    point.grossVolumeNgn += retainedGross;
-    if (tx.revenue_stream === 'service_commission') {
-      point.commissionRevenueNgn += earnedPlatformRev;
-    } else {
-      point.packageRevenueNgn += earnedPlatformRev;
-    }
+    if (tx.payment_channel === 'online_gateway') point.onlineRevenueNgn += earnedPlatformRev;
+    else point.manualRevenueNgn += earnedPlatformRev;
     monthBuckets.set(monthKey, point);
   }
 
@@ -646,18 +771,20 @@ export function computeRevenueSummary(
   );
 
   return {
-    grossMarketplaceVolumeNgn,
     totalPlatformRevenueNgn,
-    commissionRevenueNgn,
-    jobPublicationRevenueNgn,
+    netPlatformRevenueNgn,
+    artisanSubscriptionRevenueNgn,
+    artisanPromotionRevenueNgn,
+    employerVacancyRevenueNgn,
+    featuredJobRevenueNgn,
+    jobSeekerVisibilityRevenueNgn,
     businessAdvertisingRevenueNgn,
-    subscriptionRevenueNgn,
-    featuredPromotionRevenueNgn,
+    onlineRevenueNgn,
+    manualRevenueNgn,
     pendingPaymentsNgn,
     pendingPaymentsCount,
     gatewayChargesNgn,
     refundsNgn,
-    netPlatformRevenueNgn,
     paidCount,
     failedOrCancelledCount,
     refundedCount,
@@ -688,7 +815,7 @@ export async function updateMonetizationConfig(
   });
   return {
     config: res.data,
-    message: res.message || 'Monetization pricing configuration updated.',
+    message: res.message || 'Platform monetization & package settings updated.',
   };
 }
 
@@ -699,6 +826,8 @@ export async function createCheckoutIntent(
     reference_id?: string | null;
     title: string;
     category_label: string;
+    package_id?: string | null;
+    duration_days?: number | null;
     base_amount_ngn: number;
     method: PaymentMethod;
     discount_code?: string;
@@ -712,7 +841,9 @@ export async function createCheckoutIntent(
   });
   return {
     transaction: res.data,
-    message: res.message || 'Payment invoice created. Awaiting gateway or admin confirmation.',
+    message:
+      res.message ||
+      'Billing invoice created. Complete payment via approved gateway webhook or manual transfer confirmation.',
   };
 }
 
@@ -727,13 +858,27 @@ export async function fetchMySubscriptionWorkspace(token: string): Promise<{
   current: ProviderSubscriptionRecord | null;
   history: ProviderSubscriptionRecord[];
   plans: MonetizationConfig['subscription_plans'];
+  rules: MonetizationConfig['rules'];
+  trial_eligible: boolean;
   payments: PaymentTransaction[];
+  analytics: {
+    listing_views: number;
+    customer_enquiries: number;
+    active_services_count: number;
+  };
 }> {
   const res = await api.get<{
     current: ProviderSubscriptionRecord | null;
     history: ProviderSubscriptionRecord[];
     plans: MonetizationConfig['subscription_plans'];
+    rules: MonetizationConfig['rules'];
+    trial_eligible: boolean;
     payments: PaymentTransaction[];
+    analytics: {
+      listing_views: number;
+      customer_enquiries: number;
+      active_services_count: number;
+    };
   }>('/api/v1/subscriptions/me', {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -770,7 +915,7 @@ export async function cancelMySubscription(
   );
   return {
     subscription: res.data,
-    message: res.message || 'Subscription cancelled.',
+    message: res.message || 'Subscription auto-renewal cancelled.',
   };
 }
 
@@ -865,7 +1010,7 @@ export async function submitEmployerVacancy(
   });
   return {
     ...res.data,
-    message: res.message || 'Vacancy submitted for admin review.',
+    message: res.message || 'Vacancy submitted for payment confirmation & admin review.',
   };
 }
 
@@ -894,15 +1039,61 @@ export async function fetchAdminRevenueWorkspace(token: string): Promise<{
   transactions: PaymentTransaction[];
   summary: RevenueSummaryMetrics;
   config: MonetizationConfig;
+  subscription_stats: {
+    total: number;
+    active: number;
+    trial: number;
+    expiring_soon: number;
+    expired: number;
+  };
 }> {
   const res = await api.get<{
     transactions: PaymentTransaction[];
     summary: RevenueSummaryMetrics;
     config: MonetizationConfig;
+    subscription_stats: {
+      total: number;
+      active: number;
+      trial: number;
+      expiring_soon: number;
+      expired: number;
+    };
   }>('/api/v1/admin/revenue', {
     headers: { Authorization: `Bearer ${token}` },
   });
   return res.data;
+}
+
+export async function fetchAdminSubscriptions(token: string): Promise<{
+  subscriptions: ProviderSubscriptionRecord[];
+  rules: MonetizationConfig['rules'];
+}> {
+  const res = await api.get<{
+    subscriptions: ProviderSubscriptionRecord[];
+    rules: MonetizationConfig['rules'];
+  }>('/api/v1/admin/subscriptions', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return res.data;
+}
+
+export async function moderateAdminSubscription(
+  token: string,
+  subId: string,
+  payload: {
+    action: 'activate' | 'extend_30' | 'expire' | 'set_plan';
+    plan_id?: ProviderSubscriptionTierId;
+  }
+): Promise<{ subscription: ProviderSubscriptionRecord; message: string }> {
+  const res = await api.patch<ProviderSubscriptionRecord>(
+    `/api/v1/admin/subscriptions/${encodeURIComponent(subId)}`,
+    payload,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  return {
+    subscription: res.data,
+    message: res.message || 'Subscription updated.',
+  };
 }
 
 export async function moderateAdminPaymentTransaction(
@@ -925,30 +1116,11 @@ export async function moderateAdminPaymentTransaction(
   };
 }
 
-export async function fetchArtisanEarningsWorkspace(token: string): Promise<{
-  completedJobsCount: number;
-  grossServiceValueNgn: number;
-  commissionDeductionsNgn: number;
-  netSettledEarningsNgn: number;
-  pendingSettlementNgn: number;
-  defaultCommissionRate: number;
-  transactions: PaymentTransaction[];
-}> {
-  const res = await api.get<{
-    completedJobsCount: number;
-    grossServiceValueNgn: number;
-    commissionDeductionsNgn: number;
-    netSettledEarningsNgn: number;
-    pendingSettlementNgn: number;
-    defaultCommissionRate: number;
-    transactions: PaymentTransaction[];
-  }>('/api/v1/artisan/earnings', {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  return res.data;
-}
-
-export function downloadCsvFile(filename: string, headers: string[], rows: Array<Array<string | number>>) {
+export function downloadCsvFile(
+  filename: string,
+  headers: string[],
+  rows: Array<Array<string | number>>
+) {
   const escape = (val: string | number) => {
     const str = String(val ?? '');
     if (str.includes(',') || str.includes('"') || str.includes('\n')) {
@@ -956,7 +1128,9 @@ export function downloadCsvFile(filename: string, headers: string[], rows: Array
     }
     return str;
   };
-  const csv = [headers.map(escape).join(','), ...rows.map((r) => r.map(escape).join(','))].join('\n');
+  const csv = [headers.map(escape).join(','), ...rows.map((r) => r.map(escape).join(','))].join(
+    '\n'
+  );
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

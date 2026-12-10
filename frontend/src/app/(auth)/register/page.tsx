@@ -308,12 +308,12 @@ function RegisterForm() {
             />
             <span className="text-xs leading-relaxed text-ink-secondary">
               I agree to HandyNG&apos;s{' '}
-              <Link href="/how-it-works" className="font-medium text-brand hover:underline">
-                marketplace guidelines
+              <Link href="/terms" className="font-medium text-brand hover:underline">
+                Terms of Service
               </Link>{' '}
               and{' '}
-              <Link href="/about" className="font-medium text-brand hover:underline">
-                terms &amp; verification policies
+              <Link href="/privacy" className="font-medium text-brand hover:underline">
+                Privacy Policy
               </Link>
               .
             </span>

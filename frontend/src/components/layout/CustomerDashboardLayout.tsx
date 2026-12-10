@@ -45,8 +45,8 @@ const CORE_NAV: DashboardNavItem[] = [
   },
   {
     href: '/dashboard/payments',
-    label: 'Payments',
-    shortLabel: 'Payments',
+    label: 'Billing & Invoices',
+    shortLabel: 'Billing',
     icon: <CreditCardIcon size={17} />,
     section: 'Workspace',
   },

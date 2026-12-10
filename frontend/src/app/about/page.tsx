@@ -27,9 +27,9 @@ export default function AboutPage() {
               Connecting You to Trusted Hands
             </h1>
             <p className="mt-3 text-base text-ink-secondary leading-relaxed">
-              HandyNG is a local services and artisan marketplace built to make finding dependable
-              everyday professionals simple, transparent, and accessible—starting in Jalingo,
-              Taraba State, and designed to serve communities across Nigeria.
+              HandyNG is a Taraba-first local services, employment, and business discovery
+              marketplace—launching in Jalingo and surrounding communities to connect households,
+              skilled artisans, employers, job seekers, and local suppliers directly.
             </p>
           </div>
         </div>
@@ -44,10 +44,9 @@ export default function AboutPage() {
             </span>
             <h2 className="text-xl font-semibold text-ink">Our Mission</h2>
             <p className="text-sm text-ink-secondary leading-relaxed">
-              Finding a reliable plumber, electrician, tailor, or technician often depends on word
-              of mouth. HandyNG gives households and businesses a structured place to discover
-              skilled tradespeople, review their listed services, and request work without
-              guesswork.
+              Finding a dependable plumber, electrician, tailor, technician, or local job should not
+              rely on guesswork. HandyNG brings verified local professionals, employment vacancies,
+              and trade suppliers into one structured discovery workspace.
             </p>
           </Card>
 
@@ -57,9 +56,9 @@ export default function AboutPage() {
             </span>
             <h2 className="text-xl font-semibold text-ink">Taraba-First Launch in Jalingo</h2>
             <p className="text-sm text-ink-secondary leading-relaxed">
-              We are launching initially in Jalingo and surrounding Taraba State communities so we
-              can focus closely on local service quality, artisan onboarding, and real customer
-              needs—before expanding across every state in Nigeria.
+              We are launching initially across Jalingo, Wukari, Bali, Zing, and neighbouring
+              Taraba State communities so we can verify artisans closely and serve real local
+              demand before expanding across Nigeria.
             </p>
           </Card>
 
@@ -67,11 +66,11 @@ export default function AboutPage() {
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-light text-brand">
               <ShieldCheckIcon size={20} />
             </span>
-            <h2 className="text-xl font-semibold text-ink">Commitment to Trust</h2>
+            <h2 className="text-xl font-semibold text-ink">Direct Settlement, Zero Job Commissions</h2>
             <p className="text-sm text-ink-secondary leading-relaxed">
-              Trust grows when expectations are clear. HandyNG includes an artisan identity
-              verification workflow reviewed by platform administrators, transparent pricing types,
-              and customer reviews tied strictly to completed service requests.
+              HandyNG does not collect job payments from customers or deduct commissions from artisan
+              work. Customers and service providers agree on terms and settle directly outside the
+              platform—so artisans keep 100% of their labour earnings.
             </p>
           </Card>
 
@@ -79,11 +78,11 @@ export default function AboutPage() {
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-light text-brand">
               <BuildingIcon size={20} />
             </span>
-            <h2 className="text-xl font-semibold text-ink">Built for Local Growth</h2>
+            <h2 className="text-xl font-semibold text-ink">Built for Local Economic Growth</h2>
             <p className="text-sm text-ink-secondary leading-relaxed">
-              Skilled artisans are the backbone of local neighbourhoods. HandyNG helps independent
-              technicians and craftspeople present their business professionally, define their
-              service areas, and connect directly with customers who need their skills.
+              Our platform is sustained through affordable artisan subscriptions (starting with a
+              1-month free trial), optional visibility promotions, employer vacancy packages, and
+              local business advertising—keeping ordinary customer and job-seeker discovery free.
             </p>
           </Card>
         </div>
@@ -94,15 +93,16 @@ export default function AboutPage() {
             <div>
               <h2 className="text-xl font-bold text-ink">Find. Trust. Get It Done.</h2>
               <p className="mt-1.5 text-sm text-ink-secondary">
-                Explore active service categories, browse listed artisans, or register your trade.
+                Create one unified account to browse services, offer a trade, explore jobs, or
+                promote your store.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
               <Link
-                href="/services"
+                href="/register"
                 className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover transition-colors"
               >
-                <span>Explore Services</span>
+                <span>Create Free Account</span>
                 <ArrowRightIcon size={16} />
               </Link>
               <Link

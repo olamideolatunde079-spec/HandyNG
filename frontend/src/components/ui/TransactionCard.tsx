@@ -22,7 +22,7 @@ export default function TransactionCard({ transaction, onViewReceipt }: Transact
         <div className="min-w-0">
           <p className="text-sm font-semibold text-ink">{transaction.request_title}</p>
           <p className="mt-0.5 text-xs text-ink-muted">
-            {transaction.artisan_name ? `Provider: ${transaction.artisan_name} · ` : ''}
+            {transaction.category_label ? `${transaction.category_label} · ` : ''}
             Ref: <span className="font-mono">{transaction.reference}</span>
           </p>
         </div>

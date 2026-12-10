@@ -8,9 +8,7 @@ export interface PaymentSummaryProps {
   serviceAmountNgn: number;
   platformFeeNgn?: number;
   feeLabel?: string;
-  commissionRatePercent?: number;
   discountAmountNgn?: number;
-  netProviderAmountNgn?: number;
   totalLabel?: string;
   invoiceNumber?: string | null;
   status?: PaymentStatus;
@@ -33,9 +31,7 @@ export default function PaymentSummary({
   serviceAmountNgn,
   platformFeeNgn = 0,
   feeLabel,
-  commissionRatePercent,
   discountAmountNgn = 0,
-  netProviderAmountNgn,
   totalLabel = 'Total Payable',
   invoiceNumber,
   status,
@@ -49,7 +45,7 @@ export default function PaymentSummary({
       <div className="flex items-start justify-between gap-3 border-b border-line pb-3.5">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-            {purposeLabel ?? 'Payment Summary'}
+            {purposeLabel ?? 'Billing Summary'}
           </p>
           <h3 className="mt-1 text-base font-semibold text-ink truncate">{title}</h3>
           {subtitle && <p className="mt-0.5 text-xs text-ink-secondary">{subtitle}</p>}
@@ -59,18 +55,13 @@ export default function PaymentSummary({
 
       <dl className="space-y-2.5 text-sm">
         <div className="flex items-center justify-between gap-3">
-          <dt className="text-ink-secondary">Base Amount</dt>
+          <dt className="text-ink-secondary">Package / Fee Amount</dt>
           <dd className="font-medium text-ink tabular-nums">{formatNgn(serviceAmountNgn)}</dd>
         </div>
 
         {(platformFeeNgn > 0 || feeLabel) && (
           <div className="flex items-center justify-between gap-3">
-            <dt className="text-ink-secondary">
-              {feeLabel ??
-                (commissionRatePercent !== undefined
-                  ? `Platform Commission (${commissionRatePercent}%)`
-                  : 'Platform Processing Fee')}
-            </dt>
+            <dt className="text-ink-secondary">{feeLabel ?? 'Platform Processing Fee'}</dt>
             <dd className="font-medium text-ink tabular-nums">
               {platformFeeNgn > 0 ? formatNgn(platformFeeNgn) : '₦0'}
             </dd>
@@ -82,15 +73,6 @@ export default function PaymentSummary({
             <dt className="text-status-success font-medium">Promo Discount</dt>
             <dd className="font-medium text-status-success tabular-nums">
               -{formatNgn(discountAmountNgn)}
-            </dd>
-          </div>
-        )}
-
-        {netProviderAmountNgn !== undefined && (
-          <div className="flex items-center justify-between gap-3 text-xs text-ink-muted">
-            <dt>Estimated Net Settlement to Artisan</dt>
-            <dd className="font-semibold text-ink-secondary tabular-nums">
-              {formatNgn(netProviderAmountNgn)}
             </dd>
           </div>
         )}

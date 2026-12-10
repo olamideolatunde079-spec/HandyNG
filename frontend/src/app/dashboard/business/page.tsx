@@ -7,6 +7,7 @@ import { useAuthToken } from '@/hooks/useAuthToken';
 import { CustomerDashboardLayout } from '@/components/layout';
 import {
   Alert,
+  Badge,
   Button,
   Card,
   EmptyState,
@@ -20,11 +21,14 @@ import {
   formatNgn,
 } from '@/components/ui';
 import {
+  BanknoteIcon,
   CheckCircleIcon,
   CreditCardIcon,
   ImageIcon,
   LockIcon,
+  MapPinIcon,
   MegaphoneIcon,
+  PhoneIcon,
   PlusIcon,
   StoreIcon,
   TagIcon,
@@ -80,7 +84,9 @@ export default function BusinessAdvertisingPage() {
 
   const [showSubscribeModal, setShowSubscribeModal] = useState(false);
   const [selectedPlanId, setSelectedPlanId] = useState<BusinessPlanId>('growth');
-  const [paymentMethod, setPaymentMethod] = useState('Bank Transfer');
+  const [paymentChannel, setPaymentChannel] = useState<'manual_transfer' | 'online_gateway'>(
+    'manual_transfer'
+  );
   const [paymentReference, setPaymentReference] = useState('');
   const [submittingSub, setSubmittingSub] = useState(false);
   const [subError, setSubError] = useState('');
@@ -98,6 +104,9 @@ export default function BusinessAdvertisingPage() {
   const [showAdModal, setShowAdModal] = useState(false);
   const [submittingAd, setSubmittingAd] = useState(false);
   const [adError, setAdError] = useState('');
+  const [adPaymentChannel, setAdPaymentChannel] = useState<'manual_transfer' | 'online_gateway'>(
+    'manual_transfer'
+  );
   const [bannerPreview, setBannerPreview] = useState<string | null>(null);
   const [adForm, setAdForm] = useState({
     ad_type: 'shop_spotlight' as AdPlacementType,
@@ -190,8 +199,8 @@ export default function BusinessAdvertisingPage() {
       setSubError('Enter Business Name, Location, and Contact Phone.');
       return;
     }
-    if (!paymentReference.trim()) {
-      setSubError('Enter your payment or transfer reference.');
+    if (paymentChannel === 'manual_transfer' && !paymentReference.trim()) {
+      setSubError('Enter your bank transfer reference or receipt number.');
       return;
     }
 
@@ -205,8 +214,9 @@ export default function BusinessAdvertisingPage() {
         description: storeForm.description.trim(),
         contact_phone: storeForm.contact_phone.trim(),
         contact_email: storeForm.contact_email.trim() || null,
-        payment_method: paymentMethod,
-        payment_reference: paymentReference.trim(),
+        payment_method: paymentChannel,
+        payment_reference:
+          paymentReference.trim() || `GW-BIZ-${Date.now().toString(36).toUpperCase()}`,
       });
       await loadWorkspace();
       setShowSubscribeModal(false);
@@ -232,7 +242,7 @@ export default function BusinessAdvertisingPage() {
 
     setSubmittingAd(true);
     try {
-      await createBusinessAd(token, {
+      const res = await createBusinessAd(token, {
         ad_type: adForm.ad_type,
         title: adForm.title.trim(),
         headline: adForm.headline.trim() || adForm.title.trim(),
@@ -242,6 +252,7 @@ export default function BusinessAdvertisingPage() {
         contact_phone: storeForm.contact_phone,
         contact_email: storeForm.contact_email || null,
         banner_url: bannerPreview,
+        payment_method: adPaymentChannel,
       });
       await loadWorkspace();
       setShowAdModal(false);
@@ -256,7 +267,7 @@ export default function BusinessAdvertisingPage() {
       });
       setBannerPreview(null);
       setNoticeVariant('success');
-      setNotice('Advertisement submitted for admin review.');
+      setNotice(res.message);
     } catch (err) {
       setAdError(err instanceof Error ? err.message : 'Failed to post advertisement.');
     } finally {
@@ -651,9 +662,18 @@ export default function BusinessAdvertisingPage() {
                   </span>
                 </div>
                 <p className="text-ink-muted pt-0.5">
-                  Official Account: <span className="font-medium text-ink">Zenith Bank</span> · Acct:{' '}
-                  <span className="font-mono font-semibold text-ink">1017482910</span> · Name:{' '}
-                  <span className="font-medium text-ink">HandyNG Services Ltd</span>
+                  Official Account:{' '}
+                  <span className="font-medium text-ink">
+                    {monetizationConfig.gateway.manual_bank_name}
+                  </span>{' '}
+                  · Acct:{' '}
+                  <span className="font-mono font-semibold text-ink">
+                    {monetizationConfig.gateway.manual_account_number}
+                  </span>{' '}
+                  · Name:{' '}
+                  <span className="font-medium text-ink">
+                    {monetizationConfig.gateway.manual_account_name}
+                  </span>
                 </p>
               </div>
 
@@ -726,23 +746,50 @@ export default function BusinessAdvertisingPage() {
                 onChange={(e) => setStoreForm((p) => ({ ...p, location: e.target.value }))}
               />
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Select
-                  label="Payment Method"
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
-                >
-                  <option value="Bank Transfer">Bank Transfer</option>
-                  <option value="Card / Instant Transfer">Card / Instant Transfer</option>
-                  <option value="POS / Deposit Slip">POS / Deposit Slip</option>
-                </Select>
-                <Input
-                  label="Transfer Reference / Receipt No."
-                  required
-                  value={paymentReference}
-                  onChange={(e) => setPaymentReference(e.target.value)}
-                  placeholder="e.g. HNG-TRF-88412"
-                />
+              <div className="space-y-3">
+                <p className="text-xs font-medium text-ink">Payment Method</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentChannel('manual_transfer')}
+                    className={`flex items-center gap-2 rounded-xl border p-2.5 text-xs font-semibold ${
+                      paymentChannel === 'manual_transfer'
+                        ? 'border-brand bg-brand-light text-brand'
+                        : 'border-line bg-surface text-ink'
+                    }`}
+                  >
+                    <BanknoteIcon size={15} />
+                    <span>Manual Bank Transfer</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentChannel('online_gateway')}
+                    className={`flex items-center gap-2 rounded-xl border p-2.5 text-xs font-semibold ${
+                      paymentChannel === 'online_gateway'
+                        ? 'border-brand bg-brand-light text-brand'
+                        : 'border-line bg-surface text-ink'
+                    }`}
+                  >
+                    <CreditCardIcon size={15} />
+                    <span>Online Gateway</span>
+                  </button>
+                </div>
+
+                {paymentChannel === 'manual_transfer' ? (
+                  <Input
+                    label="Transfer Reference / Receipt No."
+                    required
+                    value={paymentReference}
+                    onChange={(e) => setPaymentReference(e.target.value)}
+                    placeholder="e.g. HNG-TRF-88412"
+                  />
+                ) : (
+                  <Alert variant="info">
+                    {monetizationConfig.gateway.gateway_provider_label}. Submitting creates a pending
+                    gateway invoice until webhook confirmation; your ads still require admin
+                    content approval before publishing.
+                  </Alert>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-2 border-t border-line pt-4">
@@ -856,6 +903,91 @@ export default function BusinessAdvertisingPage() {
                     />
                   </label>
                 )}
+              </div>
+
+              <div className="space-y-2">
+                <span className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                  Billing Verification Channel
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAdPaymentChannel('manual_transfer')}
+                    className={`flex items-center gap-2 rounded-xl border p-2.5 text-xs font-semibold ${
+                      adPaymentChannel === 'manual_transfer'
+                        ? 'border-brand bg-brand-light text-brand'
+                        : 'border-line bg-surface text-ink'
+                    }`}
+                  >
+                    <BanknoteIcon size={14} />
+                    <span>Bank Transfer</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAdPaymentChannel('online_gateway')}
+                    className={`flex items-center gap-2 rounded-xl border p-2.5 text-xs font-semibold ${
+                      adPaymentChannel === 'online_gateway'
+                        ? 'border-brand bg-brand-light text-brand'
+                        : 'border-line bg-surface text-ink'
+                    }`}
+                  >
+                    <CreditCardIcon size={14} />
+                    <span>Online Gateway</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Live Ad Preview */}
+              <div className="rounded-xl border border-brand-border bg-brand-subtle/15 p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+                    Live Directory Ad Preview
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Badge variant="info" size="sm">
+                      Sponsored
+                    </Badge>
+                    {biz?.visibility_tier && biz.visibility_tier !== 'standard' && (
+                      <Badge variant="featured" size="sm">
+                        {biz.visibility_tier === 'spotlight' ? 'Top Spotlight' : 'Featured Ad'}
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+
+                {bannerPreview && (
+                  <img
+                    src={bannerPreview}
+                    alt="Live banner preview"
+                    className="h-28 w-full rounded-lg object-cover border border-line"
+                  />
+                )}
+
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-brand">
+                    {storeForm.name.trim() || biz?.name || 'Your Business Name'} ·{' '}
+                    {AD_TYPE_LABELS[adForm.ad_type]}
+                  </p>
+                  <h4 className="text-sm font-bold text-ink">
+                    {adForm.title.trim() || 'Your Ad Listing Title'}
+                  </h4>
+                  <p className="text-xs font-medium text-ink-secondary">
+                    {adForm.headline.trim() || 'Your promotional headline appears here'}
+                  </p>
+                  {adForm.description.trim() && (
+                    <p className="text-xs text-ink-muted line-clamp-2">{adForm.description}</p>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-ink-muted">
+                    <span className="inline-flex items-center gap-1">
+                      <MapPinIcon size={12} className="text-brand" />
+                      {adForm.target_location || 'Jalingo & Taraba State'}
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-medium text-ink">
+                      <PhoneIcon size={12} className="text-brand" />
+                      {storeForm.contact_phone || 'Business phone'}
+                    </span>
+                  </div>
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-2 border-t border-line pt-4">

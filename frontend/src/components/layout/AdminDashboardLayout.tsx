@@ -22,6 +22,7 @@ import {
   SettingsIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
+  SparklesIcon,
   StarIcon,
   TrendingUpIcon,
   UsersIcon,
@@ -128,6 +129,14 @@ const ADMIN_NAV_CONFIG: AdminNavConfig[] = [
     icon: <TrendingUpIcon size={17} />,
     section: 'Revenue & Ads',
     permission: 'can_view_revenue_centre',
+  },
+  {
+    href: '/admin/subscriptions',
+    label: 'Subscriptions',
+    shortLabel: 'Plans',
+    icon: <SparklesIcon size={17} />,
+    section: 'Revenue & Ads',
+    permission: 'can_confirm_manual_payments',
   },
   {
     href: '/admin/monetization',

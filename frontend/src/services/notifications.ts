@@ -7,9 +7,9 @@ const DEMO_NOTIFICATIONS: NotificationItem[] = [
   {
     id: 'notif-acc-q1',
     scope: 'account',
-    title: 'Quotation ready for payment — ₦32,000',
+    title: 'Quotation agreed — Settle directly (₦32,000)',
     description:
-      'BelloPower Electrical & Solar and you agreed on ₦32,000 for Inverter automatic changeover calibration (REQ-HNG-2026-043).',
+      'BelloPower Electrical & Solar and you agreed on ₦32,000 for Inverter automatic changeover calibration (REQ-HNG-2026-043). Settle directly with the provider.',
     category: 'quotation',
     href: '/dashboard/requests?request_id=req-3',
     read: false,
@@ -67,10 +67,10 @@ const DEMO_NOTIFICATIONS: NotificationItem[] = [
   {
     id: 'notif-prov-3',
     scope: 'provider',
-    title: 'Final price agreed — ₦32,000',
+    title: 'Final price agreed — Settle directly (₦32,000)',
     description:
-      'Inverter automatic changeover calibration (REQ-HNG-2026-043) is locked and ready for customer payment.',
-    category: 'payment',
+      'Inverter automatic changeover calibration (REQ-HNG-2026-043) is locked at ₦32,000 for direct customer-to-provider settlement.',
+    category: 'quotation',
     href: '/artisan/requests?request_id=req-3',
     read: true,
     created_at: '2026-02-20T11:30:00.000Z',

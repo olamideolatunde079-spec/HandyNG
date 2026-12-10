@@ -3,6 +3,7 @@ import { ReactNode } from 'react';
 export type BadgeVariant =
   | 'default'
   | 'primary'
+  | 'featured'
   | 'success'
   | 'warning'
   | 'error'
@@ -24,6 +25,7 @@ const variantStyles: Record<BadgeVariant, string> = {
   default: 'bg-canvas text-ink-secondary border-line',
   neutral: 'bg-canvas text-ink-secondary border-line',
   primary: 'bg-brand-light text-brand border-brand-border',
+  featured: 'bg-brand text-white border-brand',
   success: 'bg-status-success-bg text-status-success border-status-success-border',
   warning: 'bg-status-warning-bg text-amber-800 border-status-warning-border',
   error: 'bg-status-error-bg text-status-error border-status-error-border',
@@ -34,6 +36,7 @@ const dotColors: Record<BadgeVariant, string> = {
   default: 'bg-ink-muted',
   neutral: 'bg-ink-muted',
   primary: 'bg-brand',
+  featured: 'bg-white',
   success: 'bg-status-success',
   warning: 'bg-status-warning',
   error: 'bg-status-error',
@@ -70,17 +73,26 @@ export default function Badge({
 export type MarketplaceStatus =
   | 'pending'
   | 'pending_review'
+  | 'paid_pending_review'
   | 'pending_setup'
   | 'not_enabled'
   | 'approved'
   | 'verified'
   | 'rejected'
   | 'active'
+  | 'trial_active'
+  | 'expiring_soon'
+  | 'not_subscribed'
+  | 'hidden_expired'
+  | 'standard'
+  | 'featured'
   | 'inactive'
   | 'suspended'
   | 'quotes_received'
   | 'quote_accepted'
   | 'accepted'
+  | 'agreed'
+  | 'direct_settlement'
   | 'in_progress'
   | 'completed'
   | 'cancelled'
@@ -121,23 +133,31 @@ export type MarketplaceStatus =
   | 'counteroffer_sent'
   | 'counteroffer_received'
   | 'awaiting_customer_response'
-  | 'ready_for_payment'
   | 'not_set';
 
 const STATUS_MAP: Record<MarketplaceStatus, { label: string; variant: BadgeVariant }> = {
   pending: { label: 'Pending', variant: 'warning' },
   pending_review: { label: 'Pending Review', variant: 'warning' },
+  paid_pending_review: { label: 'Paid · Pending Review', variant: 'info' },
   pending_setup: { label: 'Setup Pending', variant: 'warning' },
   not_enabled: { label: 'Not Enabled', variant: 'neutral' },
   approved: { label: 'Approved', variant: 'success' },
   verified: { label: 'Verified', variant: 'primary' },
   rejected: { label: 'Rejected', variant: 'error' },
   active: { label: 'Active', variant: 'success' },
+  trial_active: { label: 'Trial Active', variant: 'info' },
+  expiring_soon: { label: 'Expiring Soon', variant: 'warning' },
+  not_subscribed: { label: 'Not Subscribed', variant: 'neutral' },
+  hidden_expired: { label: 'Hidden (Expired)', variant: 'error' },
+  standard: { label: 'Standard Visibility', variant: 'primary' },
+  featured: { label: 'Featured Visibility', variant: 'success' },
   inactive: { label: 'Inactive', variant: 'neutral' },
   suspended: { label: 'Suspended', variant: 'error' },
   quotes_received: { label: 'Quotes Received', variant: 'info' },
   quote_accepted: { label: 'Quote Accepted', variant: 'info' },
   accepted: { label: 'Accepted', variant: 'success' },
+  agreed: { label: 'Agreed', variant: 'success' },
+  direct_settlement: { label: 'Direct Settlement', variant: 'success' },
   in_progress: { label: 'In Progress', variant: 'info' },
   completed: { label: 'Completed', variant: 'success' },
   cancelled: { label: 'Cancelled', variant: 'neutral' },
@@ -145,8 +165,7 @@ const STATUS_MAP: Record<MarketplaceStatus, { label: string; variant: BadgeVaria
   disputed: { label: 'Disputed', variant: 'error' },
   unpaid: { label: 'Unpaid', variant: 'neutral' },
   awaiting_payment: { label: 'Awaiting Payment', variant: 'warning' },
-  ready_for_payment: { label: 'Ready for Payment', variant: 'success' },
-  payment_verification_pending: { label: 'Payment Verifying', variant: 'warning' },
+  payment_verification_pending: { label: 'Awaiting Verification', variant: 'warning' },
   processing: { label: 'Processing', variant: 'info' },
   paid: { label: 'Paid', variant: 'success' },
   confirmed: { label: 'Confirmed', variant: 'success' },
@@ -159,7 +178,7 @@ const STATUS_MAP: Record<MarketplaceStatus, { label: string; variant: BadgeVaria
   under_review: { label: 'Under Review', variant: 'warning' },
   scheduled: { label: 'Scheduled', variant: 'info' },
   published: { label: 'Published', variant: 'success' },
-  expired: { label: 'Expired', variant: 'neutral' },
+  expired: { label: 'Expired', variant: 'error' },
   paused: { label: 'Paused', variant: 'neutral' },
   closed: { label: 'Closed', variant: 'neutral' },
   open: { label: 'Open', variant: 'warning' },

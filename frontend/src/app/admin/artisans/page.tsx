@@ -111,6 +111,14 @@ export default function AdminArtisansPage() {
     <AdminDashboardLayout
       title="Service Providers"
       subtitle={`${artisans.length} registered providers`}
+      headerActions={
+        <Link
+          href="/admin/subscriptions"
+          className="inline-flex min-h-[36px] items-center justify-center rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors whitespace-nowrap"
+        >
+          Manage Subscriptions
+        </Link>
+      }
     >
       {!authorized ? (
         <LoadingState label="Verifying administrator permissions…" />

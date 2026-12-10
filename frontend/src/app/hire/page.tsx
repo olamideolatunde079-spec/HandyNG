@@ -27,15 +27,15 @@ export default function PublicHirePage() {
           </h1>
           <p className="mt-3 max-w-2xl text-base text-ink-secondary leading-relaxed">
             Whether you run a workshop, construction site, clinic, or household looking for
-            dependable hands, submit structured job vacancies for HandyNG moderation and connect
-            directly with local applicants.
+            dependable hands, submit structured job vacancies or browse discoverable local job
+            seekers inside your Employer Workspace.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link
               href="/dashboard/hire"
               className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover transition-colors"
             >
-              <span>Post a Job Vacancy</span>
+              <span>Open Employer Workspace</span>
               <ArrowRightIcon size={16} />
             </Link>
             <Link
@@ -66,21 +66,21 @@ export default function PublicHirePage() {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-light text-brand">
               <ShieldCheckIcon size={20} />
             </div>
-            <h2 className="text-base font-semibold text-ink">Admin-Moderated Board</h2>
+            <h2 className="text-base font-semibold text-ink">Verified Vacancy Publication</h2>
             <p className="text-sm text-ink-secondary leading-relaxed">
-              Every vacancy submission is reviewed by HandyNG administrators before publication to
-              keep listings accurate and safe for local job seekers.
+              Every paid vacancy undergoes both payment confirmation and HandyNG content review
+              before going live to keep the board trustworthy for job seekers.
             </p>
           </Card>
 
           <Card padding="md" className="space-y-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-light text-brand">
-              <MapPinIcon size={20} />
+              <UsersIcon size={20} />
             </div>
-            <h2 className="text-base font-semibold text-ink">Direct Candidate Contact</h2>
+            <h2 className="text-base font-semibold text-ink">Discoverable Candidates &amp; Direct Hiring</h2>
             <p className="text-sm text-ink-secondary leading-relaxed">
-              Publish your preferred call hours, workshop address, or email instructions so
-              qualified workers in Jalingo and Wukari reach you directly.
+              Browse opted-in local job seekers by trade and LGA, and negotiate wages or terms
+              directly—HandyNG never takes salary or hiring commissions.
             </p>
           </Card>
         </div>

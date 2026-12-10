@@ -1,6 +1,6 @@
 export type EmploymentType = 'Full-time' | 'Part-time' | 'Contract' | 'Apprenticeship';
 
-export type VacancyStatus = 'published' | 'paused' | 'closed';
+export type VacancyStatus = 'published' | 'paused' | 'closed' | 'expired';
 
 export interface JobVacancy {
   id: string;
@@ -24,7 +24,12 @@ export interface JobVacancy {
   is_demonstration: boolean;
 }
 
-export type AdminReviewStatus = 'pending' | 'pending_review' | 'approved' | 'rejected';
+export type AdminReviewStatus =
+  | 'pending'
+  | 'pending_review'
+  | 'paid_pending_review'
+  | 'approved'
+  | 'rejected';
 
 export type PaymentConfirmationStatus =
   | 'pending_review'
@@ -54,12 +59,74 @@ export interface JobPublicationRequest {
   package_name?: string;
   fee_ngn?: number;
   is_featured?: boolean;
+  content_approved?: boolean;
   invoice_number?: string | null;
   payment_reference?: string | null;
+  payment_method?: 'card' | 'ussd' | 'bank_transfer' | string | null;
   payment_status: PaymentConfirmationStatus;
   status: AdminReviewStatus;
   admin_notes: string | null;
   is_demonstration: boolean;
+}
+
+export interface JobSeekerProfile {
+  id: string;
+  user_id: string;
+  full_name: string;
+  headline: string;
+  trade_focus: string;
+  skills: string[];
+  experience_years: number;
+  experience_level: 'Apprentice' | 'Junior' | 'Mid-Level' | 'Senior / Master';
+  qualifications: string;
+  preferred_employment_types: EmploymentType[];
+  location: string;
+  lgas: string[];
+  bio: string;
+  contact_phone: string;
+  contact_email: string | null;
+  discoverable_to_employers: boolean;
+  availability: 'immediately' | 'two_weeks' | 'open_to_offers';
+  visibility_tier: 'standard' | 'featured';
+  visibility_expires_at: string | null;
+  is_also_artisan?: boolean;
+  updated_at: string;
+  is_demonstration: boolean;
+}
+
+export interface JobSeekerVisibilityRecord {
+  id: string;
+  user_id: string;
+  seeker_name: string;
+  package_id: 'js_standard_free' | 'js_featured_14' | 'js_featured_30';
+  package_name: string;
+  fee_ngn: number;
+  duration_days: number;
+  status:
+    | 'awaiting_payment'
+    | 'payment_verification_pending'
+    | 'active'
+    | 'expired'
+    | 'cancelled';
+  payment_reference: string | null;
+  starts_at: string | null;
+  expires_at: string | null;
+  created_at: string;
+  is_demonstration: boolean;
+}
+
+export interface EmployerProfile {
+  id: string;
+  user_id: string;
+  employer_name: string;
+  business_type: string;
+  location: string;
+  city: string;
+  state: string;
+  contact_phone: string;
+  contact_email: string | null;
+  about: string;
+  updated_at: string;
 }
 
 export type BusinessPlanId = 'starter' | 'growth' | 'spotlight';
@@ -83,53 +150,53 @@ export interface BusinessSubscriptionPlan {
 export const BUSINESS_SUBSCRIPTION_PLANS: BusinessSubscriptionPlan[] = [
   {
     id: 'starter',
-    name: 'Starter Storefront',
-    tagline: 'Entry visibility for local workshops and shops',
-    price_ngn: 10000,
-    duration_days: 14,
-    duration_label: '14 days',
-    post_limit: 2,
+    name: 'Basic Business Ad',
+    tagline: 'Entry visibility for local workshops and shops in Taraba',
+    price_ngn: 7000,
+    duration_days: 30,
+    duration_label: '30 days',
+    post_limit: 3,
     visibility_tier: 'standard',
     visibility_rank: 1,
     visibility_label: 'Standard Directory Visibility',
     highlights: [
-      'Up to 2 sponsored ad posts per 14-day period',
-      'Standard placement in relevant service categories',
-      'Verified business badge after admin approval',
+      'Up to 3 business ad placements per 30-day period',
+      'Standard directory placement in relevant categories',
+      'Supports online gateway checkout or manual bank transfer',
     ],
   },
   {
     id: 'growth',
     name: 'Featured Business',
     tagline: 'Higher category placement and extended monthly window',
-    price_ngn: 25000,
+    price_ngn: 15000,
     duration_days: 30,
     duration_label: '30 days',
-    post_limit: 5,
+    post_limit: 6,
     visibility_tier: 'featured',
     visibility_rank: 2,
     visibility_label: 'Featured Priority Placement',
     highlights: [
-      'Up to 5 sponsored ad posts per 30-day period',
-      'Featured priority ranking above Starter listings',
-      'Category banner & store spotlight badge',
+      'Up to 6 sponsored ad placements per 30-day period',
+      'Featured priority ranking above Basic listings',
+      'Store spotlight badge & invoice history',
     ],
   },
   {
     id: 'spotlight',
     name: 'Top Spotlight Pro',
-    tagline: 'Maximum visibility across homepage and category feeds',
-    price_ngn: 50000,
+    tagline: 'Maximum placement across member discovery feeds',
+    price_ngn: 30000,
     duration_days: 30,
     duration_label: '30 days',
     post_limit: 12,
     visibility_tier: 'spotlight',
     visibility_rank: 3,
-    visibility_label: 'Top Homepage & Directory Spotlight',
+    visibility_label: 'Top Directory Spotlight',
     highlights: [
-      'Up to 12 sponsored ad posts per 30-day period',
-      'Top Spotlight placement ahead of all lower tiers',
-      'Priority review & multi-location reach across Taraba & Nigeria',
+      'Up to 12 sponsored ad placements per 30-day period',
+      'Top Spotlight placement ahead of lower tiers',
+      'Multi-location reach across Taraba & Nigeria',
     ],
   },
 ];
@@ -176,6 +243,7 @@ export type AdvertisementStatus =
   | 'pending'
   | 'awaiting_payment'
   | 'payment_verification_pending'
+  | 'paid_pending_review'
   | 'approved'
   | 'scheduled'
   | 'published'
@@ -200,6 +268,9 @@ export interface AdvertisementRequest {
   plan_id?: BusinessPlanId | null;
   visibility_tier?: VisibilityTier;
   visibility_rank?: number;
+  content_approved?: boolean;
+  payment_method?: 'online_gateway' | 'manual_transfer' | string | null;
+  payment_reference?: string | null;
   submitted_at: string;
   scheduled_start?: string | null;
   expires_at?: string | null;

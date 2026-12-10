@@ -26,9 +26,10 @@ import {
   WrenchIcon,
 } from '@/components/ui/Icons';
 import { getInitials } from '@/lib/categoryMedia';
+import SaveArtisanButton from './SaveArtisanButton';
 
 export interface ServiceWithArtisan extends Service {
-  artisan_profiles: Pick<
+  artisan_profiles: (Pick<
     ArtisanProfile,
     | 'id'
     | 'business_name'
@@ -36,7 +37,10 @@ export interface ServiceWithArtisan extends Service {
     | 'total_reviews'
     | 'verification_status'
     | 'service_radius'
-  > | null;
+  > & {
+    is_featured_plan?: boolean;
+    promoted_badge?: string | null;
+  }) | null;
 }
 
 export interface CategoryDetailClientProps {
@@ -386,6 +390,16 @@ export default function CategoryDetailClient({
                               Verified
                             </Badge>
                           )}
+                          {artisan.promoted_badge && (
+                            <Badge variant="featured" size="sm">
+                              {artisan.promoted_badge}
+                            </Badge>
+                          )}
+                          {!artisan.promoted_badge && artisan.is_featured_plan && (
+                            <Badge variant="featured" size="sm">
+                              Featured
+                            </Badge>
+                          )}
                           {hasReviews && (
                             <span className="inline-flex items-center gap-1 text-xs font-medium text-ink">
                               <StarIcon
@@ -399,6 +413,7 @@ export default function CategoryDetailClient({
                         </div>
                       </div>
                     </div>
+                    <SaveArtisanButton artisanId={artisan.id} artisanName={businessName} compact />
                   </div>
 
                   {/* Individual service details */}
@@ -415,7 +430,7 @@ export default function CategoryDetailClient({
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-canvas px-3.5 py-2.5 text-xs">
                     <div>
                       <span className="text-ink-muted">{PRICING_LABELS[service.pricing_type]}</span>
-                      <p className="mt-0.5 text-sm font-semibold text-brand">
+                      <p className="mt-0.5 text-sm font-semibold text-brand tabular-nums">
                         {formatPrice(service)}
                       </p>
                     </div>

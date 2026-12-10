@@ -30,6 +30,7 @@ import {
   ReceiptIcon,
   SparklesIcon,
   TrendingUpIcon,
+  UsersIcon,
 } from '@/components/ui/Icons';
 import { useAuthToken } from '@/hooks/useAuthToken';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
@@ -75,6 +76,13 @@ export default function AdminRevenueCentrePage() {
   const token = useAuthToken();
 
   const [transactions, setTransactions] = useState<PaymentTransaction[]>([]);
+  const [subStats, setSubStats] = useState({
+    total: 0,
+    active: 0,
+    trial: 0,
+    expiring_soon: 0,
+    expired: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -83,6 +91,9 @@ export default function AdminRevenueCentrePage() {
   const [customTo, setCustomTo] = useState('');
   const [streamFilter, setStreamFilter] = useState<RevenueStreamId | 'all'>('all');
   const [statusFilter, setStatusFilter] = useState<PaymentStatus | 'all'>('all');
+  const [channelFilter, setChannelFilter] = useState<'all' | 'online_gateway' | 'manual_transfer'>(
+    'all'
+  );
   const [search, setSearch] = useState('');
   const [selectedTx, setSelectedTx] = useState<PaymentTransaction | null>(null);
 
@@ -93,7 +104,9 @@ export default function AdminRevenueCentrePage() {
     setError('');
     fetchAdminRevenueWorkspace(token)
       .then((res) => {
-        if (active) setTransactions(res.transactions);
+        if (!active) return;
+        setTransactions(res.transactions);
+        if (res.subscription_stats) setSubStats(res.subscription_stats);
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : 'Unable to load revenue data.');
@@ -116,10 +129,11 @@ export default function AdminRevenueCentrePage() {
       computeRevenueSummary(transactions, {
         streamFilter,
         statusFilter,
+        channelFilter,
         fromDate: dateRange.fromDate,
         toDate: dateRange.toDate,
       }),
-    [transactions, streamFilter, statusFilter, dateRange]
+    [transactions, streamFilter, statusFilter, channelFilter, dateRange]
   );
 
   const filteredTransactions = useMemo(() => {
@@ -127,6 +141,7 @@ export default function AdminRevenueCentrePage() {
     return transactions.filter((tx) => {
       if (streamFilter !== 'all' && tx.revenue_stream !== streamFilter) return false;
       if (statusFilter !== 'all' && tx.status !== statusFilter) return false;
+      if (channelFilter !== 'all' && tx.payment_channel !== channelFilter) return false;
       const txDay = (tx.paid_at ?? tx.created_at).slice(0, 10);
       if (dateRange.fromDate && txDay < dateRange.fromDate) return false;
       if (dateRange.toDate && txDay > dateRange.toDate) return false;
@@ -140,7 +155,7 @@ export default function AdminRevenueCentrePage() {
         tx.category_label.toLowerCase().includes(q)
       );
     });
-  }, [transactions, streamFilter, statusFilter, dateRange, search]);
+  }, [transactions, streamFilter, statusFilter, channelFilter, dateRange, search]);
 
   const maxTimeRevenue = useMemo(
     () => Math.max(1, ...summary.timeSeries.map((d) => d.platformRevenueNgn)),
@@ -149,21 +164,21 @@ export default function AdminRevenueCentrePage() {
 
   function handleExportCsv() {
     downloadCsvFile(
-      `handyng-revenue-ledger-${new Date().toISOString().slice(0, 10)}.csv`,
+      `handyng-platform-revenue-${new Date().toISOString().slice(0, 10)}.csv`,
       [
         'Reference',
         'Invoice',
         'Date',
-        'Stream',
+        'Revenue Stream',
         'Purpose',
+        'Channel',
         'Item',
-        'Customer/Payer',
-        'Artisan',
-        'Gross Amount (NGN)',
-        'Platform Revenue / Fee (NGN)',
+        'Payer',
+        'Provider / Business',
+        'Gross Billed (NGN)',
+        'Platform Revenue (NGN)',
         'Gateway Charge (NGN)',
         'Refunded (NGN)',
-        'Artisan Net (NGN)',
         'Status',
       ],
       filteredTransactions.map((t) => [
@@ -172,6 +187,7 @@ export default function AdminRevenueCentrePage() {
         (t.paid_at ?? t.created_at).slice(0, 10),
         REVENUE_STREAM_LABELS[t.revenue_stream],
         PAYMENT_PURPOSE_LABELS[t.purpose],
+        t.payment_channel === 'online_gateway' ? 'Online Gateway' : 'Manual Transfer',
         t.request_title,
         t.customer_name,
         t.artisan_name ?? '',
@@ -179,7 +195,6 @@ export default function AdminRevenueCentrePage() {
         t.platform_fee_ngn,
         t.gateway_charge_ngn ?? 0,
         t.refunded_amount_ngn ?? 0,
-        t.net_artisan_ngn,
         t.status,
       ])
     );
@@ -213,8 +228,17 @@ export default function AdminRevenueCentrePage() {
       ),
     },
     {
+      key: 'channel',
+      header: 'Channel',
+      cell: (t) => (
+        <span className="text-xs font-medium text-ink-secondary">
+          {t.payment_channel === 'online_gateway' ? 'Online Gateway' : 'Manual Transfer'}
+        </span>
+      ),
+    },
+    {
       key: 'party',
-      header: 'Payer / Provider',
+      header: 'Payer',
       cell: (t) => (
         <div className="text-xs">
           <p className="font-medium text-ink">{t.customer_name}</p>
@@ -223,26 +247,14 @@ export default function AdminRevenueCentrePage() {
       ),
     },
     {
-      key: 'gross',
-      header: 'Gross Volume',
-      align: 'right',
-      cell: (t) => (
-        <span className="text-xs font-medium text-ink-secondary tabular-nums">
-          {formatNgn(t.amount_ngn)}
-        </span>
-      ),
-    },
-    {
       key: 'revenue',
       header: 'Platform Rev.',
       align: 'right',
       cell: (t) => (
         <div className="text-right tabular-nums">
-          <span className="text-sm font-bold text-brand">
-            {formatNgn(t.platform_fee_ngn)}
-          </span>
-          {t.commission_rate_percent ? (
-            <p className="text-[10px] text-ink-muted">{t.commission_rate_percent}% rate</p>
+          <span className="text-sm font-bold text-brand">{formatNgn(t.platform_fee_ngn)}</span>
+          {t.refunded_amount_ngn ? (
+            <p className="text-[10px] text-status-error">-{formatNgn(t.refunded_amount_ngn)} ref</p>
           ) : null}
         </div>
       ),
@@ -257,12 +269,7 @@ export default function AdminRevenueCentrePage() {
       header: '',
       align: 'right',
       cell: (t) => (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setSelectedTx(t)}
-        >
+        <Button type="button" variant="outline" size="sm" onClick={() => setSelectedTx(t)}>
           Details
         </Button>
       ),
@@ -272,7 +279,7 @@ export default function AdminRevenueCentrePage() {
   return (
     <AdminDashboardLayout
       title="Revenue Centre"
-      subtitle="Platform earnings across all 5 monetization streams, distinct from gross volume and pending settlements"
+      subtitle="Confirmed revenue across all 6 HandyNG platform streams — 0% job commissions"
       headerActions={
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -285,14 +292,13 @@ export default function AdminRevenueCentrePage() {
           >
             Export CSV
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => window.print()}
+          <Link
+            href="/admin/subscriptions"
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-canvas transition-colors"
           >
-            Print Summary
-          </Button>
+            <SparklesIcon size={14} className="text-brand" />
+            <span>Subscriptions</span>
+          </Link>
           <Link
             href="/admin/monetization"
             className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover transition-colors"
@@ -343,23 +349,35 @@ export default function AdminRevenueCentrePage() {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <SearchBar
                 value={search}
                 onChange={setSearch}
-                placeholder="Search invoice, customer, artisan…"
+                placeholder="Search invoice, payer, item…"
               />
               <Select
                 label="Revenue Stream"
                 value={streamFilter}
                 onChange={(e) => setStreamFilter(e.target.value as RevenueStreamId | 'all')}
               >
-                <option value="all">All 5 Revenue Streams</option>
-                <option value="service_commission">Service Commissions</option>
-                <option value="job_publication">Job Publications</option>
+                <option value="all">All 6 Revenue Streams</option>
+                <option value="artisan_subscription">Artisan Subscriptions</option>
+                <option value="artisan_promotion">Service Promotions</option>
+                <option value="employer_vacancy">Employer Vacancy Fees</option>
+                <option value="featured_job">Featured Job Listings</option>
+                <option value="job_seeker_visibility">Job-Seeker Visibility</option>
                 <option value="business_advertising">Business Advertising</option>
-                <option value="provider_subscription">Provider Subscriptions</option>
-                <option value="featured_promotion">Featured Promotions</option>
+              </Select>
+              <Select
+                label="Channel"
+                value={channelFilter}
+                onChange={(e) =>
+                  setChannelFilter(e.target.value as 'all' | 'online_gateway' | 'manual_transfer')
+                }
+              >
+                <option value="all">All Channels</option>
+                <option value="online_gateway">Online Gateway</option>
+                <option value="manual_transfer">Manual Bank Transfer</option>
               </Select>
               <Select
                 label="Payment Status"
@@ -367,12 +385,13 @@ export default function AdminRevenueCentrePage() {
                 onChange={(e) => setStatusFilter(e.target.value as PaymentStatus | 'all')}
               >
                 <option value="all">All Statuses</option>
-                <option value="paid">Paid &amp; Confirmed</option>
+                <option value="paid">Confirmed &amp; Paid</option>
                 <option value="payment_verification_pending">Pending Verification</option>
                 <option value="awaiting_payment">Awaiting Payment</option>
                 <option value="partially_refunded">Partially Refunded</option>
                 <option value="refunded">Refunded</option>
                 <option value="failed">Failed</option>
+                <option value="cancelled">Cancelled</option>
               </Select>
               {preset === 'custom' ? (
                 <div className="grid grid-cols-2 gap-2">
@@ -395,95 +414,128 @@ export default function AdminRevenueCentrePage() {
                     href="/admin/payments"
                     className="inline-flex min-h-[38px] w-full items-center justify-center rounded-xl border border-line bg-canvas px-3 text-xs font-semibold text-ink hover:border-line-strong transition-colors"
                   >
-                    Open Transfer Verification Queue
+                    Transfer Queue
                   </Link>
                 </div>
               )}
             </div>
           </Card>
 
-          {/* Primary Accounting Separation KPIs */}
+          {/* Primary Confirmed vs Pending KPIs */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
-              label="Total Platform Revenue"
+              label="Confirmed Platform Revenue"
               value={formatNgn(summary.totalPlatformRevenueNgn)}
-              helper={`${summary.paidCount} settled + ${summary.refundedCount} adjusted`}
+              helper={`${summary.paidCount} confirmed · ${summary.refundedCount} adjusted`}
               icon={<TrendingUpIcon size={20} />}
             />
             <StatCard
-              label="Net Platform Revenue"
+              label="Net After Gateway Fees"
               value={formatNgn(summary.netPlatformRevenueNgn)}
-              helper={`After ${formatNgn(summary.gatewayChargesNgn)} gateway charges`}
+              helper={`Gateway fees: ${formatNgn(summary.gatewayChargesNgn)}`}
               icon={<CheckCircleIcon size={20} />}
             />
             <StatCard
-              label="Gross Marketplace Volume"
-              value={formatNgn(summary.grossMarketplaceVolumeNgn)}
-              helper="Total settled buyer spend (not revenue)"
-              icon={<BanknoteIcon size={20} />}
+              label="Pending Verification"
+              value={formatNgn(summary.pendingPaymentsNgn)}
+              helper={`${summary.pendingPaymentsCount} excluded until confirmed`}
+              icon={<CreditCardIcon size={20} />}
             />
             <StatCard
-              label="Pending Payments"
-              value={formatNgn(summary.pendingPaymentsNgn)}
-              helper={`${summary.pendingPaymentsCount} unpaid / awaiting confirmation`}
-              icon={<CreditCardIcon size={20} />}
+              label="Channel Mix (Confirmed)"
+              value={`${formatNgn(summary.onlineRevenueNgn)} / ${formatNgn(summary.manualRevenueNgn)}`}
+              helper="Online Gateway / Manual Transfer"
+              icon={<BanknoteIcon size={20} />}
             />
           </div>
 
-          {/* 5 Revenue Streams + Refunds Breakdown */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {/* 6 Platform Revenue Streams + Refunds */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
             <Card padding="sm" className="space-y-1">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-ink-muted">
-                <PercentIcon size={13} className="text-brand" />
-                <span>Commissions</span>
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-ink-muted">
+                <ReceiptIcon size={13} className="text-brand" />
+                <span>Artisan Plans</span>
               </div>
-              <p className="text-base font-bold text-ink tabular-nums">
-                {formatNgn(summary.commissionRevenueNgn)}
+              <p className="text-sm font-bold text-ink tabular-nums">
+                {formatNgn(summary.artisanSubscriptionRevenueNgn)}
               </p>
             </Card>
             <Card padding="sm" className="space-y-1">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-ink-muted">
+                <SparklesIcon size={13} className="text-brand" />
+                <span>Promotions</span>
+              </div>
+              <p className="text-sm font-bold text-ink tabular-nums">
+                {formatNgn(summary.artisanPromotionRevenueNgn)}
+              </p>
+            </Card>
+            <Card padding="sm" className="space-y-1">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-ink-muted">
                 <BriefcaseIcon size={13} className="text-brand" />
-                <span>Job Fees</span>
+                <span>Vacancy Fees</span>
               </div>
-              <p className="text-base font-bold text-ink tabular-nums">
-                {formatNgn(summary.jobPublicationRevenueNgn)}
+              <p className="text-sm font-bold text-ink tabular-nums">
+                {formatNgn(summary.employerVacancyRevenueNgn)}
               </p>
             </Card>
             <Card padding="sm" className="space-y-1">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-ink-muted">
+                <BriefcaseIcon size={13} className="text-brand" />
+                <span>Featured Jobs</span>
+              </div>
+              <p className="text-sm font-bold text-ink tabular-nums">
+                {formatNgn(summary.featuredJobRevenueNgn)}
+              </p>
+            </Card>
+            <Card padding="sm" className="space-y-1">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-ink-muted">
+                <UsersIcon size={13} className="text-brand" />
+                <span>Seeker Boosts</span>
+              </div>
+              <p className="text-sm font-bold text-ink tabular-nums">
+                {formatNgn(summary.jobSeekerVisibilityRevenueNgn)}
+              </p>
+            </Card>
+            <Card padding="sm" className="space-y-1">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-ink-muted">
                 <MegaphoneIcon size={13} className="text-brand" />
                 <span>Business Ads</span>
               </div>
-              <p className="text-base font-bold text-ink tabular-nums">
+              <p className="text-sm font-bold text-ink tabular-nums">
                 {formatNgn(summary.businessAdvertisingRevenueNgn)}
               </p>
             </Card>
             <Card padding="sm" className="space-y-1">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-ink-muted">
-                <ReceiptIcon size={13} className="text-brand" />
-                <span>Subscriptions</span>
-              </div>
-              <p className="text-base font-bold text-ink tabular-nums">
-                {formatNgn(summary.subscriptionRevenueNgn)}
-              </p>
-            </Card>
-            <Card padding="sm" className="space-y-1">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-ink-muted">
-                <SparklesIcon size={13} className="text-brand" />
-                <span>Promotions</span>
-              </div>
-              <p className="text-base font-bold text-ink tabular-nums">
-                {formatNgn(summary.featuredPromotionRevenueNgn)}
-              </p>
-            </Card>
-            <Card padding="sm" className="space-y-1">
-              <p className="text-xs font-medium text-ink-muted">Refunds / Adjustments</p>
-              <p className="text-base font-bold text-status-error tabular-nums">
+              <p className="text-[11px] font-medium text-ink-muted">Refunds / Adj.</p>
+              <p className="text-sm font-bold text-status-error tabular-nums">
                 -{formatNgn(summary.refundsNgn)}
               </p>
             </Card>
           </div>
+
+          {/* Subscription Health Strip */}
+          <Card padding="md" className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-semibold text-ink">Provider Subscription Health</h2>
+              <p className="text-xs text-ink-muted">
+                Live breakdown of trial, paid, expiring, and paused/expired artisan accounts
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-4 text-xs tabular-nums">
+              <span className="rounded-lg border border-line bg-canvas px-3 py-1.5">
+                Active Paid: <strong className="text-status-success">{subStats.active}</strong>
+              </span>
+              <span className="rounded-lg border border-line bg-canvas px-3 py-1.5">
+                Active Trials: <strong className="text-brand">{subStats.trial}</strong>
+              </span>
+              <span className="rounded-lg border border-line bg-canvas px-3 py-1.5">
+                Expiring Soon: <strong className="text-amber-700">{subStats.expiring_soon}</strong>
+              </span>
+              <span className="rounded-lg border border-line bg-canvas px-3 py-1.5">
+                Expired (Hidden): <strong className="text-status-error">{subStats.expired}</strong>
+              </span>
+            </div>
+          </Card>
 
           {/* Charts Grid */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -491,26 +543,26 @@ export default function AdminRevenueCentrePage() {
             <Card padding="md" className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
                 <div>
-                  <h2 className="text-sm font-semibold text-ink">Platform Revenue Over Time</h2>
+                  <h2 className="text-sm font-semibold text-ink">Platform Revenue by Channel</h2>
                   <p className="text-xs text-ink-muted">
-                    Service Commissions vs Package &amp; Subscription Fees
+                    Online Gateway vs Manual Bank Transfer over time
                   </p>
                 </div>
                 <div className="flex items-center gap-3 text-[11px] text-ink-secondary">
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2.5 w-2.5 rounded-sm bg-brand" />
-                    Commissions
+                    Manual Transfer
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2.5 w-2.5 rounded-sm bg-[#7AA690]" />
-                    Packages &amp; Ads
+                    Online Gateway
                   </span>
                 </div>
               </div>
 
               {summary.timeSeries.length === 0 ? (
                 <p className="py-10 text-center text-xs text-ink-muted">
-                  No settled revenue data in the selected date window.
+                  No confirmed revenue data in the selected window.
                 </p>
               ) : (
                 <div className="w-full overflow-x-auto">
@@ -533,23 +585,23 @@ export default function AdminRevenueCentrePage() {
                     ))}
                     {summary.timeSeries.map((pt, idx) => {
                       const x = 24 + idx * 84;
-                      const commHeight = Math.round((pt.commissionRevenueNgn / maxTimeRevenue) * 124);
-                      const pkgHeight = Math.round((pt.packageRevenueNgn / maxTimeRevenue) * 124);
+                      const manualH = Math.round((pt.manualRevenueNgn / maxTimeRevenue) * 124);
+                      const onlineH = Math.round((pt.onlineRevenueNgn / maxTimeRevenue) * 124);
                       return (
                         <g key={pt.dateKey}>
                           <rect
                             x={x}
-                            y={150 - commHeight}
+                            y={150 - manualH}
                             width={22}
-                            height={Math.max(2, commHeight)}
+                            height={Math.max(2, manualH)}
                             rx={4}
                             fill="#245C43"
                           />
                           <rect
                             x={x + 26}
-                            y={150 - pkgHeight}
+                            y={150 - onlineH}
                             width={22}
-                            height={Math.max(2, pkgHeight)}
+                            height={Math.max(2, onlineH)}
                             rx={4}
                             fill="#7AA690"
                           />
@@ -563,7 +615,7 @@ export default function AdminRevenueCentrePage() {
                           </text>
                           <text
                             x={x + 24}
-                            y={Math.max(12, 144 - Math.max(commHeight, pkgHeight))}
+                            y={Math.max(12, 144 - Math.max(manualH, onlineH))}
                             textAnchor="middle"
                             className="fill-[#252B28] text-[9px] font-semibold"
                           >
@@ -577,12 +629,12 @@ export default function AdminRevenueCentrePage() {
               )}
             </Card>
 
-            {/* Revenue by Source Breakdown */}
+            {/* Revenue by 6 Sources */}
             <Card padding="md" className="space-y-4">
               <div className="border-b border-line pb-3">
-                <h2 className="text-sm font-semibold text-ink">Revenue by Source (5 Streams)</h2>
+                <h2 className="text-sm font-semibold text-ink">Revenue by Source (6 Streams)</h2>
                 <p className="text-xs text-ink-muted">
-                  Share of earned HandyNG platform revenue
+                  Share of confirmed HandyNG platform revenue
                 </p>
               </div>
               <div className="space-y-3">
@@ -591,7 +643,7 @@ export default function AdminRevenueCentrePage() {
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-ink">
                         {row.label}{' '}
-                        <span className="text-ink-muted">({row.count} settled)</span>
+                        <span className="text-ink-muted">({row.count} confirmed)</span>
                       </span>
                       <span className="font-semibold text-ink tabular-nums">
                         {formatNgn(row.revenueNgn)}{' '}
@@ -614,7 +666,7 @@ export default function AdminRevenueCentrePage() {
               <div className="border-b border-line pb-3">
                 <h2 className="text-sm font-semibold text-ink">Payment Status Distribution</h2>
                 <p className="text-xs text-ink-muted">
-                  Unpaid and refunded items are excluded from platform earnings
+                  Pending, failed, cancelled, and fully refunded items are excluded from earnings
                 </p>
               </div>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -635,19 +687,17 @@ export default function AdminRevenueCentrePage() {
               </div>
             </Card>
 
-            {/* Top Categories & Package Types */}
+            {/* Top Categories & Package Tiers */}
             <Card padding="md" className="space-y-3">
               <div className="border-b border-line pb-3">
-                <h2 className="text-sm font-semibold text-ink">
-                  Top Revenue Categories &amp; Packages
-                </h2>
+                <h2 className="text-sm font-semibold text-ink">Top Performing Packages &amp; Plans</h2>
                 <p className="text-xs text-ink-muted">
-                  Earned platform revenue by trade category or package tier
+                  Confirmed platform earnings grouped by package type
                 </p>
               </div>
               {summary.byCategory.length === 0 ? (
                 <p className="py-6 text-center text-xs text-ink-muted">
-                  No settled category records match this filter.
+                  No confirmed package records match this filter.
                 </p>
               ) : (
                 <div className="divide-y divide-line">
@@ -659,7 +709,8 @@ export default function AdminRevenueCentrePage() {
                       <div className="min-w-0">
                         <p className="font-semibold text-ink truncate">{cat.category}</p>
                         <p className="text-[11px] text-ink-muted tabular-nums">
-                          {cat.transactionCount} settled · GMV {formatNgn(cat.grossVolumeNgn)}
+                          {cat.transactionCount} confirmed payment
+                          {cat.transactionCount === 1 ? '' : 's'}
                         </p>
                       </div>
                       <span className="font-bold text-brand tabular-nums shrink-0">
@@ -672,21 +723,19 @@ export default function AdminRevenueCentrePage() {
             </Card>
           </div>
 
-          {/* Transaction & Commission Ledger */}
+          {/* Platform Billing Ledger */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-ink">
-                Transaction &amp; Commission Ledger
-              </h2>
+              <h2 className="text-base font-semibold text-ink">Platform Billing Ledger</h2>
               <span className="text-xs text-ink-muted">
-                Click Details to inspect invoice, commission &amp; net settlement
+                Subscriptions, promotions, vacancies, seeker boosts &amp; business ads
               </span>
             </div>
             <DataTable
               columns={columns}
               data={filteredTransactions}
               keyExtractor={(t) => t.id}
-              emptyTitle="No matching transactions"
+              emptyTitle="No matching billing records"
               emptyDescription="Try widening the date range or clearing stream filters."
             />
           </div>
@@ -719,30 +768,21 @@ export default function AdminRevenueCentrePage() {
                     <span className="text-ink">{PAYMENT_PURPOSE_LABELS[selectedTx.purpose]}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-ink-muted">Payer</span>
-                    <span className="font-medium text-ink">{selectedTx.customer_name}</span>
-                  </div>
-                  {selectedTx.artisan_name && (
-                    <div className="flex justify-between">
-                      <span className="text-ink-muted">Service Provider</span>
-                      <span className="font-medium text-ink">{selectedTx.artisan_name}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between border-t border-line pt-2">
-                    <span className="text-ink-muted">Gross Payment Amount</span>
-                    <span className="font-semibold text-ink tabular-nums">
-                      {formatNgn(selectedTx.amount_ngn)}
+                    <span className="text-ink-muted">Channel</span>
+                    <span className="text-ink">
+                      {selectedTx.payment_channel === 'online_gateway'
+                        ? 'Online Gateway'
+                        : 'Manual Bank Transfer'}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-ink-muted">
-                      Platform Revenue / Commission
-                      {selectedTx.commission_rate_percent
-                        ? ` (${selectedTx.commission_rate_percent}%)`
-                        : ''}
-                    </span>
+                    <span className="text-ink-muted">Payer</span>
+                    <span className="font-medium text-ink">{selectedTx.customer_name}</span>
+                  </div>
+                  <div className="flex justify-between border-t border-line pt-2">
+                    <span className="text-ink-muted">Amount Billed</span>
                     <span className="font-bold text-brand tabular-nums">
-                      {formatNgn(selectedTx.platform_fee_ngn)}
+                      {formatNgn(selectedTx.amount_ngn)}
                     </span>
                   </div>
                   <div className="flex justify-between">
@@ -756,14 +796,6 @@ export default function AdminRevenueCentrePage() {
                       <span>Refunded Amount</span>
                       <span className="font-semibold tabular-nums">
                         -{formatNgn(selectedTx.refunded_amount_ngn ?? 0)}
-                      </span>
-                    </div>
-                  )}
-                  {selectedTx.net_artisan_ngn > 0 && (
-                    <div className="flex justify-between">
-                      <span className="text-ink-muted">Net Artisan Settlement</span>
-                      <span className="font-semibold text-ink tabular-nums">
-                        {formatNgn(selectedTx.net_artisan_ngn)}
                       </span>
                     </div>
                   )}

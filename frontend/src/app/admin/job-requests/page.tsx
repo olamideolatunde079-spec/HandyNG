@@ -41,21 +41,29 @@ export default function AdminJobRequestsPage() {
   const [notice, setNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const filtered = useMemo(
-    () => (tab === 'all' ? requests : requests.filter((r) => r.status === tab)),
-    [requests, tab]
-  );
+  const filtered = useMemo(() => {
+    if (tab === 'all') return requests;
+    if (tab === 'pending') {
+      return requests.filter(
+        (r) =>
+          r.status === 'pending' ||
+          r.status === 'pending_review' ||
+          r.status === 'paid_pending_review'
+      );
+    }
+    return requests.filter((r) => r.status === tab);
+  }, [requests, tab]);
 
-  async function handleDecision(decision: 'approved' | 'rejected') {
+  async function handleDecision(action: 'approve' | 'confirm_payment' | 'reject') {
     if (!selected || !token) return;
-    if (decision === 'rejected' && !notes.trim()) {
+    if (action === 'reject' && !notes.trim()) {
       setNotice('Please provide a reason before rejecting a job publication request.');
       return;
     }
     setSubmitting(true);
     try {
       const res = await moderateAdminJobRequest(token, selected.id, {
-        action: decision === 'approved' ? 'approve' : 'reject',
+        action,
         admin_notes: notes.trim() || undefined,
       });
       setRequests((prev) => prev.map((r) => (r.id === res.request.id ? res.request : r)));
@@ -224,15 +232,26 @@ export default function AdminJobRequestsPage() {
                     variant="destructive"
                     size="sm"
                     loading={submitting}
-                    onClick={() => void handleDecision('rejected')}
+                    onClick={() => void handleDecision('reject')}
                   >
                     Reject Request
                   </Button>
+                  {selected.payment_status !== 'confirmed' && selected.payment_status !== 'waived' && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      loading={submitting}
+                      onClick={() => void handleDecision('confirm_payment')}
+                    >
+                      Confirm Payment
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     size="sm"
                     loading={submitting}
-                    onClick={() => void handleDecision('approved')}
+                    onClick={() => void handleDecision('approve')}
                   >
                     Approve &amp; Publish
                   </Button>

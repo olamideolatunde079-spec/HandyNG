@@ -73,7 +73,8 @@ export default function AdminAdvertisementsPage() {
           a.status === 'submitted' ||
           a.status === 'under_review' ||
           a.status === 'awaiting_payment' ||
-          a.status === 'payment_verification_pending'
+          a.status === 'payment_verification_pending' ||
+          a.status === 'paid_pending_review'
       );
     }
     if (tab === 'approved') {
@@ -82,7 +83,9 @@ export default function AdminAdvertisementsPage() {
     return ads.filter((a) => a.status === tab);
   }, [ads, tab]);
 
-  async function handleAdAction(action: 'confirm_payment' | 'publish' | 'reject') {
+  async function handleAdAction(
+    action: 'confirm_payment' | 'approve_content' | 'publish' | 'reject'
+  ) {
     if (!token || !selected) return;
     setSubmitting(true);
     setErrorMsg('');
@@ -210,6 +213,9 @@ export default function AdminAdvertisementsPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={selected.status} size="sm" />
                   <StatusBadge status={selected.payment_status} size="sm" />
+                  <Badge variant={selected.content_approved ? 'success' : 'warning'} size="sm">
+                    {selected.content_approved ? 'Content Approved' : 'Content Pending Review'}
+                  </Badge>
                   <Badge variant="primary" size="sm">
                     Visibility: {(selected.visibility_tier ?? 'standard').toUpperCase()}
                   </Badge>
@@ -251,6 +257,17 @@ export default function AdminAdvertisementsPage() {
                       onClick={() => void handleAdAction('confirm_payment')}
                     >
                       Confirm Payment
+                    </Button>
+                  )}
+                  {!selected.content_approved && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={submitting}
+                      onClick={() => void handleAdAction('approve_content')}
+                    >
+                      Approve Content
                     </Button>
                   )}
                   <Button

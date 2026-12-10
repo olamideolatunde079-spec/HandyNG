@@ -6,7 +6,6 @@ import { BanknoteIcon, CheckCircleIcon, CreditCardIcon, PhoneIcon, TagIcon } fro
 import { formatNgn } from '@/components/ui/PaymentSummary';
 import {
   applyPromoDiscount,
-  calculateServiceCommission,
   createCheckoutIntent,
   DEFAULT_MONETIZATION_CONFIG,
   fetchMonetizationConfig,
@@ -42,7 +41,7 @@ export default function UnifiedPaymentModal({
   purpose,
   title,
   subtitle,
-  categoryLabel = 'Marketplace',
+  categoryLabel = 'Platform Billing',
   baseAmountNgn,
   referenceId = null,
   artisanId = null,
@@ -73,18 +72,13 @@ export default function UnifiedPaymentModal({
   }, [open]);
 
   const discountResult = useMemo(() => {
-    if (!appliedCoupon || purpose === 'service_payment' || !allowDiscountCode) {
+    if (!appliedCoupon || !allowDiscountCode) {
       return { valid: false, discountNgn: 0, finalAmountNgn: baseAmountNgn, message: '' };
     }
     return applyPromoDiscount(baseAmountNgn, appliedCoupon, purpose, config.discounts);
   }, [appliedCoupon, purpose, allowDiscountCode, baseAmountNgn, config.discounts]);
 
   const payableAmountNgn = Math.max(0, baseAmountNgn - (discountResult.valid ? discountResult.discountNgn : 0));
-
-  const commissionBreakdown = useMemo(() => {
-    if (purpose !== 'service_payment') return null;
-    return calculateServiceCommission(payableAmountNgn, categoryLabel, config.commission);
-  }, [purpose, payableAmountNgn, categoryLabel, config.commission]);
 
   function handleApplyCoupon() {
     if (!couponInput.trim()) return;
@@ -103,7 +97,7 @@ export default function UnifiedPaymentModal({
     setError('');
 
     if (!token) {
-      setError('Please sign in to generate a payment invoice.');
+      setError('Please sign in to generate a platform billing invoice.');
       return;
     }
 
@@ -129,7 +123,7 @@ export default function UnifiedPaymentModal({
       onSuccess?.(transaction);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to generate payment invoice.');
+      setError(err instanceof Error ? err.message : 'Unable to generate billing invoice.');
     } finally {
       setSubmitting(false);
     }
@@ -159,24 +153,13 @@ export default function UnifiedPaymentModal({
 
           <div className="border-t border-line pt-2.5 space-y-1.5 text-xs">
             <div className="flex justify-between">
-              <span className="text-ink-secondary">Base Amount</span>
+              <span className="text-ink-secondary">Package / Fee Amount</span>
               <span className="font-medium text-ink tabular-nums">{formatNgn(baseAmountNgn)}</span>
             </div>
             {discountResult.valid && discountResult.discountNgn > 0 && (
               <div className="flex justify-between text-status-success">
                 <span>Promo Code ({appliedCoupon})</span>
                 <span className="font-medium tabular-nums">-{formatNgn(discountResult.discountNgn)}</span>
-              </div>
-            )}
-            {commissionBreakdown && (
-              <div className="flex justify-between text-ink-muted">
-                <span>
-                  Includes {commissionBreakdown.ratePercent}% platform service fee (
-                  {formatNgn(commissionBreakdown.commissionNgn)})
-                </span>
-                <span className="tabular-nums">
-                  Artisan Net: {formatNgn(commissionBreakdown.netArtisanNgn)}
-                </span>
               </div>
             )}
             <div className="flex justify-between border-t border-line pt-2 text-sm font-bold text-ink">
@@ -186,7 +169,7 @@ export default function UnifiedPaymentModal({
           </div>
         </div>
 
-        {allowDiscountCode && purpose !== 'service_payment' && baseAmountNgn > 0 && (
+        {allowDiscountCode && baseAmountNgn > 0 && (
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-ink">
               Promo / Discount Code (Optional)
@@ -222,13 +205,13 @@ export default function UnifiedPaymentModal({
         {payableAmountNgn > 0 && (
           <div className="space-y-2.5">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-              Select Payment Method
+              Select Platform Billing Method
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {[
                 { id: 'bank_transfer' as const, label: 'Bank Transfer', icon: BanknoteIcon },
-                { id: 'card' as const, label: 'Gateway Card', icon: CreditCardIcon },
-                { id: 'ussd' as const, label: 'Gateway USSD', icon: PhoneIcon },
+                { id: 'card' as const, label: 'Online Card', icon: CreditCardIcon },
+                { id: 'ussd' as const, label: 'Online USSD', icon: PhoneIcon },
               ].map((opt) => {
                 const Icon = opt.icon;
                 const active = method === opt.id;
@@ -252,11 +235,13 @@ export default function UnifiedPaymentModal({
 
             {method === 'bank_transfer' ? (
               <div className="rounded-xl border border-line bg-canvas p-3.5 space-y-2.5 text-xs">
-                <p className="font-semibold text-ink">HandyNG Official Settlement Account</p>
+                <p className="font-semibold text-ink">HandyNG Official Bank Transfer Details</p>
                 <p className="text-ink-secondary">
-                  Bank: <span className="font-medium text-ink">Zenith Bank</span> · Account:{' '}
-                  <span className="font-mono font-semibold text-ink tabular-nums">1017482910</span> ·
-                  Name: <span className="font-medium text-ink">HandyNG Services Ltd</span>
+                  Bank: <span className="font-medium text-ink">{config.gateway.manual_bank_name}</span> · Account:{' '}
+                  <span className="font-mono font-semibold text-ink tabular-nums">
+                    {config.gateway.manual_account_number}
+                  </span>{' '}
+                  · Name: <span className="font-medium text-ink">{config.gateway.manual_account_name}</span>
                 </p>
                 <Input
                   label="Transfer Reference / Receipt No."
@@ -265,12 +250,22 @@ export default function UnifiedPaymentModal({
                   placeholder="e.g. ZB-TRF-882910"
                   required
                 />
+                <p className="text-[11px] text-ink-muted">
+                  Manual transfers enter verification pending until confirmed by an authorized administrator.
+                </p>
               </div>
             ) : (
-              <div className="rounded-xl border border-line bg-canvas p-3.5 text-xs text-ink-secondary">
-                Clicking below creates a gateway-ready invoice reference (`awaiting_payment`). Live
-                card/USSD redirects happen securely on the approved payment provider checkout —
-                HandyNG never collects or stores card numbers directly.
+              <div className="rounded-xl border border-line bg-canvas p-3.5 text-xs text-ink-secondary space-y-1">
+                <p className="font-semibold text-ink">
+                  {config.gateway.online_gateway_enabled
+                    ? `${config.gateway.gateway_provider_label} (Online Checkout)`
+                    : `${config.gateway.gateway_provider_label} (Invoice Pending Gateway Confirmation)`}
+                </p>
+                <p>
+                  Creates an <span className="font-mono text-ink">awaiting_payment</span> invoice
+                  reference. Live card and USSD charges require backend gateway webhook confirmation
+                  and are never simulated on the client.
+                </p>
               </div>
             )}
           </div>

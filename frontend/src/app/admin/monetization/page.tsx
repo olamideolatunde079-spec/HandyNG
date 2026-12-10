@@ -14,7 +14,7 @@ import {
   Textarea,
   formatNgn,
 } from '@/components/ui';
-import { CheckCircleIcon, PlusIcon, TrashIcon } from '@/components/ui/Icons';
+import { CheckCircleIcon, PlusIcon } from '@/components/ui/Icons';
 import { useAuthToken } from '@/hooks/useAuthToken';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import {
@@ -26,12 +26,13 @@ import {
 import type { MonetizationConfig, PaymentPurpose, PromoDiscountConfig } from '@/types/marketplace';
 
 const SETTINGS_TABS = [
-  { value: 'commissions', label: 'Service Commissions' },
-  { value: 'jobs', label: 'Job Packages' },
+  { value: 'artisan_plans', label: 'Artisan Plans & Trial' },
+  { value: 'promotions', label: 'Artisan Promotions' },
+  { value: 'jobs', label: 'Employer Job Fees' },
+  { value: 'job_seekers', label: 'Job-Seeker Boosts' },
   { value: 'ads', label: 'Business Ads' },
-  { value: 'subscriptions', label: 'Subscriptions' },
-  { value: 'promotions', label: 'Featured Boosts' },
   { value: 'discounts', label: 'Promo Codes' },
+  { value: 'gateway', label: 'Gateway & Bank' },
 ];
 
 export default function AdminMonetizationSettingsPage() {
@@ -44,13 +45,9 @@ export default function AdminMonetizationSettingsPage() {
   const [config, setConfig] = useState<MonetizationConfig>(DEFAULT_MONETIZATION_CONFIG);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [tab, setTab] = useState('commissions');
+  const [tab, setTab] = useState('artisan_plans');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-
-  // New category override inputs
-  const [newCategoryName, setNewCategoryName] = useState('');
-  const [newCategoryRate, setNewCategoryRate] = useState('5');
 
   // New promo code inputs
   const [newCode, setNewCode] = useState('');
@@ -91,39 +88,6 @@ export default function AdminMonetizationSettingsPage() {
     }
   }
 
-  function handleAddCategoryOverride(e: FormEvent) {
-    e.preventDefault();
-    const cat = newCategoryName.trim();
-    const rate = Math.max(0, Math.min(30, Number(newCategoryRate) || 0));
-    if (!cat) return;
-    setConfig((prev) => ({
-      ...prev,
-      commission: {
-        ...prev.commission,
-        category_overrides: {
-          ...prev.commission.category_overrides,
-          [cat]: rate,
-        },
-      },
-    }));
-    setNewCategoryName('');
-    setNewCategoryRate('5');
-  }
-
-  function handleRemoveCategoryOverride(key: string) {
-    setConfig((prev) => {
-      const nextOverrides = { ...prev.commission.category_overrides };
-      delete nextOverrides[key];
-      return {
-        ...prev,
-        commission: {
-          ...prev.commission,
-          category_overrides: nextOverrides,
-        },
-      };
-    });
-  }
-
   function handleAddPromoCode(e: FormEvent) {
     e.preventDefault();
     const code = newCode.trim().toUpperCase();
@@ -140,7 +104,14 @@ export default function AdminMonetizationSettingsPage() {
       valid_to: newCodeValidTo || '2026-12-31',
       max_uses: 250,
       used_count: 0,
-      applies_to: ['job_publication', 'featured_job', 'business_advertising', 'featured_promotion'],
+      applies_to: [
+        'provider_subscription',
+        'featured_promotion',
+        'job_publication',
+        'featured_job',
+        'job_seeker_visibility',
+        'business_advertising',
+      ],
       active: true,
     };
 
@@ -171,8 +142,8 @@ export default function AdminMonetizationSettingsPage() {
 
   return (
     <AdminDashboardLayout
-      title="Monetization Settings"
-      subtitle="Super Admin controls for service commissions, job packages, ad plans, subscriptions & promo codes"
+      title="Monetization & Pricing Centre"
+      subtitle="Super Admin configuration for artisan plans, trials, promotions, employer vacancies, seeker boosts, business ads & gateways"
       headerActions={
         <Button
           type="button"
@@ -202,328 +173,489 @@ export default function AdminMonetizationSettingsPage() {
 
           <Tabs variant="segmented" items={SETTINGS_TABS} value={tab} onChange={setTab} />
 
-          {/* 1. Service Commissions */}
-          {tab === 'commissions' && (
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              <Card padding="md" className="lg:col-span-7 space-y-4">
-                <div className="flex items-center justify-between border-b border-line pb-3">
-                  <div>
-                    <h2 className="text-base font-semibold text-ink">
-                      Service Transaction Commission Rules
-                    </h2>
-                    <p className="text-xs text-ink-muted">
-                      Applied strictly on mutually agreed &amp; paid service jobs
-                    </p>
-                  </div>
-                  <label className="flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={config.commission.active}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          commission: { ...prev.commission, active: e.target.checked },
-                        }))
-                      }
-                      className="h-4 w-4 rounded border-line-strong text-brand"
-                    />
-                    <span>Active</span>
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <Input
-                    label="Default Rate (%)"
-                    type="number"
-                    min={0}
-                    max={30}
-                    step={0.5}
-                    value={String(config.commission.default_rate_percent)}
-                    onChange={(e) =>
-                      setConfig((prev) => ({
-                        ...prev,
-                        commission: {
-                          ...prev.commission,
-                          default_rate_percent: Math.max(0, Number(e.target.value) || 0),
-                        },
-                      }))
-                    }
-                  />
-                  <Input
-                    label="Minimum Commission (₦)"
-                    type="number"
-                    min={0}
-                    value={String(config.commission.min_commission_ngn)}
-                    onChange={(e) =>
-                      setConfig((prev) => ({
-                        ...prev,
-                        commission: {
-                          ...prev.commission,
-                          min_commission_ngn: Math.max(0, Number(e.target.value) || 0),
-                        },
-                      }))
-                    }
-                  />
-                  <Input
-                    label="Maximum Cap (₦)"
-                    type="number"
-                    min={0}
-                    value={String(config.commission.max_commission_ngn ?? '')}
-                    onChange={(e) =>
-                      setConfig((prev) => ({
-                        ...prev,
-                        commission: {
-                          ...prev.commission,
-                          max_commission_ngn: e.target.value
-                            ? Math.max(0, Number(e.target.value))
-                            : null,
-                        },
-                      }))
-                    }
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <Input
-                    label="Gateway Fee (%)"
-                    type="number"
-                    min={0}
-                    step={0.1}
-                    value={String(config.commission.gateway_fee_percent)}
-                    onChange={(e) =>
-                      setConfig((prev) => ({
-                        ...prev,
-                        commission: {
-                          ...prev.commission,
-                          gateway_fee_percent: Math.max(0, Number(e.target.value) || 0),
-                        },
-                      }))
-                    }
-                  />
-                  <Input
-                    label="Gateway Fixed Fee (₦)"
-                    type="number"
-                    min={0}
-                    value={String(config.commission.gateway_fixed_fee_ngn)}
-                    onChange={(e) =>
-                      setConfig((prev) => ({
-                        ...prev,
-                        commission: {
-                          ...prev.commission,
-                          gateway_fixed_fee_ngn: Math.max(0, Number(e.target.value) || 0),
-                        },
-                      }))
-                    }
-                  />
-                  <Select
-                    label="Refund Commission Policy"
-                    value={config.commission.refund_policy}
-                    onChange={(e) =>
-                      setConfig((prev) => ({
-                        ...prev,
-                        commission: {
-                          ...prev.commission,
-                          refund_policy: e.target.value as 'proportional' | 'reverse_full_only',
-                        },
-                      }))
-                    }
-                  >
-                    <option value="proportional">Proportional adjustment on partial refunds</option>
-                    <option value="reverse_full_only">Reverse on full refunds only</option>
-                  </Select>
-                </div>
-              </Card>
-
-              <Card padding="md" className="lg:col-span-5 space-y-4">
+          {/* 1. Artisan Plans & Trial Rules */}
+          {tab === 'artisan_plans' && (
+            <div className="space-y-5">
+              <Card padding="md" className="space-y-4">
                 <div className="border-b border-line pb-3">
-                  <h3 className="text-sm font-semibold text-ink">Category Rate Overrides</h3>
+                  <h2 className="text-base font-semibold text-ink">
+                    New Provider Trial &amp; Expiry Visibility Rules
+                  </h2>
                   <p className="text-xs text-ink-muted">
-                    Override default rate for specific trades
+                    HandyNG charges 0% commission on customer-to-artisan jobs. Artisan access runs on
+                    trials and monthly subscriptions.
                   </p>
                 </div>
 
-                <form onSubmit={handleAddCategoryOverride} className="flex items-end gap-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <Input
-                    label="Category Name"
-                    value={newCategoryName}
-                    onChange={(e) => setNewCategoryName(e.target.value)}
-                    placeholder="e.g. Carpentry"
+                    label="Trial Duration (Days)"
+                    type="number"
+                    min={1}
+                    max={90}
+                    value={String(config.rules.trial_duration_days)}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        rules: {
+                          ...prev.rules,
+                          trial_duration_days: Math.max(1, Number(e.target.value) || 30),
+                        },
+                      }))
+                    }
                   />
-                  <div className="w-24">
-                    <Input
-                      label="Rate %"
-                      type="number"
-                      min={0}
-                      max={30}
-                      step={0.5}
-                      value={newCategoryRate}
-                      onChange={(e) => setNewCategoryRate(e.target.value)}
-                    />
-                  </div>
-                  <Button type="submit" size="sm" leftIcon={<PlusIcon size={14} />}>
-                    Add
-                  </Button>
-                </form>
-
-                <div className="divide-y divide-line">
-                  {Object.entries(config.commission.category_overrides).map(([cat, rate]) => (
-                    <div key={cat} className="flex items-center justify-between gap-2 py-2 text-xs">
-                      <span className="font-medium text-ink">{cat}</span>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="number"
-                          min={0}
-                          max={30}
-                          step={0.5}
-                          value={rate}
-                          onChange={(e) =>
-                            setConfig((prev) => ({
-                              ...prev,
-                              commission: {
-                                ...prev.commission,
-                                category_overrides: {
-                                  ...prev.commission.category_overrides,
-                                  [cat]: Math.max(0, Number(e.target.value) || 0),
-                                },
-                              },
-                            }))
-                          }
-                          className="w-16 rounded-lg border border-line bg-canvas px-2 py-1 text-right font-semibold text-ink tabular-nums"
-                        />
-                        <span className="text-ink-muted">%</span>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveCategoryOverride(cat)}
-                          className="text-status-error hover:opacity-80 p-1"
-                          aria-label={`Remove ${cat}`}
-                        >
-                          <TrashIcon size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </Card>
-            </div>
-          )}
-
-          {/* 2. Job Publication Packages */}
-          {tab === 'jobs' && (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {config.job_packages.map((pkg, index) => (
-                <Card key={pkg.id} padding="md" className="space-y-3">
-                  <div className="flex items-center justify-between border-b border-line pb-2.5">
-                    <div className="flex items-center gap-2">
-                      <Badge variant={pkg.is_featured ? 'primary' : 'neutral'} size="sm">
-                        {pkg.id.toUpperCase()}
-                      </Badge>
-                      <span className="text-sm font-semibold text-ink">{pkg.name}</span>
-                    </div>
-                    <label className="flex items-center gap-1.5 text-xs font-medium text-ink">
+                  <Input
+                    label="Pre-Expiry Warning (Days)"
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={String(config.rules.pre_expiry_warning_days)}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        rules: {
+                          ...prev.rules,
+                          pre_expiry_warning_days: Math.max(1, Number(e.target.value) || 5),
+                        },
+                      }))
+                    }
+                  />
+                  <div className="space-y-2 pt-1 text-xs font-medium text-ink">
+                    <label className="flex items-center gap-2 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={pkg.active}
+                        checked={config.rules.trial_enabled}
                         onChange={(e) =>
                           setConfig((prev) => ({
                             ...prev,
-                            job_packages: prev.job_packages.map((item, i) =>
-                              i === index ? { ...item, active: e.target.checked } : item
+                            rules: { ...prev.rules, trial_enabled: e.target.checked },
+                          }))
+                        }
+                      />
+                      <span>Enable New Provider Trial</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={config.rules.hide_expired_artisan_listings}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            rules: {
+                              ...prev.rules,
+                              hide_expired_artisan_listings: e.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>Hide Expired Listings (Preserve Account Data)</span>
+                    </label>
+                  </div>
+                </div>
+              </Card>
+
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                {config.subscription_plans.map((plan, index) => (
+                  <Card key={plan.id} padding="md" className="space-y-3">
+                    <div className="flex items-center justify-between border-b border-line pb-2.5">
+                      <Badge variant={plan.is_trial ? 'info' : 'primary'} size="sm">
+                        {plan.id.toUpperCase()} · {plan.visibility_level.toUpperCase()}
+                      </Badge>
+                      <label className="flex items-center gap-1.5 text-xs font-medium text-ink">
+                        <input
+                          type="checkbox"
+                          checked={plan.active}
+                          onChange={(e) =>
+                            setConfig((prev) => ({
+                              ...prev,
+                              subscription_plans: prev.subscription_plans.map((item, i) =>
+                                i === index ? { ...item, active: e.target.checked } : item
+                              ),
+                            }))
+                          }
+                        />
+                        Active
+                      </label>
+                    </div>
+                    <Input
+                      label="Plan Name"
+                      value={plan.name}
+                      onChange={(e) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          subscription_plans: prev.subscription_plans.map((item, i) =>
+                            i === index ? { ...item, name: e.target.value } : item
+                          ),
+                        }))
+                      }
+                    />
+                    <div className="grid grid-cols-2 gap-3">
+                      <Input
+                        label="Monthly (₦)"
+                        type="number"
+                        min={0}
+                        disabled={plan.is_trial}
+                        value={String(plan.monthly_price_ngn)}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            subscription_plans: prev.subscription_plans.map((item, i) =>
+                              i === index
+                                ? {
+                                    ...item,
+                                    monthly_price_ngn: Math.max(0, Number(e.target.value) || 0),
+                                  }
+                                : item
                             ),
                           }))
                         }
                       />
-                      Active
-                    </label>
-                  </div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Input
+                        label="Annual (₦)"
+                        type="number"
+                        min={0}
+                        disabled={plan.is_trial}
+                        value={String(plan.annual_price_ngn)}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            subscription_plans: prev.subscription_plans.map((item, i) =>
+                              i === index
+                                ? {
+                                    ...item,
+                                    annual_price_ngn: Math.max(0, Number(e.target.value) || 0),
+                                  }
+                                : item
+                            ),
+                          }))
+                        }
+                      />
+                    </div>
+                    <Textarea
+                      label="Tagline"
+                      rows={2}
+                      value={plan.tagline}
+                      onChange={(e) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          subscription_plans: prev.subscription_plans.map((item, i) =>
+                            i === index ? { ...item, tagline: e.target.value } : item
+                          ),
+                        }))
+                      }
+                    />
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 2. Artisan Promotions */}
+          {tab === 'promotions' && (
+            <div className="space-y-4">
+              <Card padding="md" className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-ink">
+                    Require Verified ID for Paid Promotions
+                  </h2>
+                  <p className="text-xs text-ink-muted">
+                    Promoted listings show transparent Sponsored/Promoted labels without outcome
+                    guarantees.
+                  </p>
+                </div>
+                <label className="flex items-center gap-2 text-xs font-semibold text-ink">
+                  <input
+                    type="checkbox"
+                    checked={config.rules.require_verified_for_featured}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        rules: { ...prev.rules, require_verified_for_featured: e.target.checked },
+                      }))
+                    }
+                  />
+                  Require Verification
+                </label>
+              </Card>
+
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                {config.featured_promotions.map((promo, index) => (
+                  <Card key={promo.id} padding="md" className="space-y-3">
+                    <div className="flex items-center justify-between border-b border-line pb-2.5">
+                      <Badge variant="neutral" size="sm">
+                        {promo.promo_type.replace(/_/g, ' ')}
+                      </Badge>
+                      <label className="flex items-center gap-1.5 text-xs font-medium text-ink">
+                        <input
+                          type="checkbox"
+                          checked={promo.active}
+                          onChange={(e) =>
+                            setConfig((prev) => ({
+                              ...prev,
+                              featured_promotions: prev.featured_promotions.map((item, i) =>
+                                i === index ? { ...item, active: e.target.checked } : item
+                              ),
+                            }))
+                          }
+                        />
+                        Active
+                      </label>
+                    </div>
+                    <Input
+                      label="Package Name"
+                      value={promo.name}
+                      onChange={(e) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          featured_promotions: prev.featured_promotions.map((item, i) =>
+                            i === index ? { ...item, name: e.target.value } : item
+                          ),
+                        }))
+                      }
+                    />
+                    <div className="grid grid-cols-2 gap-3">
+                      <Input
+                        label="Price (₦)"
+                        type="number"
+                        min={0}
+                        value={String(promo.price_ngn)}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            featured_promotions: prev.featured_promotions.map((item, i) =>
+                              i === index
+                                ? { ...item, price_ngn: Math.max(0, Number(e.target.value) || 0) }
+                                : item
+                            ),
+                          }))
+                        }
+                      />
+                      <Input
+                        label="Duration (Days)"
+                        type="number"
+                        min={1}
+                        value={String(promo.duration_days)}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            featured_promotions: prev.featured_promotions.map((item, i) =>
+                              i === index
+                                ? {
+                                    ...item,
+                                    duration_days: Math.max(1, Number(e.target.value) || 1),
+                                  }
+                                : item
+                            ),
+                          }))
+                        }
+                      />
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 3. Employer Job Packages */}
+          {tab === 'jobs' && (
+            <div className="space-y-4">
+              <Alert variant="info">
+                Dual-Gate Policy: Employer vacancies are never published until BOTH payment is
+                confirmed AND admin content review approves the job listing.
+              </Alert>
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {config.job_packages.map((pkg, index) => (
+                  <Card key={pkg.id} padding="md" className="space-y-3">
+                    <div className="flex items-center justify-between border-b border-line pb-2.5">
+                      <div className="flex items-center gap-2">
+                        <Badge variant={pkg.is_featured ? 'featured' : 'neutral'} size="sm">
+                          {pkg.id.toUpperCase()}
+                        </Badge>
+                        <span className="text-sm font-semibold text-ink">{pkg.name}</span>
+                      </div>
+                      <label className="flex items-center gap-1.5 text-xs font-medium text-ink">
+                        <input
+                          type="checkbox"
+                          checked={pkg.active}
+                          onChange={(e) =>
+                            setConfig((prev) => ({
+                              ...prev,
+                              job_packages: prev.job_packages.map((item, i) =>
+                                i === index ? { ...item, active: e.target.checked } : item
+                              ),
+                            }))
+                          }
+                        />
+                        Active
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Input
+                        label="Package Name"
+                        value={pkg.name}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            job_packages: prev.job_packages.map((item, i) =>
+                              i === index ? { ...item, name: e.target.value } : item
+                            ),
+                          }))
+                        }
+                      />
+                      <Input
+                        label="Price (₦)"
+                        type="number"
+                        min={0}
+                        value={String(pkg.price_ngn)}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            job_packages: prev.job_packages.map((item, i) =>
+                              i === index
+                                ? { ...item, price_ngn: Math.max(0, Number(e.target.value) || 0) }
+                                : item
+                            ),
+                          }))
+                        }
+                      />
+                      <Input
+                        label="Duration (Days)"
+                        type="number"
+                        min={1}
+                        value={String(pkg.duration_days)}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            job_packages: prev.job_packages.map((item, i) =>
+                              i === index
+                                ? {
+                                    ...item,
+                                    duration_days: Math.max(1, Number(e.target.value) || 1),
+                                  }
+                                : item
+                            ),
+                          }))
+                        }
+                      />
+                      <div className="flex items-end pb-2">
+                        <label className="flex items-center gap-2 text-xs font-medium text-ink">
+                          <input
+                            type="checkbox"
+                            checked={pkg.is_featured}
+                            onChange={(e) =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                job_packages: prev.job_packages.map((item, i) =>
+                                  i === index ? { ...item, is_featured: e.target.checked } : item
+                                ),
+                              }))
+                            }
+                          />
+                          Featured Placement Boost
+                        </label>
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 4. Job-Seeker Visibility Packages */}
+          {tab === 'job_seekers' && (
+            <div className="space-y-4">
+              <Alert variant="info">
+                Core vacancy browsing and direct employer contact remain 100% free for all job
+                seekers. Optional Featured Candidate boosts never imply guaranteed jobs.
+              </Alert>
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                {config.job_seeker_packages.map((pkg, index) => (
+                  <Card key={pkg.id} padding="md" className="space-y-3">
+                    <div className="flex items-center justify-between border-b border-line pb-2.5">
+                      <Badge variant={pkg.visibility_level === 'featured' ? 'featured' : 'neutral'} size="sm">
+                        {pkg.visibility_level.toUpperCase()}
+                      </Badge>
+                      <label className="flex items-center gap-1.5 text-xs font-medium text-ink">
+                        <input
+                          type="checkbox"
+                          checked={pkg.active}
+                          onChange={(e) =>
+                            setConfig((prev) => ({
+                              ...prev,
+                              job_seeker_packages: prev.job_seeker_packages.map((item, i) =>
+                                i === index ? { ...item, active: e.target.checked } : item
+                              ),
+                            }))
+                          }
+                        />
+                        Active
+                      </label>
+                    </div>
                     <Input
                       label="Package Name"
                       value={pkg.name}
                       onChange={(e) =>
                         setConfig((prev) => ({
                           ...prev,
-                          job_packages: prev.job_packages.map((item, i) =>
+                          job_seeker_packages: prev.job_seeker_packages.map((item, i) =>
                             i === index ? { ...item, name: e.target.value } : item
                           ),
                         }))
                       }
                     />
-                    <Input
-                      label="Price (₦)"
-                      type="number"
-                      min={0}
-                      value={String(pkg.price_ngn)}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          job_packages: prev.job_packages.map((item, i) =>
-                            i === index
-                              ? { ...item, price_ngn: Math.max(0, Number(e.target.value) || 0) }
-                              : item
-                          ),
-                        }))
-                      }
-                    />
-                    <Input
-                      label="Duration (Days)"
-                      type="number"
-                      min={1}
-                      value={String(pkg.duration_days)}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          job_packages: prev.job_packages.map((item, i) =>
-                            i === index
-                              ? { ...item, duration_days: Math.max(1, Number(e.target.value) || 1) }
-                              : item
-                          ),
-                        }))
-                      }
-                    />
-                    <div className="flex items-end pb-2">
-                      <label className="flex items-center gap-2 text-xs font-medium text-ink">
-                        <input
-                          type="checkbox"
-                          checked={pkg.is_featured}
-                          onChange={(e) =>
-                            setConfig((prev) => ({
-                              ...prev,
-                              job_packages: prev.job_packages.map((item, i) =>
-                                i === index ? { ...item, is_featured: e.target.checked } : item
-                              ),
-                            }))
-                          }
-                        />
-                        Featured Placement Boost
-                      </label>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Input
+                        label="Price (₦)"
+                        type="number"
+                        min={0}
+                        disabled={pkg.id === 'js_standard_free'}
+                        value={String(pkg.price_ngn)}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            job_seeker_packages: prev.job_seeker_packages.map((item, i) =>
+                              i === index
+                                ? { ...item, price_ngn: Math.max(0, Number(e.target.value) || 0) }
+                                : item
+                            ),
+                          }))
+                        }
+                      />
+                      <Input
+                        label="Duration (Days)"
+                        type="number"
+                        min={1}
+                        value={String(pkg.duration_days)}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            job_seeker_packages: prev.job_seeker_packages.map((item, i) =>
+                              i === index
+                                ? {
+                                    ...item,
+                                    duration_days: Math.max(1, Number(e.target.value) || 1),
+                                  }
+                                : item
+                            ),
+                          }))
+                        }
+                      />
                     </div>
-                  </div>
-                  <Textarea
-                    label="Tagline"
-                    rows={2}
-                    value={pkg.tagline}
-                    onChange={(e) =>
-                      setConfig((prev) => ({
-                        ...prev,
-                        job_packages: prev.job_packages.map((item, i) =>
-                          i === index ? { ...item, tagline: e.target.value } : item
-                        ),
-                      }))
-                    }
-                  />
-                </Card>
-              ))}
+                  </Card>
+                ))}
+              </div>
             </div>
           )}
 
-          {/* 3. Business Advertising Packages */}
+          {/* 5. Business Advertising Packages */}
           {tab === 'ads' && (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
               {config.ad_packages.map((pkg, index) => (
                 <Card key={pkg.id} padding="md" className="space-y-3">
                   <div className="flex items-center justify-between border-b border-line pb-2.5">
                     <Badge variant="primary" size="sm">
-                      Rank #{pkg.visibility_rank}
+                      Rank #{pkg.visibility_rank} · {pkg.visibility_tier}
                     </Badge>
                     <label className="flex items-center gap-1.5 text-xs font-medium text-ink">
                       <input
@@ -609,189 +741,7 @@ export default function AdminMonetizationSettingsPage() {
             </div>
           )}
 
-          {/* 4. Optional Premium Subscriptions */}
-          {tab === 'subscriptions' && (
-            <div className="space-y-4">
-              <Alert variant="info">
-                Platform Policy: Subscriptions are strictly optional workflow upgrades. The Free Plan
-                stays permanently available, and service transaction commissions still apply to all
-                completed jobs regardless of subscription tier.
-              </Alert>
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-                {config.subscription_plans.map((plan, index) => (
-                  <Card key={plan.id} padding="md" className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-line pb-2.5">
-                      <Badge variant={plan.id === 'free' ? 'neutral' : 'primary'} size="sm">
-                        {plan.audience.toUpperCase()}
-                      </Badge>
-                      <label className="flex items-center gap-1.5 text-xs font-medium text-ink">
-                        <input
-                          type="checkbox"
-                          checked={plan.active}
-                          disabled={plan.id === 'free'}
-                          onChange={(e) =>
-                            setConfig((prev) => ({
-                              ...prev,
-                              subscription_plans: prev.subscription_plans.map((item, i) =>
-                                i === index ? { ...item, active: e.target.checked } : item
-                              ),
-                            }))
-                          }
-                        />
-                        Active
-                      </label>
-                    </div>
-                    <Input
-                      label="Plan Name"
-                      value={plan.name}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          subscription_plans: prev.subscription_plans.map((item, i) =>
-                            i === index ? { ...item, name: e.target.value } : item
-                          ),
-                        }))
-                      }
-                    />
-                    <div className="grid grid-cols-2 gap-3">
-                      <Input
-                        label="Monthly (₦)"
-                        type="number"
-                        min={0}
-                        disabled={plan.id === 'free'}
-                        value={String(plan.monthly_price_ngn)}
-                        onChange={(e) =>
-                          setConfig((prev) => ({
-                            ...prev,
-                            subscription_plans: prev.subscription_plans.map((item, i) =>
-                              i === index
-                                ? { ...item, monthly_price_ngn: Math.max(0, Number(e.target.value) || 0) }
-                                : item
-                            ),
-                          }))
-                        }
-                      />
-                      <Input
-                        label="Annual (₦)"
-                        type="number"
-                        min={0}
-                        disabled={plan.id === 'free'}
-                        value={String(plan.annual_price_ngn)}
-                        onChange={(e) =>
-                          setConfig((prev) => ({
-                            ...prev,
-                            subscription_plans: prev.subscription_plans.map((item, i) =>
-                              i === index
-                                ? { ...item, annual_price_ngn: Math.max(0, Number(e.target.value) || 0) }
-                                : item
-                            ),
-                          }))
-                        }
-                      />
-                    </div>
-                    <p className="text-[11px] text-ink-muted">
-                      Commission waiver: <span className="font-semibold">Disabled (Always applies)</span>
-                    </p>
-                  </Card>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* 5. Featured Promotions */}
-          {tab === 'promotions' && (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-              {config.featured_promotions.map((promo, index) => (
-                <Card key={promo.id} padding="md" className="space-y-3">
-                  <div className="flex items-center justify-between border-b border-line pb-2.5">
-                    <Badge variant="neutral" size="sm">
-                      {promo.promo_type.replace('_', ' ')}
-                    </Badge>
-                    <label className="flex items-center gap-1.5 text-xs font-medium text-ink">
-                      <input
-                        type="checkbox"
-                        checked={promo.active}
-                        onChange={(e) =>
-                          setConfig((prev) => ({
-                            ...prev,
-                            featured_promotions: prev.featured_promotions.map((item, i) =>
-                              i === index ? { ...item, active: e.target.checked } : item
-                            ),
-                          }))
-                        }
-                      />
-                      Active
-                    </label>
-                  </div>
-                  <Input
-                    label="Campaign Name"
-                    value={promo.name}
-                    onChange={(e) =>
-                      setConfig((prev) => ({
-                        ...prev,
-                        featured_promotions: prev.featured_promotions.map((item, i) =>
-                          i === index ? { ...item, name: e.target.value } : item
-                        ),
-                      }))
-                    }
-                  />
-                  <div className="grid grid-cols-2 gap-3">
-                    <Input
-                      label="Price (₦)"
-                      type="number"
-                      min={0}
-                      value={String(promo.price_ngn)}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          featured_promotions: prev.featured_promotions.map((item, i) =>
-                            i === index
-                              ? { ...item, price_ngn: Math.max(0, Number(e.target.value) || 0) }
-                              : item
-                          ),
-                        }))
-                      }
-                    />
-                    <Input
-                      label="Duration (Days)"
-                      type="number"
-                      min={1}
-                      value={String(promo.duration_days)}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          featured_promotions: prev.featured_promotions.map((item, i) =>
-                            i === index
-                              ? { ...item, duration_days: Math.max(1, Number(e.target.value) || 1) }
-                              : item
-                          ),
-                        }))
-                      }
-                    />
-                  </div>
-                  <label className="flex items-center gap-2 text-xs font-medium text-ink">
-                    <input
-                      type="checkbox"
-                      checked={promo.requires_verified_artisan}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          featured_promotions: prev.featured_promotions.map((item, i) =>
-                            i === index
-                              ? { ...item, requires_verified_artisan: e.target.checked }
-                              : item
-                          ),
-                        }))
-                      }
-                    />
-                    Require Admin ID Verification
-                  </label>
-                </Card>
-              ))}
-            </div>
-          )}
-
-          {/* 6. Discounts & Promo Codes */}
+          {/* 6. Promo Codes */}
           {tab === 'discounts' && (
             <div className="space-y-4">
               <Card padding="md" className="space-y-3">
@@ -874,20 +824,8 @@ export default function AdminMonetizationSettingsPage() {
                       </label>
                     </div>
                     <p className="text-xs text-ink-secondary">{disc.label}</p>
-                    <p className="text-[11px] text-ink-muted tabular-nums">
-                      Valid {disc.valid_from} to {disc.valid_to} · Used {disc.used_count} /{' '}
-                      {disc.max_uses}
-                    </p>
                     <div className="flex flex-wrap gap-1.5 pt-1">
-                      {(
-                        [
-                          'job_publication',
-                          'featured_job',
-                          'business_advertising',
-                          'provider_subscription',
-                          'featured_promotion',
-                        ] as PaymentPurpose[]
-                      ).map((purpose) => {
+                      {(Object.keys(PAYMENT_PURPOSE_LABELS) as PaymentPurpose[]).map((purpose) => {
                         const checked = disc.applies_to.includes(purpose);
                         return (
                           <button
@@ -909,6 +847,111 @@ export default function AdminMonetizationSettingsPage() {
                 ))}
               </div>
             </div>
+          )}
+
+          {/* 7. Gateway & Manual Bank Account Settings */}
+          {tab === 'gateway' && (
+            <Card padding="lg" className="max-w-3xl space-y-5">
+              <div className="border-b border-line pb-3">
+                <h2 className="text-base font-semibold text-ink">
+                  Platform Payment Gateways &amp; Bank Details
+                </h2>
+                <p className="text-xs text-ink-muted">
+                  Applies strictly to platform fees (subscriptions, promotions, vacancies, seeker
+                  boosts, and ads). HandyNG never collects customer-to-artisan job payments.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Input
+                  label="Online Gateway Label"
+                  value={config.gateway.gateway_provider_label}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      gateway: { ...prev.gateway, gateway_provider_label: e.target.value },
+                    }))
+                  }
+                />
+                <Select
+                  label="Refund Policy"
+                  value={config.gateway.refund_policy}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      gateway: {
+                        ...prev.gateway,
+                        refund_policy: e.target.value as 'proportional' | 'full_or_credit',
+                      },
+                    }))
+                  }
+                >
+                  <option value="proportional">Proportional refund adjustment</option>
+                  <option value="full_or_credit">Full refund or account credit</option>
+                </Select>
+                <Input
+                  label="Manual Transfer Bank Name"
+                  value={config.gateway.manual_bank_name}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      gateway: { ...prev.gateway, manual_bank_name: e.target.value },
+                    }))
+                  }
+                />
+                <Input
+                  label="Manual Account Number"
+                  value={config.gateway.manual_account_number}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      gateway: { ...prev.gateway, manual_account_number: e.target.value },
+                    }))
+                  }
+                />
+                <Input
+                  label="Manual Account Name"
+                  value={config.gateway.manual_account_name}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      gateway: { ...prev.gateway, manual_account_name: e.target.value },
+                    }))
+                  }
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <Input
+                    label="Gateway Fee (%)"
+                    type="number"
+                    step={0.1}
+                    value={String(config.gateway.gateway_fee_percent)}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        gateway: {
+                          ...prev.gateway,
+                          gateway_fee_percent: Math.max(0, Number(e.target.value) || 0),
+                        },
+                      }))
+                    }
+                  />
+                  <Input
+                    label="Fixed Fee (₦)"
+                    type="number"
+                    value={String(config.gateway.gateway_fixed_fee_ngn)}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        gateway: {
+                          ...prev.gateway,
+                          gateway_fixed_fee_ngn: Math.max(0, Number(e.target.value) || 0),
+                        },
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+            </Card>
           )}
         </div>
       )}

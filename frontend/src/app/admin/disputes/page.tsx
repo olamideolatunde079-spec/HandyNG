@@ -107,7 +107,7 @@ export default function AdminDisputesPage() {
     },
     {
       key: 'amount',
-      header: 'Held Amount',
+      header: 'Agreed Value',
       align: 'right',
       cell: (d) => (
         <span className="text-xs font-semibold tabular-nums text-ink">
@@ -185,9 +185,9 @@ export default function AdminDisputesPage() {
               <div className="space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <StatusBadge status={selected.status} size="sm" />
-                  {selected.payment_reference && (
+                  {selected.agreed_reference && (
                     <span className="font-mono text-xs text-ink-muted">
-                      Payment Ref: {selected.payment_reference}
+                      Agreed Scope Ref: {selected.agreed_reference}
                       {selected.amount_ngn != null ? ` (${formatNgn(selected.amount_ngn)})` : ''}
                     </span>
                   )}
@@ -221,9 +221,9 @@ export default function AdminDisputesPage() {
                   value={outcome}
                   onChange={(e) => setOutcome(e.target.value)}
                 >
-                  <option value="release_payment_to_provider">Release held funds to provider</option>
-                  <option value="partial_refund_customer">Partial refund to customer</option>
-                  <option value="full_refund_customer">Full refund to customer</option>
+                  <option value="complete_agreed_scope">Require provider completion before direct settlement</option>
+                  <option value="partial_settlement_discount">Partial fee reduction agreed directly</option>
+                  <option value="full_refund_direct">Provider agreed to return direct deposit</option>
                   <option value="rework_agreed">Provider agreed to return &amp; complete rework</option>
                 </Select>
 

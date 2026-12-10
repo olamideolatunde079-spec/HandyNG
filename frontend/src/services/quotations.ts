@@ -45,7 +45,7 @@ export const DEMO_DISPUTES: DisputeRecord[] = [
     description:
       'Customer reports the changeover switch still trips under heavy load after initial wiring inspection; provider notes breaker replacement was excluded from base quote.',
     evidence_urls: ['/assets/aistudio/Electrical_46f6ab9f.jpeg'],
-    payment_reference: 'HNG-PAY-2026-1088',
+    agreed_reference: 'REQ-HNG-2026-088',
     amount_ngn: 25000,
     status: 'open',
     resolution_outcome: null,

@@ -11,9 +11,11 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   Input,
   LoadingState,
   Modal,
+  SearchBar,
   Select,
   StatusBadge,
   Tabs,
@@ -25,8 +27,9 @@ import {
   ArrowRightIcon,
   BanknoteIcon,
   BriefcaseIcon,
-  CheckCircleIcon,
   CreditCardIcon,
+  MapPinIcon,
+  PhoneIcon,
   PlusIcon,
   SparklesIcon,
   TagIcon,
@@ -34,6 +37,7 @@ import {
 } from '@/components/ui/Icons';
 import { ArtisanListItem, fetchArtisans } from '@/services/artisans';
 import { DEMO_JOB_REQUESTS } from '@/services/opportunities';
+import { fetchDiscoverableJobSeekers } from '@/services/jobSeeker';
 import {
   applyPromoDiscount,
   DEFAULT_MONETIZATION_CONFIG,
@@ -48,7 +52,7 @@ import type {
   PaymentMethod,
   PaymentTransaction,
 } from '@/types/marketplace';
-import type { EmploymentType, JobPublicationRequest } from '@/types/opportunities';
+import type { EmploymentType, JobPublicationRequest, JobSeekerProfile } from '@/types/opportunities';
 
 export default function HireWorkersPage() {
   const { initialized } = useRequireAuth();
@@ -57,6 +61,9 @@ export default function HireWorkersPage() {
 
   const [artisans, setArtisans] = useState<ArtisanListItem[]>([]);
   const [loadingArtisans, setLoadingArtisans] = useState(true);
+  const [candidates, setCandidates] = useState<JobSeekerProfile[]>([]);
+  const [candidateSearch, setCandidateSearch] = useState('');
+  const [candidateTrade, setCandidateTrade] = useState('');
   const [requests, setRequests] = useState<JobPublicationRequest[]>(DEMO_JOB_REQUESTS);
   const [invoices, setInvoices] = useState<PaymentTransaction[]>([]);
   const [monetizationConfig, setMonetizationConfig] = useState<MonetizationConfig>(
@@ -142,6 +149,24 @@ export default function HireWorkersPage() {
       active = false;
     };
   }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    fetchDiscoverableJobSeekers(token, {
+      search: candidateSearch || undefined,
+      trade: candidateTrade || undefined,
+    })
+      .then((list) => {
+        if (active) setCandidates(list);
+      })
+      .catch(() => {
+        if (active) setCandidates([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, candidateSearch, candidateTrade]);
 
   useEffect(() => {
     let active = true;
@@ -234,10 +259,10 @@ export default function HireWorkersPage() {
             requester_email: user?.email ?? '',
             ...payload,
             package_name: currentPackage.name,
-            package_fee_ngn: currentPackage.price_ngn,
+            fee_ngn: currentPackage.price_ngn,
             is_featured: currentPackage.is_featured,
             status: 'pending_review',
-            payment_status: payableNgn === 0 ? 'paid' : 'payment_verification_pending',
+            payment_status: payableNgn === 0 ? 'confirmed' : 'payment_verification_pending',
             admin_notes: null,
             submitted_at: new Date().toISOString(),
             is_demonstration: true,
@@ -281,12 +306,12 @@ export default function HireWorkersPage() {
     }
   }
 
-  const [activeTab, setActiveTab] = useState<'vacancies' | 'artisans' | 'invoices'>('vacancies');
+  const [activeTab, setActiveTab] = useState<'vacancies' | 'candidates' | 'artisans' | 'invoices'>('vacancies');
 
   return (
     <CustomerDashboardLayout
       title="Hire Workers"
-      subtitle="Post verified job vacancies, promote hiring, or book verified artisans"
+      subtitle="Post job vacancies, discover job seekers, or contact verified artisans directly"
       headerActions={
         <Button size="sm" leftIcon={<PlusIcon size={15} />} onClick={() => setShowModal(true)}>
           Post Vacancy
@@ -306,10 +331,11 @@ export default function HireWorkersPage() {
           <Tabs
             variant="segmented"
             value={activeTab}
-            onChange={(val) => setActiveTab(val as 'vacancies' | 'artisans' | 'invoices')}
+            onChange={(val) => setActiveTab(val as 'vacancies' | 'candidates' | 'artisans' | 'invoices')}
             items={[
               { value: 'vacancies', label: 'My Vacancies', count: requests.length },
-              { value: 'artisans', label: 'Verified Tradespeople', count: artisans.length },
+              { value: 'candidates', label: 'Discover Candidates', count: candidates.length },
+              { value: 'artisans', label: 'Verified Artisans', count: artisans.length },
               { value: 'invoices', label: 'Invoices & Receipts', count: invoices.length },
             ]}
           />
@@ -320,7 +346,7 @@ export default function HireWorkersPage() {
                 <div>
                   <h2 className="text-base font-semibold text-ink">Vacancy Submissions &amp; Packages</h2>
                   <p className="text-xs text-ink-muted">
-                    Vacancies are verified by admin before appearing live on the public job board.
+                    Vacancies go live only after BOTH payment confirmation and admin content review.
                   </p>
                 </div>
                 <Button
@@ -348,16 +374,14 @@ export default function HireWorkersPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="text-sm font-semibold text-ink">{req.title}</p>
                         <StatusBadge status={req.status} size="sm" />
-                        <Badge variant={req.payment_status === 'paid' ? 'primary' : 'warning'} size="sm">
-                          {req.payment_status.replace(/_/g, ' ')}
-                        </Badge>
+                        <StatusBadge status={req.payment_status} size="sm" />
                         {req.is_featured && (
-                          <Badge variant="primary" size="sm" icon={<SparklesIcon size={12} />}>
-                            Featured Boost
+                          <Badge variant="featured" size="sm" icon={<SparklesIcon size={12} />}>
+                            Featured Job
                           </Badge>
                         )}
                         <span className="rounded-md border border-line bg-surface px-2 py-0.5 text-[11px] font-semibold text-ink">
-                          {req.package_name ?? 'Standard'} · {formatNgn(req.package_fee_ngn ?? 5000)}
+                          {req.package_name ?? 'Standard'} · {formatNgn(req.fee_ngn ?? 5000)}
                         </span>
                       </div>
                       <p className="text-xs text-ink-secondary">
@@ -391,6 +415,97 @@ export default function HireWorkersPage() {
                   </div>
                 ))}
               </div>
+            </Card>
+          )}
+
+          {activeTab === 'candidates' && (
+            <Card padding="md" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+                <div>
+                  <h2 className="text-base font-semibold text-ink">Discoverable Job Seekers</h2>
+                  <p className="text-xs text-ink-muted">
+                    Candidates who opted in to employer discovery. Contact candidates directly to arrange interviews.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <SearchBar
+                  value={candidateSearch}
+                  onChange={setCandidateSearch}
+                  placeholder="Search skill, name, or location…"
+                />
+                <Select
+                  label="Filter by Trade"
+                  value={candidateTrade}
+                  onChange={(e) => setCandidateTrade(e.target.value)}
+                >
+                  <option value="">All Trades</option>
+                  <option value="Electrical & Solar">Electrical &amp; Solar</option>
+                  <option value="Plumbing">Plumbing</option>
+                  <option value="Carpentry & Furniture">Carpentry &amp; Furniture</option>
+                  <option value="AC & Refrigeration">AC &amp; Refrigeration</option>
+                  <option value="Mechanic & Auto">Mechanic &amp; Auto</option>
+                  <option value="Tailoring">Tailoring</option>
+                </Select>
+              </div>
+
+              {candidates.length === 0 ? (
+                <EmptyState
+                  icon={<UsersIcon size={22} />}
+                  title="No matching candidates found"
+                  description="Try clearing your search filter to see all discoverable job seekers in Taraba."
+                />
+              ) : (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {candidates.map((cand) => (
+                    <div
+                      key={cand.id}
+                      className={`rounded-xl border p-4 space-y-2.5 ${
+                        cand.visibility_tier === 'featured'
+                          ? 'border-brand-border bg-brand-subtle/20'
+                          : 'border-line bg-canvas'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-bold text-ink">{cand.full_name}</p>
+                          <p className="text-xs font-medium text-brand">{cand.headline}</p>
+                        </div>
+                        {cand.visibility_tier === 'featured' && (
+                          <Badge variant="featured" size="sm" icon={<SparklesIcon size={11} />}>
+                            Featured Candidate
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-xs text-ink-secondary line-clamp-2">{cand.bio}</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        <Badge variant="neutral" size="sm">
+                          {cand.experience_level} ({cand.experience_years}y)
+                        </Badge>
+                        {cand.skills.slice(0, 4).map((skill) => (
+                          <span
+                            key={skill}
+                            className="rounded-md border border-line bg-surface px-2 py-0.5 text-[11px] text-ink-secondary"
+                          >
+                            {skill}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 text-xs">
+                        <span className="inline-flex items-center gap-1 text-ink-muted">
+                          <MapPinIcon size={12} className="text-brand" />
+                          {cand.location}
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                          <PhoneIcon size={12} className="text-brand" />
+                          {cand.contact_phone}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </Card>
           )}
 
@@ -734,11 +849,22 @@ export default function HireWorkersPage() {
 
                       {paymentMethod === 'bank_transfer' ? (
                         <div className="rounded-xl border border-line bg-canvas p-3 space-y-2 text-xs">
-                          <p className="font-semibold text-ink">Transfer to HandyNG Zenith Bank Account</p>
+                          <p className="font-semibold text-ink">
+                            Transfer to {monetizationConfig.gateway.manual_bank_name}
+                          </p>
                           <p className="text-ink-secondary">
-                            Bank: <span className="font-medium text-ink">Zenith Bank</span> · Acct:{' '}
-                            <span className="font-mono font-semibold text-ink">1017482910</span> · Name:{' '}
-                            <span className="font-medium text-ink">HandyNG Services Ltd</span>
+                            Bank:{' '}
+                            <span className="font-medium text-ink">
+                              {monetizationConfig.gateway.manual_bank_name}
+                            </span>{' '}
+                            · Acct:{' '}
+                            <span className="font-mono font-semibold text-ink">
+                              {monetizationConfig.gateway.manual_account_number}
+                            </span>{' '}
+                            · Name:{' '}
+                            <span className="font-medium text-ink">
+                              {monetizationConfig.gateway.manual_account_name}
+                            </span>
                           </p>
                           <Input
                             label="Transfer Reference / Receipt No."
@@ -750,7 +876,8 @@ export default function HireWorkersPage() {
                         </div>
                       ) : (
                         <p className="text-xs text-ink-secondary">
-                          Creates a pending gateway invoice. You will complete payment via card or USSD.
+                          {monetizationConfig.gateway.gateway_provider_label}. Creates a pending
+                          gateway invoice until webhook confirmation.
                         </p>
                       )}
                     </div>
@@ -816,9 +943,15 @@ export default function HireWorkersPage() {
                 </div>
 
                 <div className="rounded-xl border border-line bg-canvas p-3 space-y-2 text-xs">
-                  <p className="font-semibold text-ink">Transfer to HandyNG Zenith Bank Account</p>
+                  <p className="font-semibold text-ink">
+                    Transfer to {monetizationConfig.gateway.manual_bank_name}
+                  </p>
                   <p className="text-ink-secondary">
-                    Acct: <span className="font-mono font-semibold text-ink">1017482910</span> · Zenith Bank
+                    Acct:{' '}
+                    <span className="font-mono font-semibold text-ink">
+                      {monetizationConfig.gateway.manual_account_number}
+                    </span>{' '}
+                    · {monetizationConfig.gateway.manual_account_name}
                   </p>
                   <Input
                     label="Bank Transfer Reference"

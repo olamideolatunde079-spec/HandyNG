@@ -36,11 +36,13 @@ export const ADMIN_PERMISSION_META: Record<
   },
   can_manage_jobs_ads: {
     label: 'Manage Jobs & Sponsored Ads',
-    description: 'Approve, schedule, pause, or unpublish job vacancies and business advertisements.',
+    description:
+      'Review, approve, schedule, pause, or reject employer vacancies and business advertisements.',
   },
   can_confirm_manual_payments: {
-    label: 'Confirm Manual Payments & Refunds',
-    description: 'Verify offline bank transfers, monitor payouts, and record payment confirmations.',
+    label: 'Confirm Manual Payments & Billing',
+    description:
+      'Verify offline bank transfers for subscriptions, vacancies, promotions, and ads, and record refunds.',
   },
   can_view_users: {
     label: 'View & Moderate User Accounts',
@@ -48,11 +50,13 @@ export const ADMIN_PERMISSION_META: Record<
   },
   can_view_revenue_centre: {
     label: 'View Revenue Centre & Financial Reports',
-    description: 'Inspect revenue analytics, transaction ledgers, and export financial summaries.',
+    description:
+      'Inspect platform revenue analytics across all 6 streams, payment verification states, and export CSVs.',
   },
   can_manage_monetization_settings: {
-    label: 'Manage Monetization & Pricing Settings',
-    description: 'Edit commission rates, ad/job packages, subscriptions, promotions, and coupons.',
+    label: 'Manage Monetization & Package Settings',
+    description:
+      'Configure artisan subscription plans, trial rules, promotions, job packages, job-seeker boosts, business ads, and promo codes.',
   },
 };
 
@@ -78,6 +82,7 @@ export type AuditLogCategory =
   | 'payments'
   | 'jobs_ads'
   | 'monetization'
+  | 'subscriptions'
   | 'admin_team'
   | 'settings';
 
@@ -106,11 +111,11 @@ export type NegotiationStatus =
   | 'counteroffer_received'
   | 'awaiting_customer_response'
   | 'accepted'
+  | 'agreed'
+  | 'direct_settlement'
   | 'rejected'
   | 'expired'
-  | 'cancelled'
-  | 'awaiting_payment'
-  | 'ready_for_payment';
+  | 'cancelled';
 
 export type QuotationOfferStatus =
   | 'pending'
@@ -162,7 +167,7 @@ export interface RequestFinalAgreement {
   agreed_by_artisan: boolean;
   locked: boolean;
   agreed_at: string | null;
-  payment_handoff_status: 'pending_confirmation' | 'ready_for_payment';
+  settlement_status: 'pending_confirmation' | 'direct_settlement';
 }
 
 export interface RequestAttachment {
@@ -175,20 +180,25 @@ export interface RequestAttachment {
 
 export type PaymentMethod = 'card' | 'bank_transfer' | 'ussd';
 
+/**
+ * Platform-billed revenue purposes only.
+ * HandyNG does NOT process customer-to-artisan service job payments or commissions.
+ */
 export type PaymentPurpose =
-  | 'service_payment'
+  | 'provider_subscription'
+  | 'featured_promotion'
   | 'job_publication'
   | 'featured_job'
-  | 'business_advertising'
-  | 'provider_subscription'
-  | 'featured_promotion';
+  | 'job_seeker_visibility'
+  | 'business_advertising';
 
 export type RevenueStreamId =
-  | 'service_commission'
-  | 'job_publication'
-  | 'business_advertising'
-  | 'provider_subscription'
-  | 'featured_promotion';
+  | 'artisan_subscription'
+  | 'artisan_promotion'
+  | 'employer_vacancy'
+  | 'featured_job'
+  | 'job_seeker_visibility'
+  | 'business_advertising';
 
 export type PaymentStatus =
   | 'unpaid'
@@ -216,43 +226,22 @@ export interface PaymentTransaction {
   artisan_id: string | null;
   artisan_name: string | null;
   category_label: string;
+  package_id?: string | null;
+  duration_days?: number | null;
   amount_ngn: number;
-  gross_service_amount_ngn?: number;
   platform_fee_ngn: number;
-  commission_rate_percent?: number;
   gateway_charge_ngn?: number;
   refunded_amount_ngn?: number;
   discount_code?: string | null;
   discount_amount_ngn?: number;
-  net_artisan_ngn: number;
   method: PaymentMethod;
+  payment_channel: 'online_gateway' | 'manual_transfer';
   gateway_label: string;
   status: PaymentStatus;
   created_at: string;
   paid_at: string | null;
   verified_at: string | null;
   notes: string | null;
-  is_demonstration: boolean;
-}
-
-export interface PayoutBankAccount {
-  bank_name: string;
-  account_number: string;
-  account_name: string;
-  verification_status: 'not_set' | 'pending' | 'verified' | 'rejected';
-  updated_at: string | null;
-}
-
-export interface ArtisanPayoutRecord {
-  id: string;
-  reference: string;
-  period_label: string;
-  amount_ngn: number;
-  request_count: number;
-  bank_summary: string;
-  status: 'pending' | 'processing' | 'paid' | 'failed';
-  paid_at: string | null;
-  created_at: string;
   is_demonstration: boolean;
 }
 
@@ -267,7 +256,7 @@ export interface DisputeRecord {
   reason: string;
   description: string;
   evidence_urls: string[];
-  payment_reference: string | null;
+  agreed_reference?: string | null;
   amount_ngn: number | null;
   status: 'open' | 'investigating' | 'resolved' | 'dismissed';
   resolution_outcome: string | null;
@@ -282,7 +271,15 @@ export interface NotificationItem {
   scope: 'account' | 'provider' | 'admin';
   title: string;
   description: string;
-  category: 'request' | 'quotation' | 'payment' | 'verification' | 'dispute' | 'system';
+  category:
+    | 'request'
+    | 'quotation'
+    | 'payment'
+    | 'subscription'
+    | 'verification'
+    | 'dispute'
+    | 'employment'
+    | 'system';
   href?: string;
   read: boolean;
   created_at: string;
@@ -344,17 +341,32 @@ export interface OnboardingSubmissionPayload {
 
 export type ExtendedBadgeStatus = MarketplaceStatus;
 
-// ── Monetization & Revenue Configuration Types ─────────────────
+// ── Monetization & Platform Packaging Types ───────────────────
 
-export interface CommissionConfig {
-  active: boolean;
-  default_rate_percent: number;
-  min_commission_ngn: number;
-  max_commission_ngn: number | null;
-  category_overrides: Record<string, number>;
+export interface GatewayConfig {
+  online_gateway_enabled: boolean;
+  gateway_provider_label: string;
+  manual_transfer_enabled: boolean;
+  manual_bank_name: string;
+  manual_account_number: string;
+  manual_account_name: string;
   gateway_fee_percent: number;
   gateway_fixed_fee_ngn: number;
-  refund_policy: 'proportional' | 'reverse_full_only';
+  refund_policy: 'proportional' | 'full_or_credit';
+  updated_at: string;
+}
+
+export interface PlatformMonetizationRules {
+  trial_enabled: boolean;
+  trial_duration_days: number;
+  trial_eligible_new_providers_only: boolean;
+  pre_expiry_warning_days: number;
+  hide_expired_artisan_listings: boolean;
+  preserve_expired_artisan_data: boolean;
+  require_verified_for_featured: boolean;
+  max_free_job_posts_per_employer: number;
+  require_admin_review_before_job_publish: boolean;
+  require_admin_review_before_ad_publish: boolean;
   updated_at: string;
 }
 
@@ -386,21 +398,34 @@ export interface AdPackageConfig {
   highlights: string[];
 }
 
-export type ProviderSubscriptionTierId =
-  | 'free'
-  | 'artisan_pro'
-  | 'business_pro';
+export type ProviderSubscriptionTierId = 'trial' | 'basic' | 'featured';
+
+export type ArtisanSubscriptionStatus =
+  | 'trial_active'
+  | 'active'
+  | 'expiring_soon'
+  | 'awaiting_payment'
+  | 'payment_verification_pending'
+  | 'cancelled'
+  | 'expired'
+  | 'not_subscribed';
+
+export type ArtisanVisibilityStatus = 'standard' | 'featured' | 'hidden_expired';
 
 export type BillingCycle = 'monthly' | 'annual';
 
 export interface SubscriptionPlanConfig {
   id: ProviderSubscriptionTierId;
-  audience: 'artisan' | 'business' | 'both';
+  audience: 'artisan';
   name: string;
   tagline: string;
   monthly_price_ngn: number;
   annual_price_ngn: number;
-  commission_still_applies: boolean;
+  duration_days: number;
+  is_trial: boolean;
+  visibility_level: 'standard' | 'featured';
+  promotional_label: string | null;
+  max_active_services: number | null;
   active: boolean;
   benefits: string[];
 }
@@ -422,6 +447,18 @@ export interface FeaturedPromoPackageConfig {
   description: string;
 }
 
+export interface JobSeekerPackageConfig {
+  id: 'js_standard_free' | 'js_featured_14' | 'js_featured_30';
+  name: string;
+  tagline: string;
+  price_ngn: number;
+  duration_days: number;
+  visibility_level: 'standard' | 'featured';
+  badge_label: string | null;
+  active: boolean;
+  benefits: string[];
+}
+
 export interface PromoDiscountConfig {
   id: string;
   code: string;
@@ -437,11 +474,13 @@ export interface PromoDiscountConfig {
 }
 
 export interface MonetizationConfig {
-  commission: CommissionConfig;
-  job_packages: JobPackageConfig[];
-  ad_packages: AdPackageConfig[];
+  gateway: GatewayConfig;
+  rules: PlatformMonetizationRules;
   subscription_plans: SubscriptionPlanConfig[];
   featured_promotions: FeaturedPromoPackageConfig[];
+  job_packages: JobPackageConfig[];
+  job_seeker_packages: JobSeekerPackageConfig[];
+  ad_packages: AdPackageConfig[];
   discounts: PromoDiscountConfig[];
   updated_at: string;
 }
@@ -449,14 +488,18 @@ export interface MonetizationConfig {
 export interface ProviderSubscriptionRecord {
   id: string;
   user_id: string;
+  artisan_id?: string | null;
   subscriber_name: string;
   subscriber_type: 'artisan' | 'business';
   plan_id: ProviderSubscriptionTierId;
   plan_name: string;
   billing_cycle: BillingCycle;
   price_ngn: number;
-  status: 'active' | 'awaiting_payment' | 'payment_verification_pending' | 'cancelled' | 'expired';
+  status: ArtisanSubscriptionStatus;
+  visibility_status: ArtisanVisibilityStatus;
+  is_trial: boolean;
   started_at: string;
+  expires_at: string;
   renewal_date: string | null;
   cancelled_at: string | null;
   auto_renew: boolean;
@@ -480,7 +523,13 @@ export interface FeaturedPromotionRecord {
   badge_label: 'Sponsored' | 'Promoted';
   fee_ngn: number;
   duration_days: number;
-  status: 'awaiting_payment' | 'payment_verification_pending' | 'pending_review' | 'active' | 'expired' | 'rejected';
+  status:
+    | 'awaiting_payment'
+    | 'payment_verification_pending'
+    | 'pending_review'
+    | 'active'
+    | 'expired'
+    | 'rejected';
   payment_status: 'awaiting_payment' | 'payment_verification_pending' | 'confirmed';
   payment_reference: string | null;
   starts_at: string | null;
@@ -493,31 +542,31 @@ export interface RevenueDatePoint {
   label: string;
   dateKey: string;
   platformRevenueNgn: number;
-  grossVolumeNgn: number;
-  commissionRevenueNgn: number;
-  packageRevenueNgn: number;
+  onlineRevenueNgn: number;
+  manualRevenueNgn: number;
 }
 
 export interface RevenueCategoryBreakdown {
   category: string;
   platformRevenueNgn: number;
-  grossVolumeNgn: number;
   transactionCount: number;
 }
 
 export interface RevenueSummaryMetrics {
-  grossMarketplaceVolumeNgn: number;
   totalPlatformRevenueNgn: number;
-  commissionRevenueNgn: number;
-  jobPublicationRevenueNgn: number;
+  netPlatformRevenueNgn: number;
+  artisanSubscriptionRevenueNgn: number;
+  artisanPromotionRevenueNgn: number;
+  employerVacancyRevenueNgn: number;
+  featuredJobRevenueNgn: number;
+  jobSeekerVisibilityRevenueNgn: number;
   businessAdvertisingRevenueNgn: number;
-  subscriptionRevenueNgn: number;
-  featuredPromotionRevenueNgn: number;
+  onlineRevenueNgn: number;
+  manualRevenueNgn: number;
   pendingPaymentsNgn: number;
   pendingPaymentsCount: number;
   gatewayChargesNgn: number;
   refundsNgn: number;
-  netPlatformRevenueNgn: number;
   paidCount: number;
   failedOrCancelledCount: number;
   refundedCount: number;

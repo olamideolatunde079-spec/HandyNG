@@ -26,8 +26,8 @@ export default function PublicBusinessPage() {
           </h1>
           <p className="mt-3 max-w-2xl text-base text-ink-secondary leading-relaxed">
             Hardware suppliers, solar distributors, paint showrooms, and equipment shops can create
-            a business storefront and request administrator-approved sponsored placements across
-            HandyNG.
+            a business storefront and publish approved sponsored placements across HandyNG starting
+            at ₦7,000/month.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link
@@ -47,7 +47,7 @@ export default function PublicBusinessPage() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-12">
+      <section className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-12 space-y-8">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
           <Card padding="md" className="space-y-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-light text-brand">
@@ -55,7 +55,7 @@ export default function PublicBusinessPage() {
             </div>
             <h2 className="text-base font-semibold text-ink">Targeted Local Reach</h2>
             <p className="text-sm text-ink-secondary leading-relaxed">
-              Reach customers searching for home repairs and tradespeople purchasing materials and
+              Reach households searching for repairs and skilled tradespeople buying materials and
               equipment across Jalingo, Wukari, and Bali.
             </p>
           </Card>
@@ -64,10 +64,10 @@ export default function PublicBusinessPage() {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-light text-brand">
               <ShieldCheckIcon size={20} />
             </div>
-            <h2 className="text-base font-semibold text-ink">Transparent Moderation</h2>
+            <h2 className="text-base font-semibold text-ink">Verified Publishing Gate</h2>
             <p className="text-sm text-ink-secondary leading-relaxed">
-              Every sponsored ad follows a clear lifecycle—submission, admin review, payment
-              confirmation, scheduling, and live publication.
+              Every ad requires both confirmed package payment (gateway or verified bank transfer)
+              and administrative content approval before appearing live.
             </p>
           </Card>
 
@@ -75,10 +75,10 @@ export default function PublicBusinessPage() {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-light text-brand">
               <CheckCircleIcon size={20} />
             </div>
-            <h2 className="text-base font-semibold text-ink">One Unified Account</h2>
+            <h2 className="text-base font-semibold text-ink">Transparent Advertising Tiers</h2>
             <p className="text-sm text-ink-secondary leading-relaxed">
-              Enable Business Participation on your existing HandyNG account alongside finding
-              services, offering trades, or hiring staff.
+              Choose Basic Business Ad (₦7,000/mo), Featured Business (₦15,000/mo), or Top
+              Spotlight Pro (₦30,000/mo)—with live ad preview before you submit.
             </p>
           </Card>
         </div>

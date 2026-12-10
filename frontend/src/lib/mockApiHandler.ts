@@ -47,7 +47,6 @@ import type {
   ProviderSubscriptionTierId,
   RequestFinalAgreement,
   RequestQuotation,
-  RevenueStreamId,
 } from '@/types/marketplace';
 import {
   AdPlacementType,
@@ -56,13 +55,16 @@ import {
   BusinessProfile,
   EmploymentType,
   JobPublicationRequest,
+  JobSeekerProfile,
+  JobSeekerVisibilityRecord,
 } from '@/types/opportunities';
 import type { ServiceRequest } from '@/types/database';
 import type { RequestNegotiationMeta } from './mockStore';
 import {
   applyPromoDiscount,
-  calculateServiceCommission,
   computeRevenueSummary,
+  mapPurposeToRevenueStream,
+  resolveArtisanSubscriptionState,
 } from '@/services/monetization';
 
 function pushAuditLog(
@@ -94,20 +96,40 @@ function pushAuditLog(
   });
 }
 
-function purposeToRevenueStream(purpose: PaymentPurpose): RevenueStreamId {
-  switch (purpose) {
-    case 'service_payment':
-      return 'service_commission';
-    case 'job_publication':
-    case 'featured_job':
-      return 'job_publication';
-    case 'business_advertising':
-      return 'business_advertising';
-    case 'provider_subscription':
-      return 'provider_subscription';
-    case 'featured_promotion':
-      return 'featured_promotion';
-  }
+function getArtisanEffectiveSubscription(
+  db: ReturnType<typeof getMockDb>,
+  artisan: ArtisanProfile
+) {
+  const warningDays = db.monetizationConfig.rules.pre_expiry_warning_days ?? 5;
+  const userSubs = db.providerSubscriptions
+    .filter((s) => s.user_id === artisan.user_id || s.artisan_id === artisan.id)
+    .sort((a, b) => b.started_at.localeCompare(a.started_at));
+
+  // Prefer active/trial/expiring_soon record over expired/awaiting if one exists
+  const activeOrLatest =
+    userSubs.find((s) => {
+      const state = resolveArtisanSubscriptionState(s, warningDays);
+      return state.isDiscoveryEligible;
+    }) ??
+    userSubs[0] ??
+    null;
+
+  const state = resolveArtisanSubscriptionState(activeOrLatest, warningDays);
+  const now = Date.now();
+  const activePromo = db.featuredPromotions.find(
+    (p) =>
+      p.artisan_id === artisan.id &&
+      p.status === 'active' &&
+      (!p.expires_at || Date.parse(p.expires_at) > now)
+  );
+
+  return {
+    record: activeOrLatest,
+    hasUsedTrial: userSubs.some((s) => s.is_trial || s.plan_id === 'trial'),
+    ...state,
+    subscriptionTier: activeOrLatest?.plan_id ?? null,
+    promotedBadge: activePromo ? activePromo.badge_label : state.isFeatured ? 'Featured' : null,
+  };
 }
 
 function formatNaira(amount: number): string {
@@ -123,9 +145,9 @@ function getOrInitRequestMeta(
     let initialStatus: NegotiationStatus = 'awaiting_artisan_response';
     if (reqItem.status === 'cancelled') initialStatus = 'cancelled';
     else if (reqItem.status === 'rejected') initialStatus = 'rejected';
-    else if (reqItem.status === 'accepted') initialStatus = 'awaiting_payment';
+    else if (reqItem.status === 'accepted') initialStatus = 'direct_settlement';
     else if (reqItem.status === 'in_progress' || reqItem.status === 'completed') {
-      initialStatus = 'accepted';
+      initialStatus = 'direct_settlement';
     }
     db.requestMeta[reqItem.id] = {
       reference_number: `REQ-HNG-2026-${suffix}`,
@@ -551,11 +573,16 @@ export function handleMockApiRequest(
     const state = (params.get('state') ?? '').trim().toLowerCase();
     const city = (params.get('city') ?? '').trim().toLowerCase();
     const verifiedOnly = params.get('verified') === 'true';
+    const includeInactive = params.get('include_inactive') === 'true';
     const minRating = params.get('min_rating') ? parseFloat(params.get('min_rating')!) : null;
     const page = Math.max(1, parseInt(params.get('page') ?? '1', 10) || 1);
     const limit = Math.min(50, Math.max(1, parseInt(params.get('limit') ?? '20', 10) || 20));
 
     let list = [...db.artisanProfiles];
+
+    if (!includeInactive && db.monetizationConfig.rules.hide_expired_artisan_listings) {
+      list = list.filter((a) => getArtisanEffectiveSubscription(db, a).isDiscoveryEligible);
+    }
 
     if (verifiedOnly) {
       list = list.filter((a) => a.verification_status === 'verified');
@@ -593,11 +620,16 @@ export function handleMockApiRequest(
     }
 
     let items = list
-      .sort((a, b) => b.average_rating - a.average_rating)
       .map((a) => {
         const prof = db.profiles.find((p) => p.user_id === a.user_id) ?? null;
+        const sub = getArtisanEffectiveSubscription(db, a);
         return {
           ...a,
+          subscription_tier: sub.subscriptionTier,
+          subscription_status: sub.subscriptionStatus,
+          visibility_status: sub.visibilityStatus,
+          is_featured_plan: sub.isFeatured,
+          promoted_badge: sub.promotedBadge,
           profiles: prof
             ? {
                 first_name: prof.first_name,
@@ -605,9 +637,15 @@ export function handleMockApiRequest(
                 avatar_url: prof.avatar_url,
                 city: prof.city,
                 state: prof.state,
+                phone: prof.phone,
               }
             : null,
         };
+      })
+      .sort((a, b) => {
+        const rankA = (a.promoted_badge ? 2 : 0) + (a.is_featured_plan ? 1 : 0);
+        const rankB = (b.promoted_badge ? 2 : 0) + (b.is_featured_plan ? 1 : 0);
+        return rankB - rankA || b.average_rating - a.average_rating;
       });
 
     if (search) {
@@ -700,6 +738,12 @@ export function handleMockApiRequest(
     const artisan = db.artisanProfiles.find((a) => a.id === id);
     if (!artisan) return fail(404, 'NOT_FOUND', 'Artisan not found');
     const prof = db.profiles.find((p) => p.user_id === artisan.user_id);
+    const sub = getArtisanEffectiveSubscription(db, artisan);
+
+    if (db.artisanMetrics[artisan.id]) {
+      db.artisanMetrics[artisan.id].listing_views += 1;
+    }
+
     const services = db.services
       .filter((s) => s.artisan_id === artisan.id && s.is_active)
       .map((s) => {
@@ -737,7 +781,14 @@ export function handleMockApiRequest(
       }));
 
     return ok({
-      artisan,
+      artisan: {
+        ...artisan,
+        subscription_tier: sub.subscriptionTier,
+        subscription_status: sub.subscriptionStatus,
+        visibility_status: sub.visibilityStatus,
+        is_featured_plan: sub.isFeatured,
+        promoted_badge: sub.promotedBadge,
+      },
       profile: {
         first_name: prof?.first_name ?? '',
         last_name: prof?.last_name ?? '',
@@ -757,6 +808,7 @@ export function handleMockApiRequest(
   if (path === '/services' && upperMethod === 'GET') {
     const artisanId = params.get('artisan_id');
     const categorySlug = params.get('category_slug');
+    const includeInactive = params.get('include_inactive') === 'true';
 
     let list = db.services.filter((s) => s.is_active);
     if (artisanId) {
@@ -767,22 +819,45 @@ export function handleMockApiRequest(
       list = cat ? list.filter((s) => s.category_id === cat.id) : [];
     }
 
-    const enriched = list.map((s) => {
-      const ap = db.artisanProfiles.find((a) => a.id === s.artisan_id) ?? null;
-      return {
-        ...s,
-        artisan_profiles: ap
-          ? {
-              id: ap.id,
-              business_name: ap.business_name,
-              average_rating: ap.average_rating,
-              total_reviews: ap.total_reviews,
-              verification_status: ap.verification_status,
-              service_radius: ap.service_radius,
-            }
-          : null,
-      };
-    });
+    const enriched = list
+      .map((s) => {
+        const ap = db.artisanProfiles.find((a) => a.id === s.artisan_id) ?? null;
+        if (!ap) return null;
+        const sub = getArtisanEffectiveSubscription(db, ap);
+        if (
+          !includeInactive &&
+          !artisanId &&
+          db.monetizationConfig.rules.hide_expired_artisan_listings &&
+          !sub.isDiscoveryEligible
+        ) {
+          return null;
+        }
+        return {
+          ...s,
+          artisan_profiles: {
+            id: ap.id,
+            business_name: ap.business_name,
+            average_rating: ap.average_rating,
+            total_reviews: ap.total_reviews,
+            verification_status: ap.verification_status,
+            service_radius: ap.service_radius,
+            subscription_tier: sub.subscriptionTier,
+            visibility_status: sub.visibilityStatus,
+            is_featured_plan: sub.isFeatured,
+            promoted_badge: sub.promotedBadge,
+          },
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null)
+      .sort((a, b) => {
+        const rankA =
+          (a.artisan_profiles.promoted_badge ? 2 : 0) +
+          (a.artisan_profiles.is_featured_plan ? 1 : 0);
+        const rankB =
+          (b.artisan_profiles.promoted_badge ? 2 : 0) +
+          (b.artisan_profiles.is_featured_plan ? 1 : 0);
+        return rankB - rankA || b.artisan_profiles.average_rating - a.artisan_profiles.average_rating;
+      });
     return ok(enriched);
   }
 
@@ -1152,10 +1227,10 @@ export function handleMockApiRequest(
         agreed_by_artisan: true,
         locked: true,
         agreed_at: now,
-        payment_handoff_status: 'ready_for_payment',
+        settlement_status: 'direct_settlement',
       };
       meta.final_agreement = agreement;
-      meta.negotiation_status = 'awaiting_payment';
+      meta.negotiation_status = 'direct_settlement';
       meta.last_activity_at = now;
       reqItem.estimated_price = quote.amount_ngn;
       if (reqItem.status === 'pending') reqItem.status = 'accepted';
@@ -1163,24 +1238,24 @@ export function handleMockApiRequest(
 
       pushNegotiationNotification(db, {
         scope: 'provider',
-        title: `Final price agreed — ${formatNaira(quote.amount_ngn)}`,
-        description: `Customer confirmed the final agreement for "${reqItem.title}" (${meta.reference_number}).`,
+        title: `Final price agreed — Settle directly (${formatNaira(quote.amount_ngn)})`,
+        description: `Customer confirmed the final agreement for "${reqItem.title}" (${meta.reference_number}). Settle payment directly with the customer outside HandyNG.`,
         category: 'quotation',
         href: `/artisan/requests?request_id=${reqItem.id}`,
         is_demonstration: false,
       });
       pushNegotiationNotification(db, {
         scope: 'account',
-        title: `Ready for Payment — ${formatNaira(quote.amount_ngn)}`,
-        description: `Final agreement locked for "${reqItem.title}" (${meta.reference_number}). Proceed to payment when ready.`,
-        category: 'payment',
+        title: `Agreement locked — Settle directly (${formatNaira(quote.amount_ngn)})`,
+        description: `Final agreement locked for "${reqItem.title}" (${meta.reference_number}). Arrange and settle payment directly with your service provider.`,
+        category: 'quotation',
         href: `/dashboard/requests?request_id=${reqItem.id}`,
         is_demonstration: false,
       });
 
       return ok(
         { quotation: quote, final_agreement: agreement },
-        `Final price (${formatNaira(quote.amount_ngn)}) confirmed and locked. Ready for payment.`
+        `Final price (${formatNaira(quote.amount_ngn)}) confirmed and locked. Settle directly with your provider.`
       );
     }
 
@@ -1224,7 +1299,6 @@ export function handleMockApiRequest(
       quote.updated_at = now;
 
       if (quote.offer_type === 'counteroffer' && actorRole === 'provider') {
-        // Explicit two-step mutual confirmation: artisan accepts customer's counteroffer -> awaiting customer's final confirmation
         quote.agreed_by_artisan = true;
         quote.agreed_by_customer = false;
         quote.response_note =
@@ -1246,7 +1320,7 @@ export function handleMockApiRequest(
           agreed_by_artisan: true,
           locked: false,
           agreed_at: null,
-          payment_handoff_status: 'pending_confirmation',
+          settlement_status: 'pending_confirmation',
         };
 
         meta.final_agreement = pendingAgreement;
@@ -1270,7 +1344,6 @@ export function handleMockApiRequest(
         );
       }
 
-      // Customer accepted artisan's quotation or artisan counteroffer -> mutual agreement complete & locked
       quote.agreed_by_customer = true;
       quote.agreed_by_artisan = true;
       quote.response_note =
@@ -1291,11 +1364,11 @@ export function handleMockApiRequest(
         agreed_by_artisan: true,
         locked: true,
         agreed_at: now,
-        payment_handoff_status: 'ready_for_payment',
+        settlement_status: 'direct_settlement',
       };
 
       meta.final_agreement = lockedAgreement;
-      meta.negotiation_status = 'awaiting_payment';
+      meta.negotiation_status = 'direct_settlement';
       meta.last_activity_at = now;
       reqItem.estimated_price = quote.amount_ngn;
       if (reqItem.status === 'pending') {
@@ -1305,24 +1378,24 @@ export function handleMockApiRequest(
 
       pushNegotiationNotification(db, {
         scope: 'provider',
-        title: `Final price agreed — ${formatNaira(quote.amount_ngn)}`,
-        description: `Customer accepted ${formatNaira(quote.amount_ngn)} for "${reqItem.title}" (${meta.reference_number}). Ready for payment.`,
+        title: `Final price agreed — Settle directly (${formatNaira(quote.amount_ngn)})`,
+        description: `Customer accepted ${formatNaira(quote.amount_ngn)} for "${reqItem.title}" (${meta.reference_number}). Settle payment directly with your customer.`,
         category: 'quotation',
         href: `/artisan/requests?request_id=${reqItem.id}`,
         is_demonstration: false,
       });
       pushNegotiationNotification(db, {
         scope: 'account',
-        title: `Quotation accepted — Ready for Payment`,
-        description: `Final agreement of ${formatNaira(quote.amount_ngn)} locked for "${reqItem.title}" (${meta.reference_number}).`,
-        category: 'payment',
+        title: `Quotation agreed — Settle directly (${formatNaira(quote.amount_ngn)})`,
+        description: `Final agreement of ${formatNaira(quote.amount_ngn)} locked for "${reqItem.title}" (${meta.reference_number}). Settle directly with your provider outside HandyNG.`,
+        category: 'quotation',
         href: `/dashboard/requests?request_id=${reqItem.id}`,
         is_demonstration: false,
       });
 
       return ok(
         { quotation: quote, final_agreement: lockedAgreement },
-        `Quotation accepted (${formatNaira(quote.amount_ngn)}). Ready for payment.`
+        `Quotation agreed (${formatNaira(quote.amount_ngn)}). Arrange and settle directly with your provider.`
       );
     }
 
@@ -1757,7 +1830,6 @@ export function handleMockApiRequest(
       }
     }
 
-    // Apply selected subscription tier in pending approval & payment verification state
     biz.plan_id = plan.id;
     biz.plan_name = plan.name;
     biz.plan_price_ngn = plan.price_ngn;
@@ -1768,15 +1840,53 @@ export function handleMockApiRequest(
     biz.period_starts_at = null;
     biz.period_ends_at = null;
     biz.posts_used_in_period = 0;
-    biz.payment_status = 'payment_verification_pending';
+    const payChannel =
+      body.payment_method === 'online_gateway' ? 'online_gateway' : 'manual_transfer';
+    biz.payment_status =
+      payChannel === 'online_gateway' ? 'awaiting_payment' : 'payment_verification_pending';
     biz.payment_reference = paymentRef;
-    biz.payment_method = String(body.payment_method ?? 'Bank Transfer').trim() || 'Bank Transfer';
+    biz.payment_method = payChannel;
     biz.status = 'pending_review';
-    biz.admin_notes = `Subscribed to ${plan.name} (₦${plan.price_ngn.toLocaleString()}). Awaiting admin payment verification & approval.`;
+    biz.admin_notes = `Subscribed to ${plan.name} (₦${plan.price_ngn.toLocaleString()}). Awaiting payment confirmation & admin review.`;
+
+    db.transactions.unshift({
+      id: `tx-biz-${Date.now()}`,
+      reference: paymentRef,
+      invoice_number: `INV-AD-${Date.now().toString().slice(-6)}`,
+      receipt_number: `RCP-AD-${Date.now().toString().slice(-6)}`,
+      purpose: 'business_advertising',
+      revenue_stream: 'business_advertising',
+      request_id: null,
+      request_title: `${plan.name} — ${biz.name}`,
+      customer_id: user.id,
+      customer_name: `${biz.owner_name} (${biz.name})`,
+      artisan_id: null,
+      artisan_name: null,
+      category_label: plan.name,
+      package_id: plan.id,
+      duration_days: plan.duration_days,
+      amount_ngn: plan.price_ngn,
+      platform_fee_ngn: plan.price_ngn,
+      gateway_charge_ngn: 0,
+      refunded_amount_ngn: 0,
+      method: payChannel === 'online_gateway' ? 'card' : 'bank_transfer',
+      payment_channel: payChannel,
+      gateway_label:
+        payChannel === 'online_gateway'
+          ? db.monetizationConfig.gateway.gateway_provider_label
+          : 'Manual Bank Transfer',
+      status:
+        payChannel === 'online_gateway' ? 'awaiting_payment' : 'payment_verification_pending',
+      created_at: now,
+      paid_at: null,
+      verified_at: null,
+      notes: 'Business advertising package awaiting payment verification & store review.',
+      is_demonstration: false,
+    });
 
     return ok(
       biz,
-      `Submitted ${plan.name} subscription (${paymentRef}). Ad posting unlocks once an administrator confirms payment and approves your business.`,
+      `Submitted ${plan.name} (${paymentRef}). Ad posting unlocks once payment is verified and an administrator approves your business.`,
       201
     );
   }
@@ -1806,6 +1916,11 @@ export function handleMockApiRequest(
 
       const now = new Date().toISOString();
       const plan = db.monetizationConfig.ad_packages.find((p) => p.id === biz.plan_id);
+      const payMethod =
+        body.payment_method === 'online_gateway'
+          ? 'online_gateway'
+          : (biz.payment_method ?? 'manual_transfer');
+
       const created: AdvertisementRequest = {
         id: `ad-${Date.now()}`,
         business_id: biz.id,
@@ -1826,18 +1941,25 @@ export function handleMockApiRequest(
         plan_id: biz.plan_id ?? null,
         visibility_tier: biz.visibility_tier ?? 'standard',
         visibility_rank: biz.visibility_rank ?? 1,
+        content_approved: false,
+        payment_method: payMethod,
+        payment_reference: biz.payment_reference ?? null,
         submitted_at: now,
         scheduled_start: body.scheduled_start ? String(body.scheduled_start) : null,
         expires_at: biz.period_ends_at ?? null,
-        payment_status: 'confirmed',
-        status: 'pending',
+        payment_status: biz.payment_status ?? 'confirmed',
+        status: biz.payment_status === 'confirmed' ? 'paid_pending_review' : 'pending',
         admin_notes: null,
         is_demonstration: false,
       };
 
       db.advertisements.unshift(created);
       biz.posts_used_in_period = quota.postsUsed + 1;
-      return ok(created, 'Advertisement submitted for administrator review & publication', 201);
+      return ok(
+        created,
+        'Advertisement submitted for administrator review. It goes live only after content approval and payment confirmation.',
+        201
+      );
     }
   }
 
@@ -1889,6 +2011,16 @@ export function handleMockApiRequest(
       biz.posts_used_in_period = 0;
       biz.admin_notes =
         notes ?? `Payment confirmed and ${biz.plan_name ?? 'subscription'} approved (${biz.post_limit ?? 0} posts / ${days} days).`;
+
+      if (biz.payment_reference) {
+        const linkedTx = db.transactions.find((t) => t.reference === biz.payment_reference);
+        if (linkedTx && linkedTx.status !== 'paid') {
+          linkedTx.status = 'paid';
+          linkedTx.paid_at = linkedTx.paid_at ?? nowIso;
+          linkedTx.verified_at = nowIso;
+        }
+      }
+
       pushAuditLog(db, user, {
         category: 'jobs_ads',
         action: 'Approved Business Ad Package Subscription',
@@ -1945,15 +2077,49 @@ export function handleMockApiRequest(
 
     if (action === 'confirm_payment') {
       ad.payment_status = 'confirmed';
-      if (ad.status === 'awaiting_payment' || ad.status === 'payment_verification_pending') {
-        ad.status = 'approved';
+      if (ad.content_approved) {
+        ad.status = 'published';
+        ad.scheduled_start = ad.scheduled_start ?? nowIso;
+      } else {
+        ad.status = 'paid_pending_review';
       }
       if (notes) ad.admin_notes = notes;
-      return ok(ad, `Confirmed payment for "${ad.title}"`);
+      if (ad.payment_reference) {
+        const linkedTx = db.transactions.find((t) => t.reference === ad.payment_reference);
+        if (linkedTx && linkedTx.status !== 'paid') {
+          linkedTx.status = 'paid';
+          linkedTx.paid_at = linkedTx.paid_at ?? nowIso;
+          linkedTx.verified_at = nowIso;
+        }
+      }
+      return ok(
+        ad,
+        ad.content_approved
+          ? `Payment confirmed and "${ad.title}" published.`
+          : `Payment confirmed — "${ad.title}" moved to Paid Pending Review until content is approved.`
+      );
+    }
+
+    if (action === 'approve_content') {
+      ad.content_approved = true;
+      if (ad.payment_status === 'confirmed') {
+        ad.status = 'published';
+        ad.scheduled_start = ad.scheduled_start ?? nowIso;
+      } else {
+        ad.status = 'awaiting_payment';
+      }
+      if (notes) ad.admin_notes = notes;
+      return ok(
+        ad,
+        ad.payment_status === 'confirmed'
+          ? `Content approved & published "${ad.title}".`
+          : `Content approved — awaiting payment confirmation before publishing "${ad.title}".`
+      );
     }
 
     if (action === 'publish') {
       ad.payment_status = 'confirmed';
+      ad.content_approved = true;
       ad.status = 'published';
       ad.scheduled_start = ad.scheduled_start ?? nowIso;
       if (notes) ad.admin_notes = notes;
@@ -2062,9 +2228,12 @@ export function handleMockApiRequest(
     db.monetizationConfig = {
       ...db.monetizationConfig,
       ...incoming,
-      commission: incoming.commission
-        ? { ...db.monetizationConfig.commission, ...incoming.commission, updated_at: nowIso }
-        : db.monetizationConfig.commission,
+      gateway: incoming.gateway
+        ? { ...db.monetizationConfig.gateway, ...incoming.gateway, updated_at: nowIso }
+        : db.monetizationConfig.gateway,
+      rules: incoming.rules
+        ? { ...db.monetizationConfig.rules, ...incoming.rules, updated_at: nowIso }
+        : db.monetizationConfig.rules,
       updated_at: nowIso,
     };
 
@@ -2073,14 +2242,14 @@ export function handleMockApiRequest(
       action: 'Updated Platform Monetization Configuration',
       target_type: 'monetization_config',
       target_id: 'global',
-      target_label: `Default Commission ${db.monetizationConfig.commission.default_rate_percent}%`,
-      details: 'Updated commission rules, package pricing, subscription plans, promotions, or discount codes.',
+      target_label: 'Subscriptions, Promotions, Jobs, Job-Seeker & Ad Packages',
+      details: 'Updated platform subscription pricing, trial/expiry rules, promotions, job/ad packages, or promo codes.',
     });
 
-    return ok(db.monetizationConfig, 'Monetization pricing and commission rules updated.');
+    return ok(db.monetizationConfig, 'Monetization pricing and platform rules updated.');
   }
 
-  // ── Unified Payment Intents & History (Gateway-Agnostic) ─────
+  // ── Platform Billing Invoices & History ──────────────────────
   if (path === '/payments/me' && upperMethod === 'GET') {
     const user = resolveUserFromAuth(authHeader);
     if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
@@ -2101,16 +2270,34 @@ export function handleMockApiRequest(
     const user = resolveUserFromAuth(authHeader);
     if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
 
-    const purpose = String(body.purpose ?? 'service_payment') as PaymentPurpose;
+    const purpose = String(body.purpose ?? '') as PaymentPurpose;
+    const validPurposes: PaymentPurpose[] = [
+      'provider_subscription',
+      'featured_promotion',
+      'job_publication',
+      'featured_job',
+      'job_seeker_visibility',
+      'business_advertising',
+    ];
+    if (!validPurposes.includes(purpose)) {
+      return fail(
+        400,
+        'UNSUPPORTED_PURPOSE',
+        'HandyNG does not process customer-to-artisan service job payments. Settle service jobs directly with your provider.'
+      );
+    }
+
     const baseAmount = Math.max(0, Number(body.base_amount_ngn ?? 0));
     const method = (String(body.method ?? 'bank_transfer') as PaymentMethod) || 'bank_transfer';
-    const title = String(body.title ?? 'HandyNG Payment').trim();
-    const categoryLabel = String(body.category_label ?? 'Marketplace').trim();
+    const paymentChannel: 'online_gateway' | 'manual_transfer' =
+      method === 'bank_transfer' ? 'manual_transfer' : 'online_gateway';
+    const title = String(body.title ?? 'HandyNG Platform Invoice').trim();
+    const categoryLabel = String(body.category_label ?? 'Platform Package').trim();
     const discountCode = body.discount_code ? String(body.discount_code).trim() : '';
 
     let discountNgn = 0;
     let appliedCode: string | null = null;
-    if (discountCode && purpose !== 'service_payment') {
+    if (discountCode && baseAmount > 0) {
       const check = applyPromoDiscount(
         baseAmount,
         discountCode,
@@ -2129,21 +2316,6 @@ export function handleMockApiRequest(
     const nowIso = new Date().toISOString();
     const suffix = Date.now().toString().slice(-6);
 
-    let platformFeeNgn = payableAmount;
-    let commissionRate: number | undefined;
-    let netArtisanNgn = 0;
-    if (purpose === 'service_payment') {
-      const calc = calculateServiceCommission(
-        payableAmount,
-        categoryLabel,
-        db.monetizationConfig.commission
-      );
-      platformFeeNgn = calc.commissionNgn;
-      commissionRate = calc.ratePercent;
-      netArtisanNgn = calc.netArtisanNgn;
-    }
-
-    // Never auto-confirm live payments on the frontend; generate honest awaiting/pending invoice
     const status: PaymentStatus =
       payableAmount === 0
         ? 'paid'
@@ -2159,7 +2331,7 @@ export function handleMockApiRequest(
       invoice_number: `INV-HNG-${suffix}`,
       receipt_number: `RCP-HNG-${suffix}`,
       purpose,
-      revenue_stream: purposeToRevenueStream(purpose),
+      revenue_stream: mapPurposeToRevenueStream(purpose),
       request_id: body.reference_id ? String(body.reference_id) : null,
       request_title: title,
       customer_id: user.id,
@@ -2167,22 +2339,22 @@ export function handleMockApiRequest(
       artisan_id: body.artisan_id ? String(body.artisan_id) : null,
       artisan_name: body.artisan_name ? String(body.artisan_name) : null,
       category_label: categoryLabel,
+      package_id: body.package_id ? String(body.package_id) : null,
+      duration_days: typeof body.duration_days === 'number' ? body.duration_days : null,
       amount_ngn: payableAmount,
-      gross_service_amount_ngn: purpose === 'service_payment' ? payableAmount : undefined,
-      platform_fee_ngn: platformFeeNgn,
-      commission_rate_percent: commissionRate,
+      platform_fee_ngn: payableAmount,
       gateway_charge_ngn: 0,
       refunded_amount_ngn: 0,
       discount_code: appliedCode,
       discount_amount_ngn: discountNgn,
-      net_artisan_ngn: netArtisanNgn,
       method,
+      payment_channel: paymentChannel,
       gateway_label:
         method === 'bank_transfer'
           ? 'Manual Bank Transfer'
           : method === 'ussd'
-            ? 'Approved Payment Gateway (USSD)'
-            : 'Approved Payment Gateway (Card)',
+            ? `${db.monetizationConfig.gateway.gateway_provider_label} (USSD)`
+            : `${db.monetizationConfig.gateway.gateway_provider_label} (Card)`,
       status,
       created_at: nowIso,
       paid_at: status === 'paid' ? nowIso : null,
@@ -2190,7 +2362,7 @@ export function handleMockApiRequest(
       notes:
         status === 'paid'
           ? 'Zero-cost allowance applied.'
-          : 'Invoice generated cleanly. Awaiting live gateway webhook or administrator transfer verification.',
+          : 'Platform billing invoice created. Awaiting live gateway webhook or administrator transfer confirmation.',
       is_demonstration: false,
     };
 
@@ -2198,78 +2370,71 @@ export function handleMockApiRequest(
     return ok(tx, `Invoice ${tx.invoice_number} created (${tx.status.replace(/_/g, ' ')}).`, 201);
   }
 
-  // ── Artisan Earnings Workspace ───────────────────────────────
-  if (path === '/artisan/earnings' && upperMethod === 'GET') {
-    const user = resolveUserFromAuth(authHeader);
-    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
-
-    const ap = ensureArtisanProfile(user.id, user.first_name, user.last_name);
-    const serviceTxs = db.transactions
-      .filter(
-        (t) =>
-          t.purpose === 'service_payment' &&
-          (t.artisan_id === ap.id || t.artisan_id === 'art-1')
-      )
-      .sort((a, b) => b.created_at.localeCompare(a.created_at));
-
-    const paidServiceTxs = serviceTxs.filter(
-      (t) => t.status === 'paid' || t.status === 'partially_refunded'
-    );
-    const pendingServiceTxs = serviceTxs.filter(
-      (t) =>
-        t.status === 'awaiting_payment' ||
-        t.status === 'payment_verification_pending' ||
-        t.status === 'processing'
-    );
-
-    const grossServiceValueNgn = paidServiceTxs.reduce((sum, t) => {
-      const refunded = t.status === 'partially_refunded' ? (t.refunded_amount_ngn ?? 0) : 0;
-      return sum + Math.max(0, t.amount_ngn - refunded);
-    }, 0);
-
-    const commissionDeductionsNgn = paidServiceTxs.reduce((sum, t) => {
-      if (t.status === 'partially_refunded' && t.amount_ngn > 0) {
-        const ratio = Math.max(0, (t.amount_ngn - (t.refunded_amount_ngn ?? 0)) / t.amount_ngn);
-        return sum + Math.round(t.platform_fee_ngn * ratio);
-      }
-      return sum + t.platform_fee_ngn;
-    }, 0);
-
-    const netSettledEarningsNgn = paidServiceTxs.reduce((sum, t) => sum + t.net_artisan_ngn, 0);
-    const pendingSettlementNgn = pendingServiceTxs.reduce((sum, t) => sum + t.net_artisan_ngn, 0);
-
-    return ok({
-      completedJobsCount: paidServiceTxs.length,
-      grossServiceValueNgn,
-      commissionDeductionsNgn,
-      netSettledEarningsNgn,
-      pendingSettlementNgn,
-      defaultCommissionRate: db.monetizationConfig.commission.default_rate_percent,
-      transactions: serviceTxs,
-    });
-  }
-
-  // ── Provider Subscriptions (Artisans & Businesses) ───────────
+  // ── Artisan Subscriptions & Visibility ───────────────────────
   if (path === '/subscriptions/me' && upperMethod === 'GET') {
     const user = resolveUserFromAuth(authHeader);
     if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
 
-    const history = db.providerSubscriptions
-      .filter((s) => s.user_id === user.id)
+    const ap = db.artisanProfiles.find((a) => a.user_id === user.id) ?? null;
+    const warningDays = db.monetizationConfig.rules.pre_expiry_warning_days ?? 5;
+    const rawHistory = db.providerSubscriptions
+      .filter((s) => s.user_id === user.id || (ap && s.artisan_id === ap.id))
       .sort((a, b) => b.started_at.localeCompare(a.started_at));
+
+    const history = rawHistory.map((item) => {
+      const state = resolveArtisanSubscriptionState(item, warningDays);
+      return {
+        ...item,
+        status: state.subscriptionStatus,
+        visibility_status: state.visibilityStatus,
+      };
+    });
+
     const current =
-      history.find((s) => s.status === 'active' || s.status === 'payment_verification_pending' || s.status === 'awaiting_payment') ??
+      history.find(
+        (s) =>
+          s.status === 'active' ||
+          s.status === 'trial_active' ||
+          s.status === 'expiring_soon' ||
+          s.status === 'payment_verification_pending' ||
+          s.status === 'awaiting_payment'
+      ) ??
       history[0] ??
       null;
+
+    const hasUsedTrial = rawHistory.some((s) => s.is_trial || s.plan_id === 'trial');
+    const trialEligible =
+      db.monetizationConfig.rules.trial_enabled &&
+      (!db.monetizationConfig.rules.trial_eligible_new_providers_only || !hasUsedTrial);
+
     const payments = db.transactions
-      .filter((t) => t.purpose === 'provider_subscription' && t.customer_id === user.id)
+      .filter(
+        (t) =>
+          (t.purpose === 'provider_subscription' || t.purpose === 'featured_promotion') &&
+          (t.customer_id === user.id || (ap && t.artisan_id === ap.id))
+      )
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+    const activeServicesCount = ap
+      ? db.services.filter((s) => s.artisan_id === ap.id && s.is_active).length
+      : 0;
+    const customerEnquiries = ap
+      ? db.requests.filter((r) => r.artisan_id === ap.id).length
+      : 0;
+    const listingViews = ap ? (db.artisanMetrics[ap.id]?.listing_views ?? 0) : 0;
 
     return ok({
       current,
       history,
       plans: db.monetizationConfig.subscription_plans.filter((p) => p.active),
+      rules: db.monetizationConfig.rules,
+      trial_eligible: trialEligible,
       payments,
+      analytics: {
+        listing_views: listingViews,
+        customer_enquiries: customerEnquiries,
+        active_services_count: activeServicesCount,
+      },
     });
   }
 
@@ -2277,16 +2442,39 @@ export function handleMockApiRequest(
     const user = resolveUserFromAuth(authHeader);
     if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
 
-    const planId = String(body.plan_id ?? 'free') as ProviderSubscriptionTierId;
+    const ap = ensureArtisanProfile(user.id, user.first_name, user.last_name);
+    const planId = String(body.plan_id ?? 'basic') as ProviderSubscriptionTierId;
     const billingCycle = (String(body.billing_cycle ?? 'monthly') as BillingCycle) || 'monthly';
     const subscriberType = body.subscriber_type === 'business' ? 'business' : 'artisan';
     const method = (String(body.method ?? 'bank_transfer') as PaymentMethod) || 'bank_transfer';
+    const paymentChannel: 'online_gateway' | 'manual_transfer' =
+      method === 'bank_transfer' ? 'manual_transfer' : 'online_gateway';
 
     const plan = db.monetizationConfig.subscription_plans.find((p) => p.id === planId && p.active);
     if (!plan) return fail(400, 'BAD_REQUEST', 'Select an active subscription plan.');
 
-    const rawPrice =
-      billingCycle === 'annual' ? plan.annual_price_ngn : plan.monthly_price_ngn;
+    const existingSubs = db.providerSubscriptions.filter(
+      (s) => s.user_id === user.id || s.artisan_id === ap.id
+    );
+    const hasUsedTrial = existingSubs.some((s) => s.is_trial || s.plan_id === 'trial');
+    if (plan.is_trial) {
+      if (!db.monetizationConfig.rules.trial_enabled) {
+        return fail(403, 'TRIAL_DISABLED', 'New Provider Trial is currently disabled by administrator.');
+      }
+      if (db.monetizationConfig.rules.trial_eligible_new_providers_only && hasUsedTrial) {
+        return fail(
+          409,
+          'TRIAL_ALREADY_USED',
+          'Your account has already used its one-time New Provider Trial. Choose Basic (₦1,000/month) or Featured (₦3,000/month).'
+        );
+      }
+    }
+
+    const rawPrice = plan.is_trial
+      ? 0
+      : billingCycle === 'annual'
+        ? plan.annual_price_ngn
+        : plan.monthly_price_ngn;
 
     let discountNgn = 0;
     if (body.discount_code && rawPrice > 0) {
@@ -2304,77 +2492,96 @@ export function handleMockApiRequest(
     const finalPrice = Math.max(0, rawPrice - discountNgn);
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
-    const days = billingCycle === 'annual' ? 365 : 30;
-    const isFree = finalPrice === 0 || plan.id === 'free';
+    const days = plan.is_trial
+      ? db.monetizationConfig.rules.trial_duration_days || 30
+      : billingCycle === 'annual'
+        ? 365
+        : plan.duration_days || 30;
+    const isZeroCost = finalPrice === 0 || plan.is_trial;
 
-    const status: ProviderSubscriptionRecord['status'] = isFree
-      ? 'active'
-      : method === 'bank_transfer' && body.payment_reference
-        ? 'payment_verification_pending'
-        : 'awaiting_payment';
+    const status: ProviderSubscriptionRecord['status'] = plan.is_trial
+      ? 'trial_active'
+      : isZeroCost
+        ? 'active'
+        : method === 'bank_transfer' && body.payment_reference
+          ? 'payment_verification_pending'
+          : 'awaiting_payment';
 
+    const expiresIso = new Date(nowMs + days * 86_400_000).toISOString();
     const suffix = Date.now().toString().slice(-6);
     const ref = body.payment_reference ? String(body.payment_reference).trim() : `HNG-SUB-${suffix}`;
 
     const record: ProviderSubscriptionRecord = {
       id: `sub-${Date.now()}`,
       user_id: user.id,
-      subscriber_name: `${user.first_name} ${user.last_name}`.trim() || user.email,
+      artisan_id: ap.id,
+      subscriber_name: ap.business_name || `${user.first_name} ${user.last_name}`.trim() || user.email,
       subscriber_type: subscriberType,
       plan_id: plan.id,
       plan_name: plan.name,
       billing_cycle: billingCycle,
       price_ngn: finalPrice,
       status,
+      visibility_status: isZeroCost
+        ? plan.visibility_level === 'featured'
+          ? 'featured'
+          : 'standard'
+        : 'hidden_expired',
+      is_trial: plan.is_trial,
       started_at: nowIso,
-      renewal_date: isFree ? null : new Date(nowMs + days * 86_400_000).toISOString(),
+      expires_at: expiresIso,
+      renewal_date: expiresIso,
       cancelled_at: null,
-      auto_renew: !isFree,
-      payment_reference: isFree ? null : ref,
+      auto_renew: !plan.is_trial,
+      payment_reference: isZeroCost ? null : ref,
       is_demonstration: false,
     };
 
     db.providerSubscriptions.unshift(record);
 
-    if (!isFree) {
+    if (!isZeroCost) {
       db.transactions.unshift({
         id: `tx-sub-${Date.now()}`,
         reference: ref,
         invoice_number: `INV-SUB-${suffix}`,
         receipt_number: `RCP-SUB-${suffix}`,
         purpose: 'provider_subscription',
-        revenue_stream: 'provider_subscription',
+        revenue_stream: 'artisan_subscription',
         request_id: null,
-        request_title: `${plan.name} (${billingCycle})`,
+        request_title: `${plan.name} (${billingCycle}) — ${record.subscriber_name}`,
         customer_id: user.id,
         customer_name: record.subscriber_name,
-        artisan_id: null,
-        artisan_name: null,
+        artisan_id: ap.id,
+        artisan_name: ap.business_name ?? record.subscriber_name,
         category_label: plan.name,
+        package_id: plan.id,
+        duration_days: days,
         amount_ngn: finalPrice,
         platform_fee_ngn: finalPrice,
         gateway_charge_ngn: 0,
         refunded_amount_ngn: 0,
         discount_code: body.discount_code ? String(body.discount_code).toUpperCase() : null,
         discount_amount_ngn: discountNgn,
-        net_artisan_ngn: 0,
         method,
+        payment_channel: paymentChannel,
         gateway_label:
-          method === 'bank_transfer' ? 'Manual Bank Transfer' : 'Approved Payment Gateway',
+          method === 'bank_transfer'
+            ? 'Manual Bank Transfer'
+            : db.monetizationConfig.gateway.gateway_provider_label,
         status: status === 'payment_verification_pending' ? 'payment_verification_pending' : 'awaiting_payment',
         created_at: nowIso,
         paid_at: null,
         verified_at: null,
-        notes: 'Awaiting payment confirmation. Platform service commission still applies to completed jobs.',
+        notes: 'Artisan subscription invoice awaiting payment confirmation. All customer job fees settle directly.',
         is_demonstration: false,
       });
     }
 
     return ok(
       record,
-      isFree
-        ? 'Switched to the permanent Free Plan. Core browsing, requests, and quoting remain free.'
-        : `Subscription invoice created (${ref}). Plan activates once payment is confirmed.`,
+      plan.is_trial
+        ? `New Provider Trial activated for ${days} days! Your listings are now live in marketplace discovery.`
+        : `Subscription invoice created (${ref}). ${plan.name} visibility activates once payment is confirmed.`,
       201
     );
   }
@@ -2384,13 +2591,22 @@ export function handleMockApiRequest(
     if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
 
     const current = db.providerSubscriptions.find(
-      (s) => s.user_id === user.id && (s.status === 'active' || s.status === 'awaiting_payment')
+      (s) =>
+        s.user_id === user.id &&
+        (s.status === 'active' ||
+          s.status === 'trial_active' ||
+          s.status === 'expiring_soon' ||
+          s.status === 'awaiting_payment')
     );
-    if (!current) return fail(404, 'NOT_FOUND', 'No active paid subscription to cancel.');
+    if (!current) return fail(404, 'NOT_FOUND', 'No active subscription to cancel.');
     current.status = 'cancelled';
+    current.visibility_status = 'hidden_expired';
     current.auto_renew = false;
     current.cancelled_at = new Date().toISOString();
-    return ok(current, 'Subscription renewal cancelled. Your account retains free marketplace access.');
+    return ok(
+      current,
+      'Subscription cancelled. Your account, services, and history remain safely preserved for future renewal.'
+    );
   }
 
   // ── Featured Service & Artisan Promotions ────────────────────
@@ -2429,11 +2645,14 @@ export function handleMockApiRequest(
     );
     if (!pkg) return fail(400, 'BAD_REQUEST', 'Select a valid promotion package.');
 
-    if (pkg.requires_verified_artisan && ap.verification_status !== 'verified') {
+    if (
+      (pkg.requires_verified_artisan || db.monetizationConfig.rules.require_verified_for_featured) &&
+      ap.verification_status !== 'verified'
+    ) {
       return fail(
         403,
         'VERIFICATION_REQUIRED',
-        'Artisan ID verification is required before purchasing featured promotions.'
+        'Artisan ID verification is required before purchasing visibility promotions.'
       );
     }
 
@@ -2452,6 +2671,8 @@ export function handleMockApiRequest(
 
     const finalFee = Math.max(0, pkg.price_ngn - discountNgn);
     const method = (String(body.method ?? 'bank_transfer') as PaymentMethod) || 'bank_transfer';
+    const paymentChannel: 'online_gateway' | 'manual_transfer' =
+      method === 'bank_transfer' ? 'manual_transfer' : 'online_gateway';
     const suffix = Date.now().toString().slice(-6);
     const ref = body.payment_reference ? String(body.payment_reference).trim() : `HNG-PRO-${suffix}`;
     const nowIso = new Date().toISOString();
@@ -2496,7 +2717,7 @@ export function handleMockApiRequest(
       invoice_number: `INV-PRO-${suffix}`,
       receipt_number: `RCP-PRO-${suffix}`,
       purpose: 'featured_promotion',
-      revenue_stream: 'featured_promotion',
+      revenue_stream: 'artisan_promotion',
       request_id: null,
       request_title: `${pkg.name}${record.target_service_name ? ` — ${record.target_service_name}` : ''}`,
       customer_id: user.id,
@@ -2504,21 +2725,25 @@ export function handleMockApiRequest(
       artisan_id: ap.id,
       artisan_name: record.artisan_name,
       category_label: pkg.name,
+      package_id: pkg.id,
+      duration_days: pkg.duration_days,
       amount_ngn: finalFee,
       platform_fee_ngn: finalFee,
       gateway_charge_ngn: 0,
       refunded_amount_ngn: 0,
       discount_code: body.discount_code ? String(body.discount_code).toUpperCase() : null,
       discount_amount_ngn: discountNgn,
-      net_artisan_ngn: 0,
       method,
+      payment_channel: paymentChannel,
       gateway_label:
-        method === 'bank_transfer' ? 'Manual Bank Transfer' : 'Approved Payment Gateway',
+        method === 'bank_transfer'
+          ? 'Manual Bank Transfer'
+          : db.monetizationConfig.gateway.gateway_provider_label,
       status: promoStatus,
       created_at: nowIso,
       paid_at: null,
       verified_at: null,
-      notes: 'Promotion activates upon payment confirmation and admin verification.',
+      notes: 'Visibility boost activates upon payment confirmation and does not guarantee customer bookings.',
       is_demonstration: false,
     });
 
@@ -2527,6 +2752,266 @@ export function handleMockApiRequest(
       `Promotion request submitted (${ref}). Placement activates once payment is confirmed.`,
       201
     );
+  }
+
+  // ── Job Seeker Workspace & Candidate Discovery ───────────────
+  if (path === '/job-seeker/me') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+
+    const userProf = db.profiles.find((p) => p.user_id === user.id);
+    let jsProfile = db.jobSeekerProfiles.find((p) => p.user_id === user.id);
+
+    if (!jsProfile) {
+      jsProfile = {
+        id: `jsp-${user.id}`,
+        user_id: user.id,
+        full_name: `${user.first_name} ${user.last_name}`.trim() || 'Job Seeker',
+        headline: 'Skilled Trade & Local Employment Candidate',
+        trade_focus: 'General Trades & Technical Support',
+        skills: [],
+        experience_years: 1,
+        experience_level: 'Junior',
+        qualifications: '',
+        preferred_employment_types: ['Full-time'],
+        location: userProf?.city && userProf?.state ? `${userProf.city}, ${userProf.state}` : 'Jalingo, Taraba State',
+        lgas: ['Jalingo'],
+        bio: '',
+        contact_phone: userProf?.phone ?? '',
+        contact_email: user.email || null,
+        discoverable_to_employers: false,
+        availability: 'immediately',
+        visibility_tier: 'standard',
+        visibility_expires_at: null,
+        is_also_artisan: Boolean(userProf?.capabilities?.includes('offer_services')),
+        updated_at: new Date().toISOString(),
+        is_demonstration: false,
+      };
+      db.jobSeekerProfiles.unshift(jsProfile);
+    }
+
+    if (upperMethod === 'GET') {
+      const visibility_history = db.jobSeekerVisibilityRecords
+        .filter((v) => v.user_id === user.id)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+      const payments = db.transactions
+        .filter((t) => t.purpose === 'job_seeker_visibility' && t.customer_id === user.id)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+      return ok({
+        profile: jsProfile,
+        visibility_history,
+        packages: db.monetizationConfig.job_seeker_packages.filter((p) => p.active),
+        payments,
+      });
+    }
+
+    if (upperMethod === 'PATCH' || upperMethod === 'PUT') {
+      const editable: Array<keyof JobSeekerProfile> = [
+        'full_name',
+        'headline',
+        'trade_focus',
+        'skills',
+        'experience_years',
+        'experience_level',
+        'qualifications',
+        'preferred_employment_types',
+        'location',
+        'lgas',
+        'bio',
+        'contact_phone',
+        'contact_email',
+        'discoverable_to_employers',
+        'availability',
+      ];
+      for (const field of editable) {
+        if (field in body) {
+          (jsProfile as unknown as Record<string, unknown>)[field] = body[field];
+        }
+      }
+      jsProfile.updated_at = new Date().toISOString();
+      return ok(jsProfile, 'Job-seeker skills profile updated.');
+    }
+  }
+
+  if (path === '/job-seeker/visibility' && upperMethod === 'POST') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+
+    const pkgId = String(body.package_id ?? 'js_standard_free') as
+      | 'js_standard_free'
+      | 'js_featured_14'
+      | 'js_featured_30';
+    const pkg = db.monetizationConfig.job_seeker_packages.find((p) => p.id === pkgId && p.active);
+    if (!pkg) return fail(400, 'BAD_REQUEST', 'Select an active job-seeker visibility option.');
+
+    let jsProfile = db.jobSeekerProfiles.find((p) => p.user_id === user.id);
+    if (!jsProfile) {
+      const userProf = db.profiles.find((p) => p.user_id === user.id);
+      jsProfile = {
+        id: `jsp-${user.id}`,
+        user_id: user.id,
+        full_name: `${user.first_name} ${user.last_name}`.trim() || 'Job Seeker',
+        headline: 'Skilled Trade Candidate',
+        trade_focus: 'General Trades',
+        skills: [],
+        experience_years: 1,
+        experience_level: 'Junior',
+        qualifications: '',
+        preferred_employment_types: ['Full-time'],
+        location: userProf?.city && userProf?.state ? `${userProf.city}, ${userProf.state}` : 'Jalingo, Taraba State',
+        lgas: ['Jalingo'],
+        bio: '',
+        contact_phone: userProf?.phone ?? '',
+        contact_email: user.email || null,
+        discoverable_to_employers: true,
+        availability: 'immediately',
+        visibility_tier: 'standard',
+        visibility_expires_at: null,
+        updated_at: new Date().toISOString(),
+        is_demonstration: false,
+      };
+      db.jobSeekerProfiles.unshift(jsProfile);
+    }
+
+    let discountNgn = 0;
+    if (body.discount_code && pkg.price_ngn > 0) {
+      const check = applyPromoDiscount(
+        pkg.price_ngn,
+        String(body.discount_code),
+        'job_seeker_visibility',
+        db.monetizationConfig.discounts
+      );
+      if (!check.valid) return fail(400, 'INVALID_COUPON', check.message);
+      discountNgn = check.discountNgn;
+      if (check.matchedDiscount) check.matchedDiscount.used_count += 1;
+    }
+
+    const finalFee = Math.max(0, pkg.price_ngn - discountNgn);
+    const method = (String(body.method ?? 'bank_transfer') as PaymentMethod) || 'bank_transfer';
+    const paymentChannel: 'online_gateway' | 'manual_transfer' =
+      method === 'bank_transfer' ? 'manual_transfer' : 'online_gateway';
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const suffix = nowMs.toString().slice(-6);
+    const ref = body.payment_reference ? String(body.payment_reference).trim() : `HNG-JS-${suffix}`;
+    const isFree = finalFee === 0;
+
+    const status: JobSeekerVisibilityRecord['status'] = isFree
+      ? 'active'
+      : method === 'bank_transfer' && body.payment_reference
+        ? 'payment_verification_pending'
+        : 'awaiting_payment';
+
+    const expiresIso = new Date(nowMs + pkg.duration_days * 86_400_000).toISOString();
+
+    const record: JobSeekerVisibilityRecord = {
+      id: `jsv-${nowMs}`,
+      user_id: user.id,
+      seeker_name: jsProfile.full_name,
+      package_id: pkg.id,
+      package_name: pkg.name,
+      fee_ngn: finalFee,
+      duration_days: pkg.duration_days,
+      status,
+      payment_reference: isFree ? null : ref,
+      starts_at: isFree ? nowIso : null,
+      expires_at: isFree ? expiresIso : null,
+      created_at: nowIso,
+      is_demonstration: false,
+    };
+
+    db.jobSeekerVisibilityRecords.unshift(record);
+
+    if (isFree) {
+      jsProfile.visibility_tier = pkg.visibility_level;
+      jsProfile.visibility_expires_at = expiresIso;
+      jsProfile.discoverable_to_employers = true;
+      jsProfile.updated_at = nowIso;
+    } else {
+      db.transactions.unshift({
+        id: `tx-js-${nowMs}`,
+        reference: ref,
+        invoice_number: `INV-JS-${suffix}`,
+        receipt_number: `RCP-JS-${suffix}`,
+        purpose: 'job_seeker_visibility',
+        revenue_stream: 'job_seeker_visibility',
+        request_id: null,
+        request_title: `${pkg.name} — ${jsProfile.full_name}`,
+        customer_id: user.id,
+        customer_name: jsProfile.full_name,
+        artisan_id: null,
+        artisan_name: null,
+        category_label: pkg.name,
+        package_id: pkg.id,
+        duration_days: pkg.duration_days,
+        amount_ngn: finalFee,
+        platform_fee_ngn: finalFee,
+        gateway_charge_ngn: 0,
+        refunded_amount_ngn: 0,
+        discount_code: body.discount_code ? String(body.discount_code).toUpperCase() : null,
+        discount_amount_ngn: discountNgn,
+        method,
+        payment_channel: paymentChannel,
+        gateway_label:
+          method === 'bank_transfer'
+            ? 'Manual Bank Transfer'
+            : db.monetizationConfig.gateway.gateway_provider_label,
+        status: status === 'payment_verification_pending' ? 'payment_verification_pending' : 'awaiting_payment',
+        created_at: nowIso,
+        paid_at: null,
+        verified_at: null,
+        notes: 'Optional job-seeker visibility boost awaiting payment confirmation.',
+        is_demonstration: false,
+      });
+    }
+
+    return ok(
+      record,
+      isFree
+        ? 'Standard job-seeker discoverability enabled.'
+        : `Job-seeker visibility invoice (${ref}) created. Featured placement activates after payment confirmation.`,
+      201
+    );
+  }
+
+  if (path === '/employer/candidates' && upperMethod === 'GET') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+
+    const search = (params.get('search') ?? '').trim().toLowerCase();
+    const trade = (params.get('trade') ?? '').trim().toLowerCase();
+    const lga = (params.get('lga') ?? '').trim().toLowerCase();
+
+    let list = db.jobSeekerProfiles.filter((c) => c.discoverable_to_employers);
+
+    if (trade) {
+      list = list.filter((c) => c.trade_focus.toLowerCase().includes(trade));
+    }
+    if (lga) {
+      list = list.filter(
+        (c) =>
+          c.location.toLowerCase().includes(lga) ||
+          c.lgas.some((item) => item.toLowerCase().includes(lga))
+      );
+    }
+    if (search) {
+      list = list.filter(
+        (c) =>
+          c.full_name.toLowerCase().includes(search) ||
+          c.headline.toLowerCase().includes(search) ||
+          c.trade_focus.toLowerCase().includes(search) ||
+          c.skills.some((sk) => sk.toLowerCase().includes(search))
+      );
+    }
+
+    list = [...list].sort((a, b) => {
+      const aFeat = a.visibility_tier === 'featured' ? 1 : 0;
+      const bFeat = b.visibility_tier === 'featured' ? 1 : 0;
+      return bFeat - aFeat || b.updated_at.localeCompare(a.updated_at);
+    });
+
+    return ok(list);
   }
 
   // ── Employer Job Vacancies & Publication Packages ────────────
@@ -2585,6 +3070,8 @@ export function handleMockApiRequest(
     const ref = body.payment_reference ? String(body.payment_reference).trim() : `HNG-JOB-${suffix}`;
     const invoiceNumber = `INV-JOB-${suffix}`;
     const method = (String(body.method ?? 'bank_transfer') as PaymentMethod) || 'bank_transfer';
+    const paymentChannel: 'online_gateway' | 'manual_transfer' =
+      method === 'bank_transfer' ? 'manual_transfer' : 'online_gateway';
 
     const payStatus: JobPublicationRequest['payment_status'] =
       finalFee === 0
@@ -2618,8 +3105,10 @@ export function handleMockApiRequest(
       package_name: pkg.name,
       fee_ngn: finalFee,
       is_featured: pkg.is_featured,
+      content_approved: false,
       invoice_number: invoiceNumber,
       payment_reference: finalFee === 0 ? null : ref,
+      payment_method: method,
       payment_status: payStatus,
       status: 'pending',
       admin_notes: null,
@@ -2636,7 +3125,7 @@ export function handleMockApiRequest(
         invoice_number: invoiceNumber,
         receipt_number: `RCP-JOB-${suffix}`,
         purpose,
-        revenue_stream: 'job_publication',
+        revenue_stream: mapPurposeToRevenueStream(purpose),
         request_id: null,
         request_title: `${pkg.name} — ${title}`,
         customer_id: user.id,
@@ -2644,21 +3133,25 @@ export function handleMockApiRequest(
         artisan_id: null,
         artisan_name: null,
         category_label: pkg.name,
+        package_id: pkg.id,
+        duration_days: pkg.duration_days,
         amount_ngn: finalFee,
         platform_fee_ngn: finalFee,
         gateway_charge_ngn: 0,
         refunded_amount_ngn: 0,
         discount_code: body.discount_code ? String(body.discount_code).toUpperCase() : null,
         discount_amount_ngn: discountNgn,
-        net_artisan_ngn: 0,
         method,
+        payment_channel: paymentChannel,
         gateway_label:
-          method === 'bank_transfer' ? 'Manual Bank Transfer' : 'Approved Payment Gateway',
+          method === 'bank_transfer'
+            ? 'Manual Bank Transfer'
+            : db.monetizationConfig.gateway.gateway_provider_label,
         status: payStatus === 'payment_verification_pending' ? 'payment_verification_pending' : 'awaiting_payment',
         created_at: nowIso,
         paid_at: null,
         verified_at: null,
-        notes: 'Employer vacancy awaits admin review & payment confirmation before going live.',
+        notes: 'Employer vacancy awaits BOTH payment confirmation AND admin content review before going live.',
         is_demonstration: false,
       };
       db.transactions.unshift(createdTx);
@@ -2668,7 +3161,7 @@ export function handleMockApiRequest(
       { request: newReq, transaction: createdTx },
       finalFee === 0
         ? 'Vacancy submitted under Basic Community Allowance for administrator review.'
-        : `Vacancy & invoice ${invoiceNumber} submitted. Publication unlocks after admin approval and payment confirmation.`,
+        : `Vacancy & invoice ${invoiceNumber} submitted. Publication unlocks after BOTH payment confirmation and admin review.`,
       201
     );
   }
@@ -2690,22 +3183,33 @@ export function handleMockApiRequest(
     const nowMs = Date.now();
     const suffix = nowMs.toString().slice(-6);
     const ref = body.payment_reference ? String(body.payment_reference).trim() : `HNG-JOB-${suffix}`;
+    const method = (String(body.method ?? 'bank_transfer') as PaymentMethod) || 'bank_transfer';
+    const paymentChannel: 'online_gateway' | 'manual_transfer' =
+      method === 'bank_transfer' ? 'manual_transfer' : 'online_gateway';
+
     reqItem.package_id = pkg.id;
     reqItem.package_name = pkg.name;
     reqItem.fee_ngn = pkg.price_ngn;
     reqItem.is_featured = pkg.is_featured;
     reqItem.expires_at = new Date(nowMs + pkg.duration_days * 86_400_000).toISOString();
     reqItem.payment_reference = pkg.price_ngn > 0 ? ref : null;
-    reqItem.payment_status = pkg.price_ngn === 0 ? 'waived' : 'payment_verification_pending';
+    reqItem.payment_method = method;
+    reqItem.payment_status =
+      pkg.price_ngn === 0
+        ? 'waived'
+        : method === 'bank_transfer' && body.payment_reference
+          ? 'payment_verification_pending'
+          : 'awaiting_payment';
 
     if (pkg.price_ngn > 0) {
+      const purpose: PaymentPurpose = pkg.is_featured ? 'featured_job' : 'job_publication';
       db.transactions.unshift({
         id: `tx-ren-${nowMs}`,
         reference: ref,
         invoice_number: `INV-JOB-${suffix}`,
         receipt_number: `RCP-JOB-${suffix}`,
-        purpose: pkg.is_featured ? 'featured_job' : 'job_publication',
-        revenue_stream: 'job_publication',
+        purpose,
+        revenue_stream: mapPurposeToRevenueStream(purpose),
         request_id: null,
         request_title: `${pkg.name} Renewal — ${reqItem.title}`,
         customer_id: user.id,
@@ -2713,18 +3217,23 @@ export function handleMockApiRequest(
         artisan_id: null,
         artisan_name: null,
         category_label: pkg.name,
+        package_id: pkg.id,
+        duration_days: pkg.duration_days,
         amount_ngn: pkg.price_ngn,
         platform_fee_ngn: pkg.price_ngn,
         gateway_charge_ngn: 0,
         refunded_amount_ngn: 0,
-        net_artisan_ngn: 0,
-        method: (body.method as PaymentMethod) || 'bank_transfer',
-        gateway_label: 'Manual Bank Transfer',
-        status: 'payment_verification_pending',
+        method,
+        payment_channel: paymentChannel,
+        gateway_label:
+          method === 'bank_transfer'
+            ? 'Manual Bank Transfer'
+            : db.monetizationConfig.gateway.gateway_provider_label,
+        status: reqItem.payment_status === 'payment_verification_pending' ? 'payment_verification_pending' : 'awaiting_payment',
         created_at: new Date(nowMs).toISOString(),
         paid_at: null,
         verified_at: null,
-        notes: 'Renewal/upgrade submitted for admin payment confirmation.',
+        notes: 'Renewal/upgrade submitted for payment confirmation.',
         is_demonstration: false,
       });
     }
@@ -2732,7 +3241,7 @@ export function handleMockApiRequest(
     return ok(reqItem, `Updated vacancy package to ${pkg.name}.`);
   }
 
-  // ── Admin Revenue Centre & Payment Moderation ────────────────
+  // ── Admin Revenue Centre, Subscriptions & Payment Moderation ─
   if (path === '/admin/revenue' && upperMethod === 'GET') {
     const user = resolveUserFromAuth(authHeader);
     if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
@@ -2742,11 +3251,111 @@ export function handleMockApiRequest(
       b.created_at.localeCompare(a.created_at)
     );
     const summary = computeRevenueSummary(sorted);
+    const warningDays = db.monetizationConfig.rules.pre_expiry_warning_days ?? 5;
+    let active = 0;
+    let trial = 0;
+    let expiring_soon = 0;
+    let expired = 0;
+    for (const s of db.providerSubscriptions) {
+      const st = resolveArtisanSubscriptionState(s, warningDays).subscriptionStatus;
+      if (st === 'active') active += 1;
+      else if (st === 'trial_active') trial += 1;
+      else if (st === 'expiring_soon') expiring_soon += 1;
+      else if (st === 'expired' || st === 'cancelled') expired += 1;
+    }
+
     return ok({
       transactions: sorted,
       summary,
       config: db.monetizationConfig,
+      subscription_stats: {
+        total: db.providerSubscriptions.length,
+        active,
+        trial,
+        expiring_soon,
+        expired,
+      },
     });
+  }
+
+  if (path === '/admin/subscriptions' && upperMethod === 'GET') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    if (user.role !== 'admin') return fail(403, 'FORBIDDEN', 'Admin access required');
+
+    const warningDays = db.monetizationConfig.rules.pre_expiry_warning_days ?? 5;
+    const subscriptions = db.providerSubscriptions
+      .map((s) => {
+        const st = resolveArtisanSubscriptionState(s, warningDays);
+        return {
+          ...s,
+          status: st.subscriptionStatus,
+          visibility_status: st.visibilityStatus,
+        };
+      })
+      .sort((a, b) => b.started_at.localeCompare(a.started_at));
+
+    return ok({
+      subscriptions,
+      rules: db.monetizationConfig.rules,
+    });
+  }
+
+  if (path.startsWith('/admin/subscriptions/') && upperMethod === 'PATCH') {
+    const user = resolveUserFromAuth(authHeader);
+    if (!user) return fail(401, 'UNAUTHORIZED', 'Authentication required');
+    if (user.role !== 'admin') return fail(403, 'FORBIDDEN', 'Admin access required');
+
+    const id = decodeURIComponent(path.slice('/admin/subscriptions/'.length));
+    const sub = db.providerSubscriptions.find((s) => s.id === id);
+    if (!sub) return fail(404, 'NOT_FOUND', 'Subscription record not found.');
+
+    const action = String(body.action ?? '');
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+
+    if (action === 'activate') {
+      sub.status = sub.is_trial ? 'trial_active' : 'active';
+      sub.visibility_status = sub.plan_id === 'featured' ? 'featured' : 'standard';
+      if (Date.parse(sub.expires_at) <= nowMs) {
+        sub.expires_at = new Date(nowMs + 30 * 86_400_000).toISOString();
+        sub.renewal_date = sub.expires_at;
+      }
+    } else if (action === 'extend_30') {
+      const baseMs = Math.max(nowMs, Date.parse(sub.expires_at) || nowMs);
+      sub.expires_at = new Date(baseMs + 30 * 86_400_000).toISOString();
+      sub.renewal_date = sub.expires_at;
+      sub.status = sub.is_trial ? 'trial_active' : 'active';
+      sub.visibility_status = sub.plan_id === 'featured' ? 'featured' : 'standard';
+    } else if (action === 'expire') {
+      sub.status = 'expired';
+      sub.visibility_status = 'hidden_expired';
+      sub.expires_at = nowIso;
+    } else if (action === 'set_plan' && body.plan_id) {
+      const targetPlan = db.monetizationConfig.subscription_plans.find(
+        (p) => p.id === String(body.plan_id)
+      );
+      if (!targetPlan) return fail(400, 'BAD_REQUEST', 'Invalid plan ID');
+      sub.plan_id = targetPlan.id;
+      sub.plan_name = targetPlan.name;
+      sub.is_trial = targetPlan.is_trial;
+      sub.price_ngn = targetPlan.monthly_price_ngn;
+      sub.status = targetPlan.is_trial ? 'trial_active' : 'active';
+      sub.visibility_status = targetPlan.visibility_level === 'featured' ? 'featured' : 'standard';
+    } else {
+      return fail(400, 'BAD_REQUEST', 'Unsupported subscription moderation action.');
+    }
+
+    pushAuditLog(db, user, {
+      category: 'subscriptions',
+      action: `Subscription ${action} — ${sub.subscriber_name}`,
+      target_type: 'provider_subscription',
+      target_id: sub.id,
+      target_label: `${sub.subscriber_name} (${sub.plan_name})`,
+      details: `Subscription status: ${sub.status} · Visibility: ${sub.visibility_status}`,
+    });
+
+    return ok(sub, `Updated ${sub.subscriber_name} subscription.`);
   }
 
   if (path.startsWith('/admin/payments/') && upperMethod === 'PATCH') {
@@ -2770,15 +3379,19 @@ export function handleMockApiRequest(
       if (!tx.gateway_charge_ngn) {
         tx.gateway_charge_ngn =
           tx.method === 'bank_transfer'
-            ? 150
-            : Math.round((tx.amount_ngn * db.monetizationConfig.commission.gateway_fee_percent) / 100) +
-              db.monetizationConfig.commission.gateway_fixed_fee_ngn;
+            ? 0
+            : Math.round((tx.amount_ngn * db.monetizationConfig.gateway.gateway_fee_percent) / 100) +
+              db.monetizationConfig.gateway.gateway_fixed_fee_ngn;
       }
-      // Activate linked subscription or featured promotion if applicable
+
       const linkedSub = db.providerSubscriptions.find(
         (s) => s.payment_reference && s.payment_reference === tx.reference
       );
-      if (linkedSub) linkedSub.status = 'active';
+      if (linkedSub) {
+        linkedSub.status = linkedSub.is_trial ? 'trial_active' : 'active';
+        linkedSub.visibility_status = linkedSub.plan_id === 'featured' ? 'featured' : 'standard';
+      }
+
       const linkedPromo = db.featuredPromotions.find(
         (p) => p.payment_reference && p.payment_reference === tx.reference
       );
@@ -2789,6 +3402,41 @@ export function handleMockApiRequest(
         linkedPromo.expires_at = new Date(
           Date.now() + linkedPromo.duration_days * 86_400_000
         ).toISOString();
+      }
+
+      const linkedJs = db.jobSeekerVisibilityRecords.find(
+        (v) => v.payment_reference && v.payment_reference === tx.reference
+      );
+      if (linkedJs) {
+        linkedJs.status = 'active';
+        linkedJs.starts_at = nowIso;
+        linkedJs.expires_at = new Date(Date.now() + linkedJs.duration_days * 86_400_000).toISOString();
+        const jsProf = db.jobSeekerProfiles.find((p) => p.user_id === linkedJs.user_id);
+        if (jsProf) {
+          jsProf.visibility_tier = 'featured';
+          jsProf.visibility_expires_at = linkedJs.expires_at;
+          jsProf.discoverable_to_employers = true;
+        }
+      }
+
+      const linkedJobReq = db.jobPublicationRequests.find(
+        (r) => r.payment_reference && r.payment_reference === tx.reference
+      );
+      if (linkedJobReq) {
+        linkedJobReq.payment_status = 'confirmed';
+        if (!linkedJobReq.content_approved) {
+          linkedJobReq.status = 'paid_pending_review';
+        }
+      }
+
+      const linkedAd = db.advertisements.find(
+        (a) => a.payment_reference && a.payment_reference === tx.reference
+      );
+      if (linkedAd) {
+        linkedAd.payment_status = 'confirmed';
+        if (!linkedAd.content_approved) {
+          linkedAd.status = 'paid_pending_review';
+        }
       }
     } else if (nextStatus === 'refunded') {
       tx.refunded_amount_ngn = tx.amount_ngn;
@@ -2827,7 +3475,25 @@ export function handleMockApiRequest(
       : null;
     const nowIso = new Date().toISOString();
 
+    if (action === 'confirm_payment') {
+      reqItem.payment_status = 'confirmed';
+      if (!reqItem.content_approved) {
+        reqItem.status = 'paid_pending_review';
+      }
+      if (notes) reqItem.admin_notes = notes;
+      if (reqItem.payment_reference) {
+        const linkedTx = db.transactions.find((t) => t.reference === reqItem.payment_reference);
+        if (linkedTx && linkedTx.status !== 'paid') {
+          linkedTx.status = 'paid';
+          linkedTx.paid_at = linkedTx.paid_at ?? nowIso;
+          linkedTx.verified_at = nowIso;
+        }
+      }
+      return ok(reqItem, `Payment confirmed for "${reqItem.title}".`);
+    }
+
     if (action === 'approve') {
+      reqItem.content_approved = true;
       reqItem.status = 'approved';
       if (reqItem.payment_status !== 'waived') {
         reqItem.payment_status = 'confirmed';

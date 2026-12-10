@@ -15,5 +15,5 @@ export { default as ContactFormClient } from './ContactFormClient';
 export { default as JobsDiscoveryClient } from './JobsDiscoveryClient';
 export { default as ReportListingButton } from './ReportListingButton';
 export { default as SaveJobButton } from './SaveJobButton';
-
+export { default as SaveArtisanButton } from './SaveArtisanButton';
 

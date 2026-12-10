@@ -124,15 +124,20 @@ export default function AdminPaymentsPage() {
           ? Math.max(0, Number(partialRefundNgn) || Math.round(selected.amount_ngn * 0.25))
           : undefined;
 
-      const updated = await moderateAdminPaymentTransaction(token, selected.id, {
-        status: nextStatus,
-        refunded_amount_ngn: refundedAmount,
-        notes: verificationNotes.trim() || undefined,
-      });
+      const { transaction: updated, message } = await moderateAdminPaymentTransaction(
+        token,
+        selected.id,
+        {
+          status: nextStatus,
+          refunded_amount_ngn: refundedAmount,
+          notes: verificationNotes.trim() || undefined,
+        }
+      );
 
       setTransactions((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
       setNotice(
-        `Transaction ${updated.reference} updated to ${updated.status.replace(/_/g, ' ')} and logged to audit trail.`
+        message ||
+          `Transaction ${updated.reference} updated to ${updated.status.replace(/_/g, ' ')} and logged to audit trail.`
       );
       setConfirmAction(null);
       setSelected(null);
@@ -179,13 +184,13 @@ export default function AdminPaymentsPage() {
     },
     {
       key: 'amount',
-      header: 'Gross / Platform Fee',
+      header: 'Platform Billing',
       align: 'right',
       cell: (t) => (
         <div className="text-right tabular-nums">
           <p className="text-sm font-bold text-ink">{formatNgn(t.amount_ngn)}</p>
-          <p className="text-[11px] text-brand">
-            Fee: {formatNgn(t.platform_fee_ngn)}
+          <p className="text-[11px] text-ink-muted">
+            {t.payment_channel === 'online_gateway' ? 'Online Gateway' : 'Manual Transfer'}
           </p>
         </div>
       ),
@@ -247,7 +252,7 @@ export default function AdminPaymentsPage() {
             <StatCard
               label="Total Transactions"
               value={transactions.length}
-              helper="Across all 5 revenue streams"
+              helper="Across all 6 platform streams"
               icon={<ReceiptIcon size={20} />}
             />
           </div>
@@ -299,10 +304,9 @@ export default function AdminPaymentsPage() {
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-ink-muted">Platform Fee / Commission</span>
+                    <span className="text-ink-muted">Platform Fee</span>
                     <span className="font-semibold text-brand tabular-nums">
                       {formatNgn(selected.platform_fee_ngn)}
-                      {selected.commission_rate_percent ? ` (${selected.commission_rate_percent}%)` : ''}
                     </span>
                   </div>
                   {(selected.refunded_amount_ngn ?? 0) > 0 && (

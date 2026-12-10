@@ -63,8 +63,8 @@ function getArtisanNegotiationBadge(r: PopulatedServiceRequest): MarketplaceStat
   if (r.status === 'rejected') return 'rejected';
   if (r.status === 'completed') return 'completed';
   if (r.status === 'in_progress') return 'in_progress';
-  if (r.final_agreement?.locked && r.final_agreement.payment_handoff_status === 'ready_for_payment') {
-    return 'ready_for_payment';
+  if (r.final_agreement?.locked && r.final_agreement.settlement_status === 'direct_settlement') {
+    return 'direct_settlement';
   }
   return r.negotiation_status ?? r.status;
 }

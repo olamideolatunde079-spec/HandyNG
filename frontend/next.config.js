@@ -10,7 +10,7 @@ const nextConfig = {
     '127.0.0.1',
   ],
   experimental: {
-    reactDebugChannel: false,
+    ...(process.env.NODE_ENV === 'development' ? { allowDevelopmentBuild: true } : {}),
   },
   images: {
     unoptimized: true,

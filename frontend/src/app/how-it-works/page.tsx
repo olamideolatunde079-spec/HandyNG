@@ -24,37 +24,37 @@ const CUSTOMER_JOURNEY = [
   {
     step: '01',
     icon: SearchIcon,
-    title: 'Browse Services or Search by Location',
+    title: 'Sign In & Search by Service or Location',
     description:
-      'Start by picking a trade category or searching by keyword and location—whether in Jalingo, Taraba State, or another Nigerian city.',
+      'Create one free account and filter verified tradespeople across Jalingo, Wukari, Bali, or your Nigerian city.',
   },
   {
     step: '02',
     icon: ShieldCheckIcon,
-    title: 'Review Profiles & Verification Status',
+    title: 'Compare Profiles & Verification Status',
     description:
-      'Compare artisan bios, listed services, pricing types, coverage areas, customer reviews, and whether their identity verification has been approved.',
+      'Review artisan bios, listed services, pricing types, coverage areas, customer reviews, and admin-approved Verified badges.',
   },
   {
     step: '03',
     icon: ClipboardIcon,
-    title: 'Send a Structured Service Request',
+    title: 'Submit an Inquiry & Negotiate Terms',
     description:
-      'Sign in with your customer account and submit your job title, description, address, and preferred date directly to the artisan you choose.',
+      'Describe your job, exchange structured quotes with the provider inside HandyNG, and agree on the final scope and fee.',
   },
   {
     step: '04',
     icon: CheckCircleIcon,
-    title: 'Track Acceptance & Completion',
+    title: 'Settle Directly Outside HandyNG',
     description:
-      'Follow request updates in your dashboard as the artisan reviews, accepts, works on, and completes the job.',
+      'HandyNG never holds escrow or charges job commissions—arrange and settle payment directly with your artisan on agreed terms.',
   },
   {
     step: '05',
     icon: StarIcon,
-    title: 'Rate & Review the Completed Job',
+    title: 'Rate & Review Completed Work',
     description:
-      'Once the job is marked completed, leave an honest rating and comment to help neighbours make informed choices.',
+      'Once the job is finished, leave honest feedback so neighbours across Taraba can hire with confidence.',
   },
 ];
 
@@ -62,37 +62,37 @@ const ARTISAN_JOURNEY = [
   {
     step: '01',
     icon: BriefcaseIcon,
-    title: 'Create an Artisan Account',
+    title: 'Enable Offer Services on Your Account',
     description:
-      'Register with your name, email, and artisan role, and select your city and state of operation.',
+      'Use your single HandyNG account to activate your Artisan Studio alongside finding services or exploring work.',
   },
   {
     step: '02',
     icon: MapPinIcon,
-    title: 'Set Your Profile & Service Areas',
+    title: 'Activate Your 1-Month Free Trial',
     description:
-      'Add your business name, bio, years of experience, and the neighbourhoods or towns you cover.',
+      'Eligible new providers get 1 month free to list services and appear in discovery, then continue on Basic (₦1,000/mo) or Featured (₦3,000/mo).',
   },
   {
     step: '03',
     icon: ShieldCheckIcon,
     title: 'Complete Identity Verification',
     description:
-      'Submit your verification documents from your artisan dashboard for admin review. Approved artisans receive the Verified badge.',
+      'Submit identity documents for admin review to earn the Verified Artisan badge and build customer confidence.',
   },
   {
     step: '04',
     icon: WrenchIcon,
-    title: 'Publish Your Services & Pricing',
+    title: 'List Services & Optional Promotions',
     description:
-      'List the services you offer under HandyNG categories with clear pricing models: fixed, starting from, negotiable, or after inspection.',
+      'Publish services with fixed, starting-from, or negotiable rates, and optionally boost visibility with a Promoted tag.',
   },
   {
     step: '05',
     icon: CheckCircleIcon,
-    title: 'Respond to Requests & Earn Reviews',
+    title: 'Keep 100% of Every Customer Payment',
     description:
-      'Accept or decline incoming requests in your artisan dashboard, update job progress, and build a verified track record.',
+      'Negotiate transparently with customers and receive 100% of your job fees directly—no commission deductions.',
   },
 ];
 
@@ -107,8 +107,8 @@ export default function HowItWorksPage() {
               How HandyNG Works
             </h1>
             <p className="mt-3 text-base text-ink-secondary leading-relaxed">
-              HandyNG connects customers with local artisans through clear profiles, structured
-              service requests, and transparent verification statuses.
+              HandyNG connects customers with local artisans, job seekers with employers, and shops
+              with buyers through clear profiles, structured inquiries, and direct settlement.
             </p>
           </div>
         </div>
@@ -123,7 +123,7 @@ export default function HowItWorksPage() {
               <div>
                 <h2 className="text-2xl font-bold text-ink">For Customers</h2>
                 <p className="mt-1 text-sm text-ink-secondary">
-                  Five clear steps from finding a trade specialist to leaving a verified review.
+                  Five straightforward steps from finding a specialist to settling directly and leaving a review.
                 </p>
               </div>
               <Link
@@ -160,9 +160,9 @@ export default function HowItWorksPage() {
           <div className="border-t border-line pt-12">
             <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <h2 className="text-2xl font-bold text-ink">For Artisans</h2>
+                <h2 className="text-2xl font-bold text-ink">For Artisans &amp; Service Providers</h2>
                 <p className="mt-1 text-sm text-ink-secondary">
-                  How skilled technicians and craftspeople join HandyNG and receive customer jobs.
+                  Keep 100% of your service fees with simple monthly subscriptions starting at ₦1,000/month after your 1-month trial.
                 </p>
               </div>
               <Link
@@ -204,13 +204,13 @@ export default function HowItWorksPage() {
             <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
               <div className="max-w-2xl">
                 <h2 className="text-lg font-semibold text-ink">
-                  What &ldquo;Verified Artisan&rdquo; Means on HandyNG
+                  Direct Settlement &amp; Verified Providers
                 </h2>
                 <p className="mt-2 text-sm text-ink-secondary leading-relaxed">
-                  Artisans who display the Verified badge have submitted identity verification
-                  documents reviewed by a HandyNG administrator. Always confirm the exact scope of
-                  work, materials, and agreed price directly with your artisan before the job
-                  begins.
+                  Artisans with the Verified badge have submitted identity documents reviewed by a
+                  HandyNG administrator. HandyNG does not hold customer job payments or take job
+                  commissions—always confirm scope, materials, and direct payment terms with your
+                  provider before work begins.
                 </p>
               </div>
               <div className="flex flex-wrap gap-3 shrink-0">

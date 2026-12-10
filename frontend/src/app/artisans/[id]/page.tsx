@@ -5,16 +5,24 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { fetchArtisanProfile, ArtisanFullProfile } from '@/services/artisans';
 import MarketplaceProtectedGuard from '@/components/auth/MarketplaceProtectedGuard';
-import { Badge, Card, ImagePlaceholder, LoadingState, StatusBadge } from '@/components/ui';
+import {
+  Alert,
+  Badge,
+  Card,
+  EmptyState,
+  LoadingState,
+  StatusBadge,
+} from '@/components/ui';
+import SaveArtisanButton from '@/components/discovery/SaveArtisanButton';
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
   BriefcaseIcon,
   CheckCircleIcon,
   MapPinIcon,
+  PhoneIcon,
   ShieldCheckIcon,
   StarIcon,
-  WrenchIcon,
 } from '@/components/ui/Icons';
 import { getInitials } from '@/lib/categoryMedia';
 
@@ -57,7 +65,7 @@ export default function ArtisanProfilePage({
     );
   }
 
-  const { artisan, profile, services, service_areas, portfolio, reviews } = data;
+  const { artisan, profile, services, service_areas, reviews } = data;
   const fullName = `${profile.first_name ?? ''} ${profile.last_name ?? ''}`.trim();
   const displayName = artisan.business_name?.trim() || fullName || 'HandyNG Artisan';
   const showPersonalSubtitle =
@@ -67,19 +75,49 @@ export default function ArtisanProfilePage({
 
   const location = [profile.city, profile.state].filter(Boolean).join(', ');
   const isVerified = artisan.verification_status === 'verified';
+  const isHiddenExpired = artisan.visibility_status === 'hidden_expired';
+  const isFeatured = artisan.is_featured_plan || artisan.visibility_status === 'featured';
   const initials = getInitials(displayName);
+
+  if (isHiddenExpired) {
+    return (
+      <MarketplaceProtectedGuard
+        title={displayName}
+        subtitle="Provider listing unavailable"
+      >
+        <div className="space-y-6">
+          <Link
+            href="/artisans"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-brand transition-colors"
+          >
+            <ArrowLeftIcon size={14} />
+            <span>Back to Artisans Directory</span>
+          </Link>
+          <EmptyState
+            title="Provider Listing Currently Inactive"
+            description="This service provider's subscription has expired, so their services are temporarily hidden from customer discovery. Browse other active providers in the directory."
+            actionLabel="Browse Active Artisans"
+            actionHref="/artisans"
+          />
+        </div>
+      </MarketplaceProtectedGuard>
+    );
+  }
 
   return (
     <MarketplaceProtectedGuard
       title={displayName}
-      subtitle={location || 'Verified Artisan'}
+      subtitle={location || 'Service Provider'}
       headerActions={
-        <Link
-          href={`/requests/new?artisan_id=${encodeURIComponent(id)}`}
-          className="inline-flex min-h-[36px] items-center justify-center rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors whitespace-nowrap"
-        >
-          Request Service
-        </Link>
+        <div className="flex items-center gap-2">
+          <SaveArtisanButton artisanId={id} artisanName={displayName} />
+          <Link
+            href={`/requests/new?artisan_id=${encodeURIComponent(id)}`}
+            className="inline-flex min-h-[36px] items-center justify-center rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors whitespace-nowrap"
+          >
+            Request Service
+          </Link>
+        </div>
       }
     >
       <div className="space-y-6">
@@ -92,6 +130,14 @@ export default function ArtisanProfilePage({
             <span>Back to Artisans Directory</span>
           </Link>
         </div>
+
+        <Alert variant="info">
+          <p className="text-xs sm:text-sm">
+            <strong>Direct Customer–Provider Settlement:</strong> Send a service inquiry to agree
+            on scope and price with {displayName}. Payments are settled directly between you and
+            the provider outside HandyNG—no middleman fees.
+          </p>
+        </Alert>
 
         <Card padding="lg">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
@@ -111,6 +157,11 @@ export default function ArtisanProfilePage({
                   </Badge>
                 ) : (
                   <StatusBadge status={artisan.verification_status} />
+                )}
+                {isFeatured && (
+                  <Badge variant="featured" size="md">
+                    Featured Provider
+                  </Badge>
                 )}
               </div>
 
@@ -141,6 +192,12 @@ export default function ArtisanProfilePage({
                   <span className="inline-flex items-center gap-1.5">
                     <MapPinIcon size={15} className="text-brand" />
                     <span>{location}</span>
+                  </span>
+                )}
+                {profile.phone && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <PhoneIcon size={15} className="text-brand" />
+                    <span>{profile.phone}</span>
                   </span>
                 )}
                 {artisan.years_experience != null && artisan.years_experience > 0 && (
@@ -186,7 +243,7 @@ export default function ArtisanProfilePage({
                     <p className="text-xs text-ink-secondary line-clamp-2">{service.description}</p>
                   )}
                   {service.price_from != null && (
-                    <p className="text-xs font-bold text-brand">
+                    <p className="text-xs font-bold text-brand tabular-nums">
                       ₦{Number(service.price_from).toLocaleString()}
                     </p>
                   )}
@@ -214,6 +271,44 @@ export default function ArtisanProfilePage({
                 <Badge key={area.id} variant="primary" size="sm">
                   {[area.area, area.city, area.state].filter(Boolean).join(', ')}
                 </Badge>
+              ))}
+            </div>
+          </Card>
+        )}
+
+        {/* Recent reviews */}
+        {reviews.length > 0 && (
+          <Card padding="lg" className="space-y-4">
+            <h2 className="text-base font-semibold text-ink">Customer Reviews ({reviews.length})</h2>
+            <div className="space-y-3">
+              {reviews.map((rev) => (
+                <div key={rev.id} className="rounded-xl border border-line bg-canvas p-3.5 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <StarIcon
+                          key={n}
+                          size={13}
+                          className={
+                            n <= rev.rating
+                              ? 'text-status-warning fill-status-warning'
+                              : 'text-line-strong'
+                          }
+                        />
+                      ))}
+                    </div>
+                    <span className="text-xs text-ink-muted">
+                      {new Date(rev.created_at).toLocaleDateString('en-NG', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })}
+                    </span>
+                  </div>
+                  {rev.comment && (
+                    <p className="text-xs sm:text-sm text-ink-secondary">{rev.comment}</p>
+                  )}
+                </div>
               ))}
             </div>
           </Card>

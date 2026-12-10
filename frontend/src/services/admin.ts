@@ -132,13 +132,16 @@ export async function fetchAdminOverview(token: string): Promise<AdminOverviewDa
     servicesTotal: services.length,
     usersTotal: users.length,
     serviceRequestsTotal: getAdminServiceRequests().length,
-    pendingJobRequests: db.jobPublicationRequests.filter((j) => j.status === 'pending').length,
+    pendingJobRequests: db.jobPublicationRequests.filter(
+      (j) => j.status === 'pending' || j.status === 'pending_review' || j.status === 'paid_pending_review'
+    ).length,
     pendingAdRequests: db.advertisements.filter(
       (a) =>
         a.status === 'pending' ||
         a.status === 'submitted' ||
         a.status === 'awaiting_payment' ||
-        a.status === 'payment_verification_pending'
+        a.status === 'payment_verification_pending' ||
+        a.status === 'paid_pending_review'
     ).length,
     publishedAdsCount: db.advertisements.filter((a) => a.status === 'published').length,
     openReportsCount: DEMO_REPORTS.filter(
@@ -245,7 +248,7 @@ export function getAdminServiceRequests(): AdminServiceRequestRecord[] {
       artisan_id: 'art-2',
       location: 'GRA, Jalingo, Taraba State',
       status: 'disputed',
-      negotiation_status: 'accepted',
+      negotiation_status: 'direct_settlement',
       estimated_price: 25000,
       final_agreed_amount: 25000,
       dispute_status: 'open',
@@ -379,7 +382,7 @@ export function getAdminJobRequests() {
 export async function moderateAdminJobRequest(
   token: string,
   requestId: string,
-  payload: { action: 'approve' | 'reject'; admin_notes?: string }
+  payload: { action: 'approve' | 'confirm_payment' | 'reject'; admin_notes?: string }
 ): Promise<{ request: JobPublicationRequest; message: string }> {
   const res = await api.patch<JobPublicationRequest>(
     `/api/v1/admin/job-requests/${encodeURIComponent(requestId)}`,
@@ -406,7 +409,7 @@ export async function fetchAdminAdvertisements(token: string): Promise<Advertise
 export async function moderateAdminAdvertisement(
   token: string,
   adId: string,
-  payload: { action: 'confirm_payment' | 'publish' | 'reject'; admin_notes?: string }
+  payload: { action: 'confirm_payment' | 'approve_content' | 'publish' | 'reject'; admin_notes?: string }
 ): Promise<{ advertisement: AdvertisementRequest; message: string }> {
   const res = await api.patch<AdvertisementRequest>(
     `/api/v1/admin/advertisements/${adId}`,

@@ -31,6 +31,7 @@ import { fetchMyArtisanProfile } from '@/services/profile';
 import { getAccountCapabilities } from '@/services/capabilities';
 import { getNotificationsForScope } from '@/services/notifications';
 import { readSavedJobIds } from '@/components/discovery/SaveJobButton';
+import { readSavedArtisanIds } from '@/components/discovery/SaveArtisanButton';
 import { ArtisanProfile } from '@/types/database';
 import { CAPABILITY_DEFINITIONS, CapabilityId } from '@/types/capabilities';
 
@@ -58,6 +59,7 @@ export default function UnifiedDashboardPage() {
   const [reviews, setReviews] = useState<PopulatedReview[]>([]);
   const [artisanProfile, setArtisanProfile] = useState<ArtisanProfile | null>(null);
   const [savedJobsCount, setSavedJobsCount] = useState(0);
+  const [savedArtisansCount, setSavedArtisansCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -67,6 +69,7 @@ export default function UnifiedDashboardPage() {
 
   useEffect(() => {
     setSavedJobsCount(readSavedJobIds().length);
+    setSavedArtisansCount(readSavedArtisanIds().length);
   }, []);
 
   useEffect(() => {
@@ -123,7 +126,7 @@ export default function UnifiedDashboardPage() {
   return (
     <CustomerDashboardLayout
       title={profile ? `Welcome, ${profile.first_name}` : 'Account Hub'}
-      subtitle="Requests, payments, and workspaces"
+      subtitle="Requests, billing, and workspaces — settle jobs directly with zero commission"
     >
       {!initialized || !profile || loading ? (
         <LoadingState label="Loading your overview…" />
@@ -186,8 +189,9 @@ export default function UnifiedDashboardPage() {
               icon={<StarIcon size={19} />}
             />
             <StatCard
-              label="Saved Jobs"
-              value={savedJobsCount}
+              label="Saved Shortlist"
+              value={savedJobsCount + savedArtisansCount}
+              helper={`${savedArtisansCount} providers · ${savedJobsCount} jobs`}
               icon={<BookmarkIcon size={19} />}
             />
           </div>

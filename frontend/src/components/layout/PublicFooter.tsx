@@ -12,15 +12,15 @@ export default function PublicFooter() {
           <div className="space-y-3 sm:col-span-2 lg:col-span-1">
             <BrandLogo href="/" variant="inverse" showTagline />
             <p className="text-sm text-gray-300 leading-relaxed pt-1">
-              Local services and trusted artisan marketplace launching across Jalingo and Taraba
-              State, Nigeria.
+              Taraba-first local services, employment, and business discovery marketplace serving
+              Jalingo and surrounding communities across Nigeria.
             </p>
           </div>
 
           {/* Marketplace */}
           <div>
             <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-              Marketplace
+              Platform
             </h3>
             <ul className="mt-3 space-y-2.5 text-sm text-gray-300">
               <li>
@@ -56,10 +56,10 @@ export default function PublicFooter() {
             </ul>
           </div>
 
-          {/* Company & Accounts */}
+          {/* Company & Legal */}
           <div>
             <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-              Company &amp; Accounts
+              Company &amp; Legal
             </h3>
             <ul className="mt-3 space-y-2.5 text-sm text-gray-300">
               <li>
@@ -70,6 +70,16 @@ export default function PublicFooter() {
               <li>
                 <Link href="/contact" className="hover:text-white transition-colors">
                   Contact Us
+                </Link>
+              </li>
+              <li>
+                <Link href="/terms" className="hover:text-white transition-colors">
+                  Terms of Service
+                </Link>
+              </li>
+              <li>
+                <Link href="/privacy" className="hover:text-white transition-colors">
+                  Privacy Policy
                 </Link>
               </li>
               <li>
@@ -85,21 +95,30 @@ export default function PublicFooter() {
             </ul>
           </div>
 
-          {/* Launch region & trust */}
+          {/* Launch region & direct settlement */}
           <div>
             <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400">
               Taraba Launch Focus
             </h3>
             <p className="mt-3 text-sm text-gray-300 leading-relaxed">
-              Launching in Jalingo and surrounding Taraba communities, built to connect local
-              customers and artisans nationwide across Nigeria.
+              Launching in Jalingo and surrounding Taraba LGAs. HandyNG connects people directly—job
+              payments are negotiated and settled directly between customers and providers outside
+              the platform.
             </p>
           </div>
         </div>
 
         <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-white/10 pt-6 text-xs text-gray-400 sm:flex-row sm:items-center">
           <p>&copy; {year} HandyNG. Connecting You to Trusted Hands.</p>
-          <p>Find. Trust. Get It Done. &middot; Jalingo, Taraba State, Nigeria</p>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link href="/terms" className="hover:text-white transition-colors">
+              Terms
+            </Link>
+            <Link href="/privacy" className="hover:text-white transition-colors">
+              Privacy
+            </Link>
+            <span>Find. Trust. Get It Done. &middot; Jalingo, Taraba State</span>
+          </div>
         </div>
       </div>
     </footer>

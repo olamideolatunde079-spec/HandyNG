@@ -254,10 +254,12 @@ export const DEMO_ADVERTISEMENTS: AdvertisementRequest[] = [
       'Genuine solar packages for homes, clinics, and workshops with warranty documentation.',
     target_location: 'Taraba State',
     duration_label: '30 days',
-    fee_ngn: 50000,
+    fee_ngn: 30000,
     plan_id: 'spotlight',
     visibility_tier: 'spotlight',
     visibility_rank: 3,
+    content_approved: true,
+    payment_method: 'manual_transfer',
     submitted_at: '2026-02-05T13:45:00.000Z',
     payment_status: 'confirmed',
     status: 'published',
@@ -278,10 +280,12 @@ export const DEMO_ADVERTISEMENTS: AdvertisementRequest[] = [
       'Stock up on cordless drills, pressure pumps, PVC fittings, and safety gear at Hammaruwa Way, Jalingo.',
     target_location: 'Jalingo & Taraba State',
     duration_label: '30 days',
-    fee_ngn: 25000,
+    fee_ngn: 15000,
     plan_id: 'growth',
     visibility_tier: 'featured',
     visibility_rank: 2,
+    content_approved: true,
+    payment_method: 'manual_transfer',
     submitted_at: '2026-02-01T10:00:00.000Z',
     payment_status: 'confirmed',
     status: 'published',
@@ -301,12 +305,17 @@ export const DEMO_ADVERTISEMENTS: AdvertisementRequest[] = [
     description:
       'Visit Barde Way showroom for custom colour tinting and contractor bulk pricing.',
     target_location: 'Jalingo',
-    duration_label: '14 days',
-    fee_ngn: 10000,
+    duration_label: '30 days',
+    fee_ngn: 7000,
+    plan_id: 'starter',
+    visibility_tier: 'standard',
+    visibility_rank: 1,
+    content_approved: true,
+    payment_method: 'manual_transfer',
     submitted_at: '2026-02-14T08:30:00.000Z',
-    payment_status: 'awaiting_payment',
-    status: 'awaiting_payment',
-    admin_notes: 'Listing copy approved; awaiting admin payment confirmation.',
+    payment_status: 'payment_verification_pending',
+    status: 'payment_verification_pending',
+    admin_notes: 'Listing copy approved; awaiting admin payment verification.',
     is_demonstration: true,
   },
 ];
@@ -457,7 +466,7 @@ export async function subscribeBusinessPlan(
     business: res.data,
     message:
       res.message ??
-      'Subscription & payment submitted for administrator approval.',
+      'Business advertising package submitted. Pending payment verification and admin review.',
   };
 }
 
@@ -474,12 +483,16 @@ export async function createBusinessAd(
     contact_phone?: string;
     contact_email?: string | null;
     banner_url?: string | null;
+    payment_method?: 'online_gateway' | 'manual_transfer';
   }
-): Promise<AdvertisementRequest> {
+): Promise<{ advertisement: AdvertisementRequest; message: string }> {
   const res = await api.post<AdvertisementRequest>('/api/v1/business/ads', input, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  return res.data;
+  return {
+    advertisement: res.data,
+    message: res.message ?? 'Sponsored advertisement submitted.',
+  };
 }
 
 export async function submitJobPublicationRequest(input: {

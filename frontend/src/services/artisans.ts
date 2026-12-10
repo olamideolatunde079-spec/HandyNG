@@ -14,12 +14,18 @@ export interface ArtisanListItem {
   total_reviews: number;
   completed_jobs: number;
   service_radius: number | null;
+  subscription_tier?: 'trial' | 'basic' | 'featured' | null;
+  subscription_status?: string | null;
+  visibility_status?: 'standard' | 'featured' | 'hidden_expired';
+  is_featured_plan?: boolean;
+  promoted_badge?: string | null;
   profiles: {
     first_name: string;
     last_name: string;
     avatar_url: string | null;
     city: string | null;
     state: string | null;
+    phone?: string | null;
   } | null;
 }
 
@@ -32,7 +38,12 @@ export interface ArtisanListResult {
 }
 
 export interface ArtisanFullProfile {
-  artisan: ArtisanProfile;
+  artisan: ArtisanProfile & {
+    subscription_tier?: 'trial' | 'basic' | 'featured' | null;
+    subscription_status?: string | null;
+    visibility_status?: 'standard' | 'featured' | 'hidden_expired';
+    is_featured_plan?: boolean;
+  };
   profile: {
     first_name: string;
     last_name: string;

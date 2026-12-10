@@ -7,6 +7,7 @@ import {
   BriefcaseIcon,
   MapPinIcon,
   ShieldCheckIcon,
+  SparklesIcon,
   StarIcon,
 } from '@/components/ui/Icons';
 import { getInitials } from '@/lib/categoryMedia';
@@ -25,6 +26,8 @@ export default function ArtisanCard({ artisan }: ArtisanCardProps) {
 
   const location = [artisan.profiles?.city, artisan.profiles?.state].filter(Boolean).join(', ');
   const isVerified = artisan.verification_status === 'verified';
+  const isFeatured = artisan.is_featured_plan || artisan.visibility_status === 'featured';
+  const promotedBadge = artisan.promoted_badge;
   const hasReviews = artisan.total_reviews > 0;
   const initials = getInitials(displayName);
 
@@ -33,7 +36,9 @@ export default function ArtisanCard({ artisan }: ArtisanCardProps) {
       <Card
         interactive
         padding="md"
-        className="flex h-full flex-col gap-4 group-focus-visible:ring-2 group-focus-visible:ring-brand"
+        className={`flex h-full flex-col gap-4 group-focus-visible:ring-2 group-focus-visible:ring-brand ${
+          isFeatured || promotedBadge ? 'border-brand-border/80' : ''
+        }`}
       >
         {/* Initials Avatar + Identity (no profile photos rendered) */}
         <div className="flex items-start gap-3.5">
@@ -45,7 +50,7 @@ export default function ArtisanCard({ artisan }: ArtisanCardProps) {
           </div>
 
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <h3 className="text-base font-semibold text-ink truncate group-hover:text-brand transition-colors">
                 {displayName}
               </h3>
@@ -58,9 +63,16 @@ export default function ArtisanCard({ artisan }: ArtisanCardProps) {
                   Verified
                 </Badge>
               )}
-              <Badge variant="success" size="sm" dot>
-                Available
-              </Badge>
+              {promotedBadge && (
+                <Badge variant="featured" size="sm" icon={<SparklesIcon size={11} />}>
+                  {promotedBadge}
+                </Badge>
+              )}
+              {!promotedBadge && isFeatured && (
+                <Badge variant="featured" size="sm">
+                  Featured
+                </Badge>
+              )}
             </div>
 
             {showPersonalSubtitle && (
