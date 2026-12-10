@@ -40,8 +40,8 @@ export default function AdminUserDetailPage({
 
   return (
     <AdminDashboardLayout
-      title="User Account Details"
-      subtitle="Inspect account profile, capabilities, and moderation controls"
+      title="User Details"
+      subtitle="Account profile, capabilities, and status"
       headerActions={
         <Link
           href="/admin/users"

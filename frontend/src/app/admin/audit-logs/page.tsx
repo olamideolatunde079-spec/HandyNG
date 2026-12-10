@@ -5,16 +5,14 @@ import { AdminDashboardLayout } from '@/components/layout';
 import {
   Badge,
   Button,
-  Card,
   DataTable,
   LoadingState,
   Modal,
-  PageHeader,
   SearchBar,
   Select,
 } from '@/components/ui';
 import type { TableColumn } from '@/components/ui';
-import { HistoryIcon, LockIcon } from '@/components/ui/Icons';
+import { HistoryIcon } from '@/components/ui/Icons';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { getAdminAuditLogs } from '@/services/admin';
 import type { AuditLogCategory, AuditLogEntry } from '@/types/marketplace';
@@ -100,49 +98,37 @@ export default function AdminAuditLogsPage() {
   return (
     <AdminDashboardLayout
       title="Audit Logs"
-      subtitle="Immutable read-only governance history of administrative decisions"
+      subtitle="Read-only log of admin decisions"
     >
       {!authorized ? (
         <LoadingState label="Verifying Super Admin clearance…" />
       ) : (
-        <div className="space-y-6">
-          <PageHeader
-            title="Immutable Audit Trail"
-            description="Read-only record of verifications, payment confirmations, moderation rulings, and permission assignments."
-            badge={
-              <Badge variant="primary" icon={<LockIcon size={12} />}>
-                Read-Only · Super Admin
-              </Badge>
-            }
-          />
-
-          <Card padding="md">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-end">
-              <div className="sm:col-span-8">
-                <SearchBar
-                  value={search}
-                  onChange={setSearch}
-                  placeholder="Search administrator, action, target, or details…"
-                />
-              </div>
-              <div className="sm:col-span-4">
-                <Select
-                  label="Action Domain"
-                  value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value as AuditLogCategory | '')}
-                >
-                  <option value="">All domains</option>
-                  <option value="verification">Verification</option>
-                  <option value="payments">Payments</option>
-                  <option value="moderation">Moderation</option>
-                  <option value="disputes">Disputes</option>
-                  <option value="jobs_ads">Jobs &amp; Ads</option>
-                  <option value="admin_team">Admin Team</option>
-                  <option value="settings">Settings</option>
-                </Select>
-              </div>
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
+            <div className="sm:col-span-8">
+              <SearchBar
+                value={search}
+                onChange={setSearch}
+                placeholder="Search administrator, action, target, or details…"
+              />
             </div>
-          </Card>
+            <div className="sm:col-span-4">
+              <Select
+                label="Domain"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value as AuditLogCategory | '')}
+              >
+                <option value="">All domains</option>
+                <option value="verification">Verification</option>
+                <option value="payments">Payments</option>
+                <option value="moderation">Moderation</option>
+                <option value="disputes">Disputes</option>
+                <option value="jobs_ads">Jobs &amp; Ads</option>
+                <option value="admin_team">Admin Team</option>
+                <option value="settings">Settings</option>
+              </Select>
+            </div>
+          </div>
 
           <DataTable
             columns={columns}

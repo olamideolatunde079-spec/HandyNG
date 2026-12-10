@@ -34,6 +34,7 @@ import {
   Modal,
   Select,
   StatusBadge,
+  Tabs,
   Textarea,
 } from '@/components/ui';
 import {
@@ -112,6 +113,13 @@ export default function ArtisanProfilePage() {
   const [error, setError] = useState('');
   const [areaFeedback, setAreaFeedback] = useState('');
   const [portfolioNotice, setPortfolioNotice] = useState('');
+  const [activeTab, setActiveTab] = useState<'profile' | 'skills' | 'areas' | 'portfolio'>('profile');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.hash === '#service-areas') {
+      setActiveTab('areas');
+    }
+  }, []);
 
   useEffect(() => {
     if (!token) return;
@@ -334,8 +342,8 @@ export default function ArtisanProfilePage() {
 
   return (
     <ArtisanDashboardLayout
-      title="Business Profile & Portfolio"
-      subtitle="Manage your trading profile, working hours, trade skills, coverage areas, and work samples"
+      title="Profile & Portfolio"
+      subtitle="Business details, availability, coverage areas, and work samples"
       headerActions={
         <div className="flex items-center gap-2">
           <StatusBadge status={availabilityStatus} size="sm" />
@@ -346,485 +354,521 @@ export default function ArtisanProfilePage() {
       {!initialized || loading || !profile ? (
         <LoadingState label="Loading your business profile…" />
       ) : (
-        <div className="mx-auto max-w-3xl space-y-6">
-          <Card padding="none" className="overflow-hidden">
-            <div className="flex flex-col items-center gap-5 border-b border-line bg-canvas/70 px-6 py-7 sm:flex-row">
-              <div
-                aria-hidden="true"
-                className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full border border-brand-border bg-brand-light text-2xl font-bold text-brand"
-              >
-                {initials}
-              </div>
-              <div className="text-center sm:text-left">
-                <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-                  <p className="text-base font-semibold text-ink">{displayName}</p>
-                  {artisan && <StatusBadge status={artisan.verification_status} size="sm" />}
-                  <StatusBadge status={availabilityStatus} size="sm" />
+        <div className="mx-auto max-w-3xl space-y-5">
+          {/* Compact Provider Header Strip */}
+          <Card padding="md">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-4 min-w-0">
+                <div
+                  aria-hidden="true"
+                  className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-brand-border bg-brand-light text-lg font-bold text-brand"
+                >
+                  {initials}
                 </div>
-                {user?.email && <p className="mt-1 text-xs text-ink-muted">{user.email}</p>}
-                {artisan && (
-                  <div className="mt-2 flex items-center justify-center gap-3 text-xs text-ink-secondary sm:justify-start">
-                    <span className="inline-flex items-center gap-1">
-                      <StarIcon size={13} className="text-amber-500" />
-                      <span>
-                        {Number(artisan.average_rating).toFixed(1)} ({artisan.total_reviews}{' '}
-                        {artisan.total_reviews === 1 ? 'review' : 'reviews'})
-                      </span>
-                    </span>
-                    <span>·</span>
-                    <span>{artisan.completed_jobs} completed jobs</span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-base font-semibold text-ink truncate">{displayName}</p>
+                    {artisan && <StatusBadge status={artisan.verification_status} size="sm" />}
                   </div>
-                )}
-              </div>
-            </div>
-
-            <form onSubmit={handleSubmit} noValidate className="space-y-6 p-6 sm:p-7">
-              {success && <Alert variant="success">{success}</Alert>}
-              {error && <Alert variant="error">{error}</Alert>}
-
-              {/* Personal info */}
-              <div className="space-y-4">
-                <h2 className="text-sm font-semibold text-ink">Personal Information</h2>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Input
-                    label="First name"
-                    type="text"
-                    required
-                    value={base.first_name}
-                    onChange={setB('first_name')}
-                  />
-                  <Input
-                    label="Last name"
-                    type="text"
-                    required
-                    value={base.last_name}
-                    onChange={setB('last_name')}
-                  />
-                </div>
-                <Input
-                  label="Phone number"
-                  type="tel"
-                  value={base.phone}
-                  onChange={setB('phone')}
-                  hint="Helps customers reach you after a request is accepted"
-                />
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Input label="City" type="text" value={base.city} onChange={setB('city')} />
-                  <Input label="State" type="text" value={base.state} onChange={setB('state')} />
-                </div>
-              </div>
-
-              {/* Business info & Availability */}
-              <div className="space-y-4 border-t border-line pt-6">
-                <h2 className="text-sm font-semibold text-ink">Business &amp; Availability</h2>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Input
-                    label="Business / trading name"
-                    type="text"
-                    value={biz.business_name}
-                    onChange={setA('business_name')}
-                    hint="Leave blank to display your full name"
-                  />
-                  <Select
-                    label="Booking Availability"
-                    value={availabilityStatus}
-                    onChange={(e) =>
-                      setAvailabilityStatus(
-                        e.target.value as 'available' | 'busy' | 'unavailable'
-                      )
-                    }
-                  >
-                    <option value="available">Available for New Requests</option>
-                    <option value="busy">Limited / Busy</option>
-                    <option value="unavailable">Temporarily Unavailable</option>
-                  </Select>
-                </div>
-
-                <div>
-                  <Textarea
-                    label="Trade Bio"
-                    rows={4}
-                    maxLength={1000}
-                    value={biz.bio}
-                    onChange={setA('bio')}
-                    placeholder="Describe your experience, certifications, and what customers can expect…"
-                  />
-                  <p className="mt-1 text-right text-xs text-ink-muted">{biz.bio.length}/1000</p>
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Input
-                    label="Years of experience"
-                    type="number"
-                    min="0"
-                    max="80"
-                    value={biz.years_experience}
-                    onChange={setA('years_experience')}
-                  />
-                  <Input
-                    label="Service radius (km)"
-                    type="number"
-                    min="1"
-                    max="500"
-                    value={biz.service_radius}
-                    onChange={setA('service_radius')}
-                  />
-                </div>
-              </div>
-
-              {/* Categories & Skills */}
-              <div className="space-y-4 border-t border-line pt-6">
-                <h2 className="text-sm font-semibold text-ink">Trade Categories &amp; Skills</h2>
-
-                {categories.length > 0 && (
-                  <div className="space-y-2">
-                    <p className="text-xs font-medium text-ink-secondary">Primary Categories</p>
-                    <div className="flex flex-wrap gap-2">
-                      {categories.map((cat) => {
-                        const active = selectedCategories.includes(cat.name);
-                        return (
-                          <button
-                            key={cat.id}
-                            type="button"
-                            onClick={() => toggleCategory(cat.name)}
-                            className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
-                              active
-                                ? 'border-brand bg-brand text-white'
-                                : 'border-line bg-canvas text-ink-secondary hover:text-ink'
-                            }`}
-                          >
-                            {cat.name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-ink-secondary">Specialties &amp; Skills</p>
-                  <div className="flex flex-wrap gap-2">
-                    {Array.from(new Set([...SUGGESTED_TRADE_SKILLS, ...selectedSkills])).map(
-                      (skill) => {
-                        const active = selectedSkills.includes(skill);
-                        return (
-                          <button
-                            key={skill}
-                            type="button"
-                            onClick={() => toggleSkill(skill)}
-                            className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
-                              active
-                                ? 'border-brand-border bg-brand-light text-brand'
-                                : 'border-line bg-canvas text-ink-muted hover:text-ink'
-                            }`}
-                          >
-                            {skill}
-                          </button>
-                        );
-                      }
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                    {user?.email && <span className="truncate">{user.email}</span>}
+                    {artisan && (
+                      <>
+                        <span>·</span>
+                        <span className="inline-flex items-center gap-1 text-ink-secondary">
+                          <StarIcon size={12} className="text-amber-500" />
+                          {Number(artisan.average_rating).toFixed(1)} ({artisan.total_reviews})
+                        </span>
+                        <span>·</span>
+                        <span>{artisan.completed_jobs} jobs</span>
+                      </>
                     )}
                   </div>
-                  <div className="flex gap-2 pt-1">
+                </div>
+              </div>
+
+              {artisan && artisan.verification_status !== 'verified' && (
+                <Link
+                  href="/artisan/verification"
+                  className="inline-flex items-center gap-1 rounded-xl border border-status-warning-border bg-status-warning-bg/50 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-status-warning-bg transition-colors"
+                >
+                  <ShieldCheckIcon size={14} className="text-amber-700" />
+                  <span>Verify ID</span>
+                  <ArrowRightIcon size={12} />
+                </Link>
+              )}
+            </div>
+          </Card>
+
+          <Tabs
+            variant="segmented"
+            value={activeTab}
+            onChange={(val) =>
+              setActiveTab(val as 'profile' | 'skills' | 'areas' | 'portfolio')
+            }
+            items={[
+              { value: 'profile', label: 'Profile & Bio' },
+              { value: 'skills', label: 'Skills & Hours' },
+              { value: 'areas', label: 'Service Areas', count: areas.length },
+              { value: 'portfolio', label: 'Portfolio', count: portfolio.length },
+            ]}
+          />
+
+          {success && (
+            <Alert variant="success" onClose={() => setSuccess('')}>
+              {success}
+            </Alert>
+          )}
+          {error && (
+            <Alert variant="error" onClose={() => setError('')}>
+              {error}
+            </Alert>
+          )}
+
+          {/* Tab 1: Profile & Bio */}
+          {activeTab === 'profile' && (
+            <Card padding="md">
+              <form onSubmit={handleSubmit} noValidate className="space-y-5">
+                <div className="space-y-4">
+                  <h2 className="text-sm font-semibold text-ink">Personal Details</h2>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <Input
+                      label="First name"
                       type="text"
-                      value={customSkill}
-                      onChange={(e) => setCustomSkill(e.target.value)}
-                      placeholder="Add another trade skill…"
+                      required
+                      value={base.first_name}
+                      onChange={setB('first_name')}
                     />
-                    <Button type="button" variant="outline" size="sm" onClick={handleAddCustomSkill}>
-                      Add Skill
-                    </Button>
+                    <Input
+                      label="Last name"
+                      type="text"
+                      required
+                      value={base.last_name}
+                      onChange={setB('last_name')}
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <Input
+                      label="Phone number"
+                      type="tel"
+                      value={base.phone}
+                      onChange={setB('phone')}
+                    />
+                    <Input label="City" type="text" value={base.city} onChange={setB('city')} />
+                    <Input label="State" type="text" value={base.state} onChange={setB('state')} />
                   </div>
                 </div>
-              </div>
 
-              {/* Working Hours */}
-              <div className="space-y-3 border-t border-line pt-6">
-                <h2 className="text-sm font-semibold text-ink">Weekly Working Hours</h2>
-                <div className="space-y-2">
-                  {workingHours.map((row, idx) => (
-                    <div
-                      key={row.day}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-canvas px-3 py-2 text-xs"
+                <div className="space-y-4 border-t border-line pt-5">
+                  <h2 className="text-sm font-semibold text-ink">Business &amp; Availability</h2>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Input
+                      label="Business / trading name"
+                      type="text"
+                      value={biz.business_name}
+                      onChange={setA('business_name')}
+                      placeholder="Optional"
+                    />
+                    <Select
+                      label="Booking Availability"
+                      value={availabilityStatus}
+                      onChange={(e) =>
+                        setAvailabilityStatus(
+                          e.target.value as 'available' | 'busy' | 'unavailable'
+                        )
+                      }
                     >
-                      <label className="flex items-center gap-2 font-medium text-ink min-w-[110px]">
-                        <input
-                          type="checkbox"
-                          checked={row.enabled}
-                          onChange={(e) =>
-                            setWorkingHours((prev) =>
-                              prev.map((item, i) =>
-                                i === idx ? { ...item, enabled: e.target.checked } : item
-                              )
-                            )
-                          }
-                          className="h-4 w-4 rounded border-line-strong text-brand focus:ring-brand"
-                        />
-                        <span>{row.day}</span>
-                      </label>
+                      <option value="available">Available for New Requests</option>
+                      <option value="busy">Limited / Busy</option>
+                      <option value="unavailable">Temporarily Unavailable</option>
+                    </Select>
+                  </div>
 
-                      {row.enabled ? (
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="time"
-                            value={row.open}
-                            onChange={(e) =>
-                              setWorkingHours((prev) =>
-                                prev.map((item, i) =>
-                                  i === idx ? { ...item, open: e.target.value } : item
-                                )
-                              )
-                            }
-                            className="rounded-lg border border-line-strong bg-surface px-2 py-1 text-xs text-ink"
-                          />
-                          <span className="text-ink-muted">to</span>
-                          <input
-                            type="time"
-                            value={row.close}
-                            onChange={(e) =>
-                              setWorkingHours((prev) =>
-                                prev.map((item, i) =>
-                                  i === idx ? { ...item, close: e.target.value } : item
-                                )
-                              )
-                            }
-                            className="rounded-lg border border-line-strong bg-surface px-2 py-1 text-xs text-ink"
-                          />
-                        </div>
-                      ) : (
-                        <span className="text-ink-muted italic">Closed</span>
+                  <div>
+                    <Textarea
+                      label="Trade Bio"
+                      rows={3}
+                      maxLength={1000}
+                      value={biz.bio}
+                      onChange={setA('bio')}
+                      placeholder="Describe your experience and workmanship…"
+                    />
+                    <p className="mt-1 text-right text-xs text-ink-muted">{biz.bio.length}/1000</p>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Input
+                      label="Years of experience"
+                      type="number"
+                      min="0"
+                      max="80"
+                      value={biz.years_experience}
+                      onChange={setA('years_experience')}
+                    />
+                    <Input
+                      label="Service radius (km)"
+                      type="number"
+                      min="1"
+                      max="500"
+                      value={biz.service_radius}
+                      onChange={setA('service_radius')}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end border-t border-line pt-4">
+                  <Button type="submit" loading={saving} disabled={!token}>
+                    Save Changes
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          )}
+
+          {/* Tab 2: Skills & Working Hours */}
+          {activeTab === 'skills' && (
+            <Card padding="md">
+              <form onSubmit={handleSubmit} noValidate className="space-y-6">
+                <div className="space-y-4">
+                  <h2 className="text-sm font-semibold text-ink">Categories &amp; Specialties</h2>
+
+                  {categories.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-medium text-ink-secondary">Primary Categories</p>
+                      <div className="flex flex-wrap gap-2">
+                        {categories.map((cat) => {
+                          const active = selectedCategories.includes(cat.name);
+                          return (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => toggleCategory(cat.name)}
+                              className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+                                active
+                                  ? 'border-brand bg-brand text-white'
+                                  : 'border-line bg-canvas text-ink-secondary hover:text-ink'
+                              }`}
+                            >
+                              {cat.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium text-ink-secondary">Skills</p>
+                    <div className="flex flex-wrap gap-2">
+                      {Array.from(new Set([...SUGGESTED_TRADE_SKILLS, ...selectedSkills])).map(
+                        (skill) => {
+                          const active = selectedSkills.includes(skill);
+                          return (
+                            <button
+                              key={skill}
+                              type="button"
+                              onClick={() => toggleSkill(skill)}
+                              className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+                                active
+                                  ? 'border-brand-border bg-brand-light text-brand'
+                                  : 'border-line bg-canvas text-ink-muted hover:text-ink'
+                              }`}
+                            >
+                              {skill}
+                            </button>
+                          );
+                        }
                       )}
                     </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-                <Link
-                  href="/artisan/dashboard"
-                  className="text-sm font-medium text-ink-muted hover:text-ink transition-colors"
-                >
-                  Back to overview
-                </Link>
-                <Button type="submit" loading={saving} disabled={!token}>
-                  Save Profile Changes
-                </Button>
-              </div>
-            </form>
-          </Card>
-
-          {/* Service Coverage Areas */}
-          <Card id="service-areas" padding="md" className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-              <div>
-                <h2 className="text-base font-semibold text-ink">Service Coverage Areas</h2>
-                <p className="text-xs text-ink-muted">
-                  Specify neighbourhoods and cities where customers can book you.
-                </p>
-              </div>
-              <span className="text-xs font-medium text-ink-secondary">
-                {areas.length} active area{areas.length !== 1 ? 's' : ''}
-              </span>
-            </div>
-
-            {areaFeedback && (
-              <Alert variant="success" onClose={() => setAreaFeedback('')}>
-                {areaFeedback}
-              </Alert>
-            )}
-
-            {areas.length === 0 ? (
-              <p className="rounded-xl border border-line bg-canvas p-4 text-xs text-ink-secondary">
-                No coverage areas added yet. Add Jalingo neighbourhoods or nearby towns below.
-              </p>
-            ) : (
-              <ul className="divide-y divide-line rounded-xl border border-line bg-canvas">
-                {areas.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
-                  >
-                    <div className="flex items-center gap-2.5 text-sm text-ink">
-                      <MapPinIcon size={16} className="shrink-0 text-brand" />
-                      <span>
-                        {[item.area, item.city, item.state].filter(Boolean).join(', ')}
-                        {item.radius_km ? ` (±${item.radius_km} km)` : ''}
-                      </span>
+                    <div className="flex gap-2 pt-1">
+                      <Input
+                        type="text"
+                        value={customSkill}
+                        onChange={(e) => setCustomSkill(e.target.value)}
+                        placeholder="Add another trade skill…"
+                      />
+                      <Button type="button" variant="outline" size="sm" onClick={handleAddCustomSkill}>
+                        Add Skill
+                      </Button>
                     </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      loading={removingAreaId === item.id}
-                      onClick={() => void handleRemoveArea(item.id)}
-                      className="text-status-error hover:bg-status-error-bg"
-                      leftIcon={<TrashIcon size={14} />}
-                    >
-                      Remove
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
+                  </div>
+                </div>
 
-            <form
-              onSubmit={handleAddArea}
-              className="grid grid-cols-1 gap-3 border-t border-line pt-4 sm:grid-cols-12 sm:items-end"
-            >
-              <div className="sm:col-span-3">
-                <Input
-                  label="City"
-                  type="text"
-                  required
-                  value={newArea.city}
-                  onChange={(e) => setNewArea((p) => ({ ...p, city: e.target.value }))}
-                  placeholder="Jalingo"
-                />
+                <div className="space-y-3 border-t border-line pt-5">
+                  <h2 className="text-sm font-semibold text-ink">Weekly Working Hours</h2>
+                  <div className="space-y-2">
+                    {workingHours.map((row, idx) => (
+                      <div
+                        key={row.day}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-canvas px-3 py-2 text-xs"
+                      >
+                        <label className="flex items-center gap-2 font-medium text-ink min-w-[110px]">
+                          <input
+                            type="checkbox"
+                            checked={row.enabled}
+                            onChange={(e) =>
+                              setWorkingHours((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, enabled: e.target.checked } : item
+                                )
+                              )
+                            }
+                            className="h-4 w-4 rounded border-line-strong text-brand focus:ring-brand"
+                          />
+                          <span>{row.day}</span>
+                        </label>
+
+                        {row.enabled ? (
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="time"
+                              value={row.open}
+                              onChange={(e) =>
+                                setWorkingHours((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, open: e.target.value } : item
+                                  )
+                                )
+                              }
+                              className="rounded-lg border border-line-strong bg-surface px-2 py-1 text-xs text-ink"
+                            />
+                            <span className="text-ink-muted">to</span>
+                            <input
+                              type="time"
+                              value={row.close}
+                              onChange={(e) =>
+                                setWorkingHours((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, close: e.target.value } : item
+                                  )
+                                )
+                              }
+                              className="rounded-lg border border-line-strong bg-surface px-2 py-1 text-xs text-ink"
+                            />
+                          </div>
+                        ) : (
+                          <span className="text-ink-muted italic">Closed</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end border-t border-line pt-4">
+                  <Button type="submit" loading={saving} disabled={!token}>
+                    Save Changes
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          )}
+
+          {/* Tab 3: Service Coverage Areas */}
+          {activeTab === 'areas' && (
+            <Card id="service-areas" padding="md" className="space-y-5">
+              <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
+                <h2 className="text-base font-semibold text-ink">Service Coverage Areas</h2>
+                <span className="text-xs font-medium text-ink-secondary">
+                  {areas.length} active
+                </span>
               </div>
-              <div className="sm:col-span-3">
-                <Input
-                  label="State"
-                  type="text"
-                  required
-                  value={newArea.state}
-                  onChange={(e) => setNewArea((p) => ({ ...p, state: e.target.value }))}
-                  placeholder="Taraba"
-                />
-              </div>
-              <div className="sm:col-span-4">
-                <Input
-                  label="Area / Neighbourhood"
-                  type="text"
-                  value={newArea.area}
-                  onChange={(e) => setNewArea((p) => ({ ...p, area: e.target.value }))}
-                  placeholder="e.g. GRA & Sabon Gari"
-                />
-              </div>
-              <div className="sm:col-span-2">
+
+              {areaFeedback && (
+                <Alert variant="success" onClose={() => setAreaFeedback('')}>
+                  {areaFeedback}
+                </Alert>
+              )}
+
+              {areas.length === 0 ? (
+                <p className="rounded-xl border border-line bg-canvas p-4 text-xs text-ink-secondary">
+                  No coverage areas added yet.
+                </p>
+              ) : (
+                <ul className="divide-y divide-line rounded-xl border border-line bg-canvas">
+                  {areas.map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                    >
+                      <div className="flex items-center gap-2.5 text-sm text-ink">
+                        <MapPinIcon size={16} className="shrink-0 text-brand" />
+                        <span>
+                          {[item.area, item.city, item.state].filter(Boolean).join(', ')}
+                          {item.radius_km ? ` (±${item.radius_km} km)` : ''}
+                        </span>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        loading={removingAreaId === item.id}
+                        onClick={() => void handleRemoveArea(item.id)}
+                        className="text-status-error hover:bg-status-error-bg"
+                        leftIcon={<TrashIcon size={14} />}
+                      >
+                        Remove
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <form
+                onSubmit={handleAddArea}
+                className="grid grid-cols-1 gap-3 border-t border-line pt-4 sm:grid-cols-12 sm:items-end"
+              >
+                <div className="sm:col-span-3">
+                  <Input
+                    label="City"
+                    type="text"
+                    required
+                    value={newArea.city}
+                    onChange={(e) => setNewArea((p) => ({ ...p, city: e.target.value }))}
+                    placeholder="Jalingo"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <Input
+                    label="State"
+                    type="text"
+                    required
+                    value={newArea.state}
+                    onChange={(e) => setNewArea((p) => ({ ...p, state: e.target.value }))}
+                    placeholder="Taraba"
+                  />
+                </div>
+                <div className="sm:col-span-4">
+                  <Input
+                    label="Neighbourhood"
+                    type="text"
+                    value={newArea.area}
+                    onChange={(e) => setNewArea((p) => ({ ...p, area: e.target.value }))}
+                    placeholder="e.g. GRA & Sabon Gari"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Button
+                    type="submit"
+                    fullWidth
+                    loading={savingArea}
+                    leftIcon={<PlusIcon size={15} />}
+                  >
+                    Add
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          )}
+
+          {/* Tab 4: Portfolio Management */}
+          {activeTab === 'portfolio' && (
+            <Card padding="md" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+                <h2 className="text-base font-semibold text-ink">Work Samples</h2>
                 <Button
-                  type="submit"
-                  fullWidth
-                  loading={savingArea}
-                  leftIcon={<PlusIcon size={15} />}
+                  type="button"
+                  size="sm"
+                  leftIcon={<PlusIcon size={14} />}
+                  onClick={() => setPortfolioModalOpen(true)}
                 >
-                  Add
+                  Add Sample
                 </Button>
               </div>
-            </form>
-          </Card>
 
-          {/* Portfolio Management */}
-          <Card padding="md" className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-              <div>
-                <h2 className="text-base font-semibold text-ink">Work Samples / Portfolio</h2>
-                <p className="text-xs text-ink-muted">
-                  Add, reorder, or remove photos of completed trade work shown on your public profile.
-                </p>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                leftIcon={<PlusIcon size={14} />}
-                onClick={() => setPortfolioModalOpen(true)}
-              >
-                Add Work Sample
-              </Button>
-            </div>
+              {portfolioNotice && (
+                <Alert variant="info" onClose={() => setPortfolioNotice('')}>
+                  {portfolioNotice}
+                </Alert>
+              )}
 
-            {portfolioNotice && (
-              <Alert variant="info" onClose={() => setPortfolioNotice('')}>
-                {portfolioNotice}
-              </Alert>
-            )}
+              {portfolio.length > 0 ? (
+                <div className="space-y-4">
+                  <ImageGallery
+                    columns={3}
+                    items={portfolio.map((s) => ({
+                      id: s.id,
+                      image_url: s.image_url,
+                      caption: s.title,
+                      description: s.description,
+                    }))}
+                  />
 
-            {portfolio.length > 0 ? (
-              <div className="space-y-4">
-                <ImageGallery
-                  columns={3}
-                  items={portfolio.map((s) => ({
-                    id: s.id,
-                    image_url: s.image_url,
-                    caption: s.title,
-                    description: s.description,
-                  }))}
-                />
-
-                <div className="space-y-2 pt-2 border-t border-line">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                    Manage &amp; Reorder Samples
-                  </p>
-                  {portfolio.map((sample, idx) => (
-                    <div
-                      key={sample.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-canvas px-3 py-2"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <img
-                          src={sample.image_url}
-                          alt={sample.title}
-                          className="h-10 w-12 shrink-0 rounded-lg object-cover border border-line"
-                        />
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-ink truncate">{sample.title}</p>
-                          {sample.description && (
-                            <p className="text-[11px] text-ink-muted truncate max-w-xs">
-                              {sample.description}
-                            </p>
-                          )}
+                  <div className="space-y-2 pt-2 border-t border-line">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                      Reorder or Remove
+                    </p>
+                    {portfolio.map((sample, idx) => (
+                      <div
+                        key={sample.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-canvas px-3 py-2"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <img
+                            src={sample.image_url}
+                            alt={sample.title}
+                            className="h-10 w-12 shrink-0 rounded-lg object-cover border border-line"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-ink truncate">{sample.title}</p>
+                            {sample.description && (
+                              <p className="text-[11px] text-ink-muted truncate max-w-xs">
+                                {sample.description}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={idx === 0}
+                            aria-label={`Move ${sample.title} up`}
+                            onClick={() => movePortfolioItem(idx, -1)}
+                          >
+                            <ArrowUpIcon size={13} />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={idx === portfolio.length - 1}
+                            aria-label={`Move ${sample.title} down`}
+                            onClick={() => movePortfolioItem(idx, 1)}
+                          >
+                            <ArrowDownIcon size={13} />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Delete ${sample.title}`}
+                            onClick={() => setDeleteSampleTarget(sample)}
+                            className="text-status-error hover:bg-status-error-bg"
+                          >
+                            <TrashIcon size={13} />
+                          </Button>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={idx === 0}
-                          aria-label={`Move ${sample.title} up`}
-                          onClick={() => movePortfolioItem(idx, -1)}
-                        >
-                          <ArrowUpIcon size={13} />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={idx === portfolio.length - 1}
-                          aria-label={`Move ${sample.title} down`}
-                          onClick={() => movePortfolioItem(idx, 1)}
-                        >
-                          <ArrowDownIcon size={13} />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Delete ${sample.title}`}
-                          onClick={() => setDeleteSampleTarget(sample)}
-                          className="text-status-error hover:bg-status-error-bg"
-                        >
-                          <TrashIcon size={13} />
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-dashed border-line-strong bg-canvas/60 p-6 text-center space-y-2">
-                <p className="text-sm font-medium text-ink">No portfolio samples yet</p>
-                <p className="text-xs text-ink-secondary">
-                  Upload completed installation or repair photos to build instant trust with customers.
-                </p>
-              </div>
-            )}
-          </Card>
+              ) : (
+                <div className="rounded-xl border border-dashed border-line-strong bg-canvas/60 p-6 text-center space-y-1.5">
+                  <p className="text-sm font-medium text-ink">No portfolio samples yet</p>
+                  <p className="text-xs text-ink-secondary">
+                    Upload photos of completed work to display on your public profile.
+                  </p>
+                </div>
+              )}
+            </Card>
+          )}
 
           <Modal
             open={portfolioModalOpen}
             onClose={() => setPortfolioModalOpen(false)}
             title="Add Work Sample"
-            description="Showcase a completed project on your public provider profile."
+            description="Showcase a completed project on your public profile."
             size="md"
           >
             <form onSubmit={handleAddPortfolioSample} className="space-y-4">
@@ -912,28 +956,6 @@ export default function ArtisanProfilePage() {
             }
             confirmLabel="Remove"
           />
-
-          {artisan && artisan.verification_status !== 'verified' && (
-            <Card padding="md" className="border-status-warning-border bg-status-warning-bg/50">
-              <div className="flex items-start gap-3">
-                <ShieldCheckIcon size={20} className="mt-0.5 shrink-0 text-amber-700" />
-                <div>
-                  <p className="text-sm font-semibold text-ink">Get verified</p>
-                  <p className="mt-1 text-xs text-ink-secondary leading-relaxed">
-                    Verified service providers receive a verification badge on public listings.
-                    Submit your government-issued ID to begin administrator review.
-                  </p>
-                  <Link
-                    href="/artisan/verification"
-                    className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline"
-                  >
-                    <span>Submit verification documents</span>
-                    <ArrowRightIcon size={13} />
-                  </Link>
-                </div>
-              </div>
-            </Card>
-          )}
         </div>
       )}
     </ArtisanDashboardLayout>

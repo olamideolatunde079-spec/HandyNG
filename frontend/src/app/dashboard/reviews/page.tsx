@@ -232,8 +232,8 @@ function CustomerReviewsContent() {
 
   return (
     <CustomerDashboardLayout
-      title="My Reviews"
-      subtitle="Leave, update, or manage verified feedback for completed service requests"
+      title="Reviews"
+      subtitle="Rate completed jobs and manage feedback"
     >
       {activeForm && token && (
         <ReviewFormModal

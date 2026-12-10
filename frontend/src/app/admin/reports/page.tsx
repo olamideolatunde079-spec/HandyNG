@@ -9,7 +9,6 @@ import {
   DataTable,
   LoadingState,
   Modal,
-  PageHeader,
   StatusBadge,
   Tabs,
   Textarea,
@@ -107,26 +106,20 @@ export default function AdminReportsPage() {
 
   return (
     <AdminDashboardLayout
-      title="Reports & Disputes"
-      subtitle="Investigate flagged listings, customer disputes, and safety reports"
+      title="Safety Reports"
+      subtitle="Investigate flagged listings and user reports"
     >
       {!authorized ? (
         <LoadingState label="Verifying moderation permissions…" />
       ) : (
-        <div className="space-y-6">
-        <PageHeader
-          title="Platform Reports & Disputes"
-          description="Track moderation investigations and record resolution notes."
-          badge={<Badge variant="neutral">Demonstration queue</Badge>}
-        />
-
+        <div className="space-y-5">
         {notice && (
           <Alert variant="warning" onClose={() => setNotice('')}>
             {notice}
           </Alert>
         )}
 
-        <Tabs items={REPORT_TABS} value={tab} onChange={setTab} />
+        <Tabs variant="segmented" items={REPORT_TABS} value={tab} onChange={setTab} />
 
         <DataTable
           columns={columns}

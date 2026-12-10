@@ -175,8 +175,8 @@ function PaymentsPageContent() {
 
   return (
     <CustomerDashboardLayout
-      title="Payments & Receipts"
-      subtitle="Pay for approved quotations, verify manual bank transfers, and download receipts"
+      title="Payments"
+      subtitle="Invoices, bank transfers, and receipts"
       headerActions={
         <Button
           type="button"
@@ -184,20 +184,14 @@ function PaymentsPageContent() {
           leftIcon={<CreditCardIcon size={14} />}
           onClick={() => setCheckoutOpen((prev) => !prev)}
         >
-          {checkoutOpen ? 'Hide Checkout' : 'Checkout Preview'}
+          {checkoutOpen ? 'Hide Checkout' : 'Make Payment'}
         </Button>
       }
     >
       {!initialized ? (
-        <LoadingState label="Loading payments workspace…" />
+        <LoadingState label="Loading payments…" />
       ) : (
         <div className="space-y-6">
-          <Alert variant="info">
-            Payment gateway integration (Paystack / Flutterwave / Manual Transfer verification API) is
-            ready for backend adapter connection. Records marked <strong>Demo record</strong> below
-            illustrate the end-to-end transaction &amp; receipt lifecycle without charging real cards.
-          </Alert>
-
           {checkoutBanner && (
             <Alert variant="warning" onClose={() => setCheckoutBanner(null)}>
               {checkoutBanner}
@@ -207,7 +201,7 @@ function PaymentsPageContent() {
           {/* Summary Row */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Card padding="md">
-              <p className="text-xs font-medium text-ink-muted">Total Paid (Preview)</p>
+              <p className="text-xs font-medium text-ink-muted">Total Paid</p>
               <p className="mt-1 text-2xl font-bold text-ink tabular-nums">
                 {formatNgn(totalPaidNgn)}
               </p>
@@ -372,6 +366,7 @@ function PaymentsPageContent() {
             </div>
 
             <Tabs
+              variant="segmented"
               value={statusFilter}
               onChange={setStatusFilter}
               items={[

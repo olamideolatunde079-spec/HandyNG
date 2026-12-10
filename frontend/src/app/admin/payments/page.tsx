@@ -4,13 +4,11 @@ import { useMemo, useState } from 'react';
 import { AdminDashboardLayout } from '@/components/layout';
 import {
   Alert,
-  Badge,
   Button,
   ConfirmDialog,
   DataTable,
   LoadingState,
   Modal,
-  PageHeader,
   SearchBar,
   StatCard,
   StatusBadge,
@@ -170,19 +168,13 @@ export default function AdminPaymentsPage() {
 
   return (
     <AdminDashboardLayout
-      title="Payments & Manual Transfers"
-      subtitle="Verify manual bank transfers, monitor transaction settlements, and record refunds"
+      title="Payments & Transfers"
+      subtitle="Confirm bank transfers, settlements, and refunds"
     >
       {!authorized ? (
         <LoadingState label="Verifying payment confirmation permissions…" />
       ) : (
-        <div className="space-y-6">
-          <PageHeader
-            title="Financial Oversight & Manual Verification"
-            description="Confirm offline bank transfers for service bookings, vacancy fees, and sponsored advertisements."
-            badge={<Badge variant="neutral">RBAC Protected</Badge>}
-          />
-
+        <div className="space-y-5">
           {notice && (
             <Alert variant="warning" onClose={() => setNotice('')}>
               {notice}
@@ -191,27 +183,27 @@ export default function AdminPaymentsPage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <StatCard
-              label="Confirmed Volume (Demo)"
+              label="Confirmed Volume"
               value={formatNgn(totalConfirmedVolume)}
-              helper="Settled customer & ad payments"
+              helper="Settled payments"
               icon={<BanknoteIcon size={20} />}
             />
             <StatCard
               label="Awaiting Verification"
               value={pendingCount}
-              helper="Manual transfers requiring check"
+              helper="Manual transfers"
               icon={<CreditCardIcon size={20} />}
             />
             <StatCard
               label="Total Transactions"
               value={transactions.length}
-              helper="Across requests & ads"
+              helper="All recorded payments"
               icon={<ReceiptIcon size={20} />}
             />
           </div>
 
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <Tabs items={PAYMENT_TABS} value={tab} onChange={setTab} />
+            <Tabs variant="segmented" items={PAYMENT_TABS} value={tab} onChange={setTab} />
             <div className="w-full sm:max-w-xs">
               <SearchBar
                 value={search}

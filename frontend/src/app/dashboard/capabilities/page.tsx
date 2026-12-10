@@ -1,7 +1,6 @@
 'use client';
 
 import { Suspense, useState } from 'react';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { useAuth } from '@/contexts/AuthContext';
@@ -126,64 +125,31 @@ function CapabilitiesContent() {
 
   return (
     <CustomerDashboardLayout
-      title="Account Capabilities"
-      subtitle="Activate or manage capabilities on your single HandyNG account"
+      title="Capabilities"
+      subtitle="Manage what you can do on your HandyNG account"
     >
       {!initialized || authLoading || !profile ? (
-        <LoadingState label="Loading your account capabilities…" />
+        <LoadingState label="Loading capabilities…" />
       ) : (
         <div className="space-y-6">
           {enableTarget === 'offer_services' && !offerServicesActive && (
-            <Card padding="md" className="border-brand-border bg-brand-subtle/60">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="space-y-1">
-                  <h2 className="text-base font-semibold text-ink">
-                    Ready to offer your trade or service on HandyNG?
-                  </h2>
-                  <p className="text-sm text-ink-secondary">
-                    Enable <strong>Offer Services</strong> to unlock Provider Studio, post what
-                    services you offer, set your pricing, and receive incoming requests from
-                    customers.
+            <Card padding="md" className="border-brand-border bg-brand-subtle/50">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-ink">Enable Offer Services</h2>
+                  <p className="text-xs text-ink-secondary mt-0.5">
+                    Unlock Provider Studio to list services and receive customer requests.
                   </p>
                 </div>
                 <Button
                   type="button"
+                  size="sm"
                   loading={busyId === 'offer_services'}
                   onClick={() => void handleActivate('offer_services')}
-                  rightIcon={<ArrowRightIcon size={15} />}
+                  rightIcon={<ArrowRightIcon size={14} />}
                 >
                   Enable Offer Services
                 </Button>
-              </div>
-            </Card>
-          )}
-
-          {offerServicesActive && (
-            <Card padding="md" className="border-brand-border bg-brand-subtle/40">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h2 className="text-sm font-semibold text-ink">
-                    Service Provider Tools Unlocked
-                  </h2>
-                  <p className="text-xs text-ink-secondary mt-0.5">
-                    Post your services, view customers requesting your work, and exchange
-                    quotations and messages.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Link
-                    href="/artisan/services"
-                    className="inline-flex min-h-[38px] items-center justify-center rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors"
-                  >
-                    Post / Manage Services
-                  </Link>
-                  <Link
-                    href="/artisan/requests"
-                    className="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-canvas transition-colors"
-                  >
-                    Incoming Customer Requests
-                  </Link>
-                </div>
               </div>
             </Card>
           )}

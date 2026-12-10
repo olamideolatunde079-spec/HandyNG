@@ -23,9 +23,9 @@ import {
 const CORE_NAV: DashboardNavItem[] = [
   {
     href: '/dashboard',
-    label: 'Account Overview',
+    label: 'Overview',
     shortLabel: 'Home',
-    icon: <HomeIcon size={18} />,
+    icon: <HomeIcon size={17} />,
     exact: true,
     section: 'Workspace',
   },
@@ -33,70 +33,70 @@ const CORE_NAV: DashboardNavItem[] = [
     href: '/artisans',
     label: 'Find Artisans',
     shortLabel: 'Find',
-    icon: <SearchIcon size={18} />,
+    icon: <SearchIcon size={17} />,
     section: 'Workspace',
   },
   {
     href: '/dashboard/requests',
-    label: 'My Requests',
+    label: 'Requests',
     shortLabel: 'Requests',
-    icon: <ClipboardIcon size={18} />,
+    icon: <ClipboardIcon size={17} />,
     section: 'Workspace',
   },
   {
     href: '/dashboard/payments',
-    label: 'Payments & Receipts',
+    label: 'Payments',
     shortLabel: 'Payments',
-    icon: <CreditCardIcon size={18} />,
+    icon: <CreditCardIcon size={17} />,
     section: 'Workspace',
   },
   {
     href: '/dashboard/reviews',
-    label: 'My Reviews',
+    label: 'Reviews',
     shortLabel: 'Reviews',
-    icon: <StarIcon size={18} />,
+    icon: <StarIcon size={17} />,
     section: 'Workspace',
   },
   {
     href: '/dashboard/jobs',
-    label: 'Employment',
+    label: 'Jobs',
     shortLabel: 'Jobs',
-    icon: <BriefcaseIcon size={18} />,
+    icon: <BriefcaseIcon size={17} />,
     section: 'Opportunities',
   },
   {
     href: '/dashboard/hire',
     label: 'Hire Workers',
     shortLabel: 'Hire',
-    icon: <UsersIcon size={18} />,
+    icon: <UsersIcon size={17} />,
     section: 'Opportunities',
   },
   {
     href: '/dashboard/business',
     label: 'Business & Ads',
     shortLabel: 'Business',
-    icon: <BuildingIcon size={18} />,
+    icon: <BuildingIcon size={17} />,
     section: 'Opportunities',
   },
   {
     href: '/dashboard/capabilities',
     label: 'Capabilities',
     shortLabel: 'Access',
-    icon: <GridIcon size={18} />,
+    icon: <GridIcon size={17} />,
     section: 'Account',
   },
   {
     href: '/dashboard/notifications',
     label: 'Notifications',
     shortLabel: 'Alerts',
-    icon: <BellIcon size={18} />,
+    icon: <BellIcon size={17} />,
     section: 'Account',
   },
   {
     href: '/dashboard/profile',
-    label: 'My Profile',
+    label: 'Profile',
     shortLabel: 'Profile',
-    icon: <UserIcon size={18} />,
+    icon: <UserIcon size={17} />,
     section: 'Account',
   },
 ];
@@ -132,8 +132,8 @@ export default function CustomerDashboardLayout({
       href: '/artisan/dashboard',
       label: 'Provider Studio',
       shortLabel: 'Provider',
-      icon: <WrenchIcon size={18} />,
-      section: 'Provider Mode',
+      icon: <WrenchIcon size={17} />,
+      section: 'Switch Workspace',
     });
   }
 
@@ -142,20 +142,10 @@ export default function CustomerDashboardLayout({
       href: '/admin',
       label: 'Admin Console',
       shortLabel: 'Admin',
-      icon: <ShieldCheckIcon size={18} />,
+      icon: <ShieldCheckIcon size={17} />,
       section: 'Administration',
     });
   }
-
-  const workspaceSwitcher = hasProviderAccess ? (
-    <Link
-      href="/artisan/dashboard"
-      className="flex items-center justify-between rounded-xl border border-brand-border bg-brand-subtle/60 px-3 py-2 text-xs font-semibold text-brand hover:bg-brand-light transition-colors"
-    >
-      <span>Switch to Provider Studio</span>
-      <span>&rarr;</span>
-    </Link>
-  ) : undefined;
 
   const defaultAction = (
     <Link
@@ -174,7 +164,6 @@ export default function CustomerDashboardLayout({
       portalTone="brand"
       notificationScope="account"
       notificationsHref="/dashboard/notifications"
-      workspaceSwitcher={workspaceSwitcher}
       navItems={navItems}
       bottomNavItems={BOTTOM_NAV}
       headerActions={headerActions ?? defaultAction}

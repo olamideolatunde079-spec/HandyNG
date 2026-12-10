@@ -8,12 +8,8 @@ import {
   ArrowRightIcon,
   BriefcaseIcon,
   CheckCircleIcon,
-  ClipboardIcon,
   CreditCardIcon,
   FlagIcon,
-  GridIcon,
-  HistoryIcon,
-  LockIcon,
   MegaphoneIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
@@ -58,70 +54,67 @@ export default function AdminDashboardView() {
     };
   }, [authorized, token]);
 
-  const shortcuts = [
-    {
-      href: '/admin/verification',
-      label: 'Verification Queue',
-      icon: ShieldCheckIcon,
-      show: hasAdminPermission('can_verify_artisans'),
-    },
-    {
-      href: '/admin/disputes',
-      label: 'Disputes Resolution',
-      icon: ShieldAlertIcon,
-      show: hasAdminPermission('can_moderate_reviews_reports'),
-    },
-    {
-      href: '/admin/payments',
-      label: 'Payments & Manual Transfers',
-      icon: CreditCardIcon,
-      show: hasAdminPermission('can_confirm_manual_payments'),
-    },
-    {
-      href: '/admin/users',
-      label: 'User Accounts',
-      icon: UsersIcon,
-      show: hasAdminPermission('can_view_users'),
-    },
-    {
-      href: '/admin/job-requests',
-      label: 'Job Publication Queue',
-      icon: BriefcaseIcon,
-      show: hasAdminPermission('can_manage_jobs_ads'),
-    },
-    {
-      href: '/admin/advertisements',
-      label: 'Sponsored Ads Moderation',
-      icon: MegaphoneIcon,
-      show: hasAdminPermission('can_manage_jobs_ads'),
-    },
-    {
-      href: '/admin/reports',
-      label: 'Safety Reports',
-      icon: FlagIcon,
-      show: hasAdminPermission('can_moderate_reviews_reports'),
-    },
-    {
-      href: '/admin/team',
-      label: 'Admin Team & Permissions',
-      icon: LockIcon,
-      show: adminTier === 'super_admin',
-    },
-    {
-      href: '/admin/audit-logs',
-      label: 'Audit Logs',
-      icon: HistoryIcon,
-      show: adminTier === 'super_admin',
-    },
-  ].filter((item) => item.show);
+  const queues = data
+    ? [
+        {
+          href: '/admin/verification',
+          label: 'ID Verifications',
+          count: data.pendingVerifications.length,
+          icon: ShieldCheckIcon,
+          show: hasAdminPermission('can_verify_artisans'),
+        },
+        {
+          href: '/admin/payments',
+          label: 'Manual Transfers',
+          count: data.pendingManualPaymentsCount,
+          icon: CreditCardIcon,
+          show: hasAdminPermission('can_confirm_manual_payments'),
+        },
+        {
+          href: '/admin/job-requests',
+          label: 'Job Queue',
+          count: data.pendingJobRequests,
+          icon: BriefcaseIcon,
+          show: hasAdminPermission('can_manage_jobs_ads'),
+        },
+        {
+          href: '/admin/advertisements',
+          label: 'Ad Approvals',
+          count: data.pendingAdRequests,
+          icon: MegaphoneIcon,
+          show: hasAdminPermission('can_manage_jobs_ads'),
+        },
+        {
+          href: '/admin/disputes',
+          label: 'Open Disputes',
+          count: data.openDisputesCount,
+          icon: ShieldAlertIcon,
+          show: hasAdminPermission('can_moderate_reviews_reports'),
+        },
+        {
+          href: '/admin/reports',
+          label: 'Safety Reports',
+          count: data.openReportsCount,
+          icon: FlagIcon,
+          show: hasAdminPermission('can_moderate_reviews_reports'),
+        },
+      ].filter((item) => item.show)
+    : [];
+
+  const totalPendingReviews = data
+    ? data.pendingVerifications.length +
+      data.pendingManualPaymentsCount +
+      data.pendingJobRequests +
+      data.pendingAdRequests
+    : 0;
 
   return (
     <AdminDashboardLayout
-      title="Admin Console Overview"
+      title="Admin Overview"
       subtitle={
         adminTier === 'super_admin'
-          ? 'Super Admin governance across verifications, disputes, manual payments, ads, and team permissions'
-          : 'Assigned Admin moderation workspace scoped to your delegated permissions'
+          ? 'Platform metrics, approval queues, and moderation'
+          : 'Your assigned moderation queues'
       }
       headerActions={
         hasAdminPermission('can_verify_artisans') ? (
@@ -129,7 +122,7 @@ export default function AdminDashboardView() {
             href="/admin/verification"
             className="inline-flex min-h-[36px] items-center justify-center rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors whitespace-nowrap"
           >
-            Open Verification Queue
+            Verification Queue
           </Link>
         ) : undefined
       }
@@ -140,58 +133,31 @@ export default function AdminDashboardView() {
         <div className="space-y-6">
           {error && <Alert variant="error">{error}</Alert>}
 
-          {/* Primary KPI Grid */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {/* 4 High-Signal KPI Cards */}
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <StatCard
-              label="Total Users (Demo)"
+              label="Total Users"
               value={data.usersTotal}
-              helper="Unified HandyNG accounts"
+              helper={`${data.servicesTotal} active services`}
               icon={<UsersIcon size={20} />}
             />
             <StatCard
-              label="Service Providers"
+              label="Providers"
               value={data.artisansTotal}
-              helper={`${data.verifiedCount} approved verifications`}
+              helper={`${data.verifiedCount} verified`}
               icon={<WrenchIcon size={20} />}
             />
             <StatCard
-              label="Pending Verifications"
-              value={data.pendingVerifications.length}
-              helper="IDs awaiting admin review"
+              label="Pending Approvals"
+              value={totalPendingReviews}
+              helper={`${data.serviceRequestsTotal} total requests`}
               icon={<ShieldCheckIcon size={20} />}
             />
             <StatCard
-              label="Published Services"
-              value={data.servicesTotal}
-              helper="Active trade listings"
-              icon={<GridIcon size={20} />}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard
-              label="Service Requests"
-              value={data.serviceRequestsTotal}
-              helper="Tracked job requests"
-              icon={<ClipboardIcon size={20} />}
-            />
-            <StatCard
-              label="Open Disputes"
-              value={data.openDisputesCount}
-              helper={`${data.openReportsCount} safety reports open`}
+              label="Disputes & Reports"
+              value={data.openDisputesCount + data.openReportsCount}
+              helper={`${data.publishedAdsCount} live ads`}
               icon={<ShieldAlertIcon size={20} />}
-            />
-            <StatCard
-              label="Pending Transfers"
-              value={data.pendingManualPaymentsCount}
-              helper="Manual payments to verify"
-              icon={<CreditCardIcon size={20} />}
-            />
-            <StatCard
-              label="Jobs & Ads Queue"
-              value={data.pendingJobRequests + data.pendingAdRequests}
-              helper={`${data.publishedAdsCount} sponsored ads live`}
-              icon={<MegaphoneIcon size={20} />}
             />
           </div>
 
@@ -199,12 +165,7 @@ export default function AdminDashboardView() {
             {/* Verification Queue */}
             <Card padding="md" className="lg:col-span-2 space-y-4">
               <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
-                <div>
-                  <h2 className="text-base font-semibold text-ink">Pending Verification Queue</h2>
-                  <p className="text-xs text-ink-muted">
-                    Latest government ID submissions requiring administrator decision.
-                  </p>
-                </div>
+                <h2 className="text-base font-semibold text-ink">Pending Verifications</h2>
                 {hasAdminPermission('can_verify_artisans') && (
                   <Link
                     href="/admin/verification"
@@ -219,7 +180,7 @@ export default function AdminDashboardView() {
               {data.pendingVerifications.length === 0 ? (
                 <div className="flex items-center gap-3 rounded-xl border border-line bg-canvas p-5 text-sm text-ink-secondary">
                   <CheckCircleIcon size={18} className="text-brand shrink-0" />
-                  <span>All pending artisan verification applications have been reviewed.</span>
+                  <span>All pending verifications have been reviewed.</span>
                 </div>
               ) : (
                 <ul className="divide-y divide-line">
@@ -236,7 +197,7 @@ export default function AdminDashboardView() {
                         <div>
                           <p className="font-semibold text-ink">{name}</p>
                           <p className="text-xs text-ink-muted">
-                            {item.document_type} &middot; Submitted{' '}
+                            {item.document_type} &middot;{' '}
                             {new Date(item.submitted_at).toLocaleDateString('en-NG')}
                           </p>
                         </div>
@@ -255,16 +216,16 @@ export default function AdminDashboardView() {
               )}
             </Card>
 
-            {/* Moderation Shortcuts */}
+            {/* Attention Queues */}
             <Card padding="md" className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-base font-semibold text-ink">Role Workspaces</h2>
+              <div className="flex items-center justify-between border-b border-line pb-3">
+                <h2 className="text-base font-semibold text-ink">Action Queues</h2>
                 <Badge variant="primary" size="sm">
-                  {adminTier === 'super_admin' ? 'Super Admin' : 'Assigned Admin'}
+                  {adminTier === 'super_admin' ? 'Super Admin' : 'Admin'}
                 </Badge>
               </div>
               <div className="space-y-2">
-                {shortcuts.map((item) => {
+                {queues.map((item) => {
                   const Icon = item.icon;
                   return (
                     <Link
@@ -276,7 +237,13 @@ export default function AdminDashboardView() {
                         <Icon size={16} className="text-brand" />
                         <span>{item.label}</span>
                       </span>
-                      <ArrowRightIcon size={14} className="text-ink-muted" />
+                      {item.count > 0 ? (
+                        <Badge variant="warning" size="sm">
+                          {item.count}
+                        </Badge>
+                      ) : (
+                        <span className="text-xs text-ink-muted">0</span>
+                      )}
                     </Link>
                   );
                 })}

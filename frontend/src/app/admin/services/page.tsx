@@ -7,11 +7,9 @@ import {
   Alert,
   Badge,
   Button,
-  Card,
   DataTable,
   LoadingState,
   Modal,
-  PageHeader,
   SearchBar,
   Select,
   StatusBadge,
@@ -128,46 +126,38 @@ export default function AdminServicesPage() {
   return (
     <AdminDashboardLayout
       title="Service Listings"
-      subtitle="Audit published service offerings and pricing clarity"
+      subtitle={`${services.length} published listings`}
     >
       {!authorized ? (
         <LoadingState label="Verifying moderation permissions…" />
       ) : (
-        <div className="space-y-6">
-        <PageHeader
-          title="Published Service Listings"
-          description="Monitor service titles, descriptions, and pricing compliance."
-          badge={<Badge variant="primary">{services.length} services</Badge>}
-        />
-
+        <div className="space-y-5">
         {actionNotice && (
           <Alert variant="warning" onClose={() => setActionNotice('')}>
             {actionNotice}
           </Alert>
         )}
 
-        <Card padding="md">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-end">
-            <div className="sm:col-span-8">
-              <SearchBar
-                value={search}
-                onChange={setSearch}
-                placeholder="Search service title or provider name…"
-              />
-            </div>
-            <div className="sm:col-span-4">
-              <Select
-                label="Listing status"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'inactive')}
-              >
-                <option value="all">All listings</option>
-                <option value="active">Active</option>
-                <option value="inactive">Paused</option>
-              </Select>
-            </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
+          <div className="sm:col-span-8">
+            <SearchBar
+              value={search}
+              onChange={setSearch}
+              placeholder="Search service title or provider name…"
+            />
           </div>
-        </Card>
+          <div className="sm:col-span-4">
+            <Select
+              label="Status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'inactive')}
+            >
+              <option value="all">All listings</option>
+              <option value="active">Active</option>
+              <option value="inactive">Paused</option>
+            </Select>
+          </div>
+        </div>
 
         <DataTable
           columns={columns}

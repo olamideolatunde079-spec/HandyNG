@@ -9,7 +9,6 @@ import {
   Button,
   DataTable,
   LoadingState,
-  PageHeader,
   SearchBar,
   StatusBadge,
   TableColumn,
@@ -105,26 +104,20 @@ export default function AdminJobsPage() {
   return (
     <AdminDashboardLayout
       title="Published Jobs"
-      subtitle="Manage live employment vacancies visible on the HandyNG job board"
+      subtitle="Live employment vacancies on the job board"
       headerActions={
         <Link
           href="/admin/job-requests"
           className="inline-flex min-h-[36px] items-center justify-center rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover whitespace-nowrap"
         >
-          Review Job Requests
+          Job Queue
         </Link>
       }
     >
       {!authorized ? (
         <LoadingState label="Verifying jobs management permissions…" />
       ) : (
-        <div className="space-y-6">
-        <PageHeader
-          title="Published Employment Vacancies"
-          description="Monitor live direct-contact vacancies across Jalingo, Taraba State, and Nigeria."
-          badge={<Badge variant="neutral">Demonstration listings</Badge>}
-        />
-
+        <div className="space-y-5">
         {notice && (
           <Alert variant="warning" onClose={() => setNotice('')}>
             {notice}

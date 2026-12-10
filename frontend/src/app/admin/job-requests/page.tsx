@@ -9,7 +9,6 @@ import {
   DataTable,
   LoadingState,
   Modal,
-  PageHeader,
   StatusBadge,
   Tabs,
   Textarea,
@@ -118,26 +117,20 @@ export default function AdminJobRequestsPage() {
 
   return (
     <AdminDashboardLayout
-      title="Job Publication Requests"
-      subtitle="Inspect employer vacancy submissions, verify payment confirmation, and approve or reject"
+      title="Job Queue"
+      subtitle="Approve employer vacancies before publishing"
     >
       {!authorized ? (
         <LoadingState label="Verifying jobs management permissions…" />
       ) : (
-        <div className="space-y-6">
-        <PageHeader
-          title="Job Publication Queue"
-          description="Employers submit job vacancies for administrator verification prior to public board publication."
-          badge={<Badge variant="neutral">Demonstration queue</Badge>}
-        />
-
+        <div className="space-y-5">
         {notice && (
           <Alert variant="warning" onClose={() => setNotice('')}>
             {notice}
           </Alert>
         )}
 
-        <Tabs items={QUEUE_TABS} value={tab} onChange={setTab} />
+        <Tabs variant="segmented" items={QUEUE_TABS} value={tab} onChange={setTab} />
 
         <DataTable
           columns={columns}

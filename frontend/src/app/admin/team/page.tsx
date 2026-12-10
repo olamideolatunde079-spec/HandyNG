@@ -12,11 +12,10 @@ import {
   Input,
   LoadingState,
   Modal,
-  PageHeader,
   StatusBadge,
 } from '@/components/ui';
 import type { TableColumn } from '@/components/ui';
-import { LockIcon, PlusIcon, ShieldCheckIcon } from '@/components/ui/Icons';
+import { PlusIcon, ShieldCheckIcon } from '@/components/ui/Icons';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 import { getAdminTeamMembers, submitAdminModerationAction } from '@/services/admin';
 import {
@@ -198,8 +197,8 @@ export default function AdminTeamPage() {
 
   return (
     <AdminDashboardLayout
-      title="Admin Team & Permissions"
-      subtitle="Super Admin governance for delegating granular scopes to Assigned Admins"
+      title="Admin Team"
+      subtitle="Manage assigned admins and permissions"
       headerActions={
         <Button size="sm" leftIcon={<PlusIcon size={14} />} onClick={() => setCreateOpen(true)}>
           Assign Admin
@@ -209,16 +208,7 @@ export default function AdminTeamPage() {
       {!authorized ? (
         <LoadingState label="Verifying Super Admin clearance…" />
       ) : (
-        <div className="space-y-6">
-          <PageHeader
-            title="Administrator Roster & RBAC"
-            description="Only Super Admins can assign new administrators, adjust delegated permissions, or suspend operator access."
-            badge={
-              <Badge variant="primary" icon={<LockIcon size={12} />}>
-                Super Admin Only
-              </Badge>
-            }
-          />
+        <div className="space-y-5">
 
           {notice && (
             <Alert variant="warning" onClose={() => setNotice('')}>

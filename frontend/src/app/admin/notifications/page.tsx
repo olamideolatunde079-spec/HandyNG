@@ -35,8 +35,8 @@ export default function AdminNotificationsPage() {
 
   return (
     <AdminDashboardLayout
-      title="Administrator Alerts"
-      subtitle="Priority notifications for verification queues, escalated disputes, and manual payment reviews"
+      title="Alerts"
+      subtitle="Verification, dispute, and transfer alerts"
       headerActions={
         unreadCount > 0 ? (
           <Button
@@ -59,6 +59,7 @@ export default function AdminNotificationsPage() {
         )}
 
         <Tabs
+          variant="segmented"
           value={tab}
           onChange={setTab}
           items={[

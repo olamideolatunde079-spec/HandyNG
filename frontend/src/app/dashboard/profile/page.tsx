@@ -91,24 +91,25 @@ export default function CustomerProfilePage() {
     await refreshProfile();
   }
 
+  const completionFields = [
+    { label: 'Name', completed: Boolean(form.first_name && form.last_name) },
+    { label: 'Phone', completed: Boolean(form.phone) },
+    { label: 'City & State', completed: Boolean(form.city && form.state) },
+    { label: 'Address', completed: Boolean(form.address) },
+    { label: 'Photo', completed: Boolean(profile?.avatar_url) },
+  ];
+  const profileIncomplete = completionFields.some((f) => !f.completed);
+
   return (
     <CustomerDashboardLayout
-      title="My Profile"
-      subtitle="Update your contact details and location information"
+      title="Profile"
+      subtitle="Contact details and location"
     >
       {!initialized || !profile ? (
         <LoadingState label="Loading your profile…" />
       ) : (
         <div className="mx-auto max-w-3xl space-y-6">
-          <ProfileCompletionIndicator
-            fields={[
-              { label: 'First & Last Name', completed: Boolean(form.first_name && form.last_name) },
-              { label: 'Phone Number', completed: Boolean(form.phone) },
-              { label: 'City & State', completed: Boolean(form.city && form.state) },
-              { label: 'Street Address', completed: Boolean(form.address) },
-              { label: 'Profile Photo', completed: Boolean(profile.avatar_url) },
-            ]}
-          />
+          {profileIncomplete && <ProfileCompletionIndicator fields={completionFields} />}
 
           <Card padding="none" className="overflow-hidden">
             {/* Avatar section */}

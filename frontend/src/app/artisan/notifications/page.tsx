@@ -37,8 +37,8 @@ export default function ArtisanNotificationsPage() {
 
   return (
     <ArtisanDashboardLayout
-      title="Provider Notifications"
-      subtitle="Incoming job alerts, quotation responses, verification updates, and payout notices"
+      title="Notifications"
+      subtitle="Job requests, quotes, and payout updates"
       headerActions={
         unreadCount > 0 ? (
           <Button
@@ -64,6 +64,7 @@ export default function ArtisanNotificationsPage() {
           )}
 
           <Tabs
+            variant="segmented"
             value={tab}
             onChange={setTab}
             items={[

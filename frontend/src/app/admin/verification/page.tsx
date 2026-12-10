@@ -9,6 +9,7 @@ import Card from '@/components/ui/Card';
 import EmptyState from '@/components/ui/EmptyState';
 import { Textarea } from '@/components/ui/Input';
 import { LoadingState } from '@/components/ui/LoadingState';
+import Tabs from '@/components/ui/Tabs';
 import { ShieldCheckIcon } from '@/components/ui/Icons';
 import { useAuthToken } from '@/hooks/useAuthToken';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
@@ -107,7 +108,7 @@ export default function AdminVerificationPage() {
   return (
     <AdminDashboardLayout
       title="Verification Queue"
-      subtitle="Review artisan government ID documents and approve or reject verification applications"
+      subtitle="Approve or reject artisan ID submissions"
     >
       {!initialized ? (
         <LoadingState label="Loading verification queue…" />
@@ -124,29 +125,15 @@ export default function AdminVerificationPage() {
             </Alert>
           )}
 
-          {/* Status Filter Tabs */}
-          <div
-            className="flex flex-wrap gap-2 border-b border-line pb-px"
-            role="tablist"
-            aria-label="Request status"
-          >
-            {FILTERS.map((status) => (
-              <button
-                key={status}
-                type="button"
-                role="tab"
-                aria-selected={filter === status}
-                onClick={() => setFilter(status)}
-                className={`border-b-2 px-4 py-2.5 text-sm capitalize transition-colors ${
-                  filter === status
-                    ? 'border-brand font-semibold text-brand'
-                    : 'border-transparent font-medium text-ink-muted hover:border-line-strong hover:text-ink'
-                }`}
-              >
-                {status}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            variant="segmented"
+            value={filter}
+            onChange={(val) => setFilter(val as VerificationStatus)}
+            items={FILTERS.map((status) => ({
+              value: status,
+              label: status.charAt(0).toUpperCase() + status.slice(1),
+            }))}
+          />
 
           <Card padding="none" className="overflow-hidden">
             <div className="grid min-h-[28rem] grid-cols-1 lg:grid-cols-[20rem_minmax(0,1fr)]">

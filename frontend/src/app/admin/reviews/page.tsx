@@ -5,12 +5,10 @@ import Link from 'next/link';
 import { AdminDashboardLayout } from '@/components/layout';
 import {
   Alert,
-  Badge,
   Button,
   DataTable,
   LoadingState,
   Modal,
-  PageHeader,
   SearchBar,
   StatusBadge,
   TableColumn,
@@ -117,18 +115,13 @@ export default function AdminReviewsPage() {
 
   return (
     <AdminDashboardLayout
-      title="Reviews Moderation"
-      subtitle="Audit verified customer reviews for policy compliance and fairness"
+      title="Reviews"
+      subtitle="Audit customer feedback and policy compliance"
     >
       {!authorized ? (
         <LoadingState label="Verifying moderation permissions…" />
       ) : (
-        <div className="space-y-6">
-        <PageHeader
-          title="Customer Reviews"
-          description="Inspect feedback submitted after completed service requests."
-          badge={<Badge variant="neutral">Demonstration moderation</Badge>}
-        />
+        <div className="space-y-5">
 
         {notice && (
           <Alert variant="warning" onClose={() => setNotice('')}>

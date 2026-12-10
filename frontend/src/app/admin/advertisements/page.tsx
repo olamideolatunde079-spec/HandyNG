@@ -9,7 +9,6 @@ import {
   DataTable,
   LoadingState,
   Modal,
-  PageHeader,
   StatusBadge,
   Tabs,
   Textarea,
@@ -172,18 +171,13 @@ export default function AdminAdvertisementsPage() {
 
   return (
     <AdminDashboardLayout
-      title="Advertisements & Sponsored Listings"
-      subtitle="Moderate ads from subscribed businesses and publish higher-tier listings with priority ranking"
+      title="Sponsored Ads"
+      subtitle="Moderate and publish business advertisements"
     >
       {!authorized || loading ? (
         <LoadingState label="Loading advertisements queue…" />
       ) : (
-        <div className="space-y-6">
-          <PageHeader
-            title="Advertisement Moderation"
-            description="Only paid, admin-approved businesses within their active period quota can submit ads for live publication."
-          />
-
+        <div className="space-y-5">
           {errorMsg && (
             <Alert variant="error" onClose={() => setErrorMsg('')}>
               {errorMsg}
@@ -195,7 +189,7 @@ export default function AdminAdvertisementsPage() {
             </Alert>
           )}
 
-          <Tabs items={AD_TABS} value={tab} onChange={setTab} />
+          <Tabs variant="segmented" items={AD_TABS} value={tab} onChange={setTab} />
 
           <DataTable
             columns={columns}

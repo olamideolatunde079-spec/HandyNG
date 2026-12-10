@@ -4,12 +4,10 @@ import { FormEvent, useState } from 'react';
 import { AdminDashboardLayout } from '@/components/layout';
 import {
   Alert,
-  Badge,
   Button,
   Card,
   Input,
   LoadingState,
-  PageHeader,
   Select,
 } from '@/components/ui';
 import { ShieldCheckIcon } from '@/components/ui/Icons';
@@ -38,18 +36,13 @@ export default function AdminSettingsPage() {
 
   return (
     <AdminDashboardLayout
-      title="Platform Settings"
-      subtitle="Review HandyNG regional defaults, verification rules, and publication fees"
+      title="Settings"
+      subtitle="Regional defaults, verification, and fee policy"
     >
       {!authorized ? (
         <LoadingState label="Verifying Super Admin clearance…" />
       ) : (
-        <div className="mx-auto max-w-4xl space-y-6">
-        <PageHeader
-          title="Marketplace Configuration"
-          description="Operational configuration controls for HandyNG regional focus, verification review, and moderated listings."
-          badge={<Badge variant="neutral">Read / Draft UI</Badge>}
-        />
+        <div className="mx-auto max-w-4xl space-y-5">
 
         {notice && (
           <Alert variant="warning" onClose={() => setNotice('')}>

@@ -4,13 +4,10 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AdminDashboardLayout } from '@/components/layout';
 import {
-  Alert,
   Badge,
-  Card,
   DataTable,
   InitialsAvatar,
   LoadingState,
-  PageHeader,
   SearchBar,
   Select,
   StatusBadge,
@@ -111,26 +108,14 @@ export default function AdminUsersPage() {
 
   return (
     <AdminDashboardLayout
-      title="User Accounts"
-      subtitle="Inspect HandyNG accounts, active capabilities, and moderation status"
+      title="Users"
+      subtitle="Accounts, capabilities, and status"
     >
       {!authorized ? (
         <LoadingState label="Verifying administrator permissions…" />
       ) : (
-        <div className="space-y-6">
-        <PageHeader
-          title="Registered Accounts"
-          description="View unified HandyNG user accounts and inspect capability assignments. Admin accounts are managed internally and cannot be created through public forms."
-          badge={<Badge variant="neutral">Demonstration directory</Badge>}
-        />
-
-        <Alert variant="info">
-          Directory data shown below reflects local demonstration accounts until the admin user
-          management backend endpoint is connected.
-        </Alert>
-
-        <Card padding="md">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-end">
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
             <div className="sm:col-span-8">
               <SearchBar
                 value={search}
@@ -140,7 +125,7 @@ export default function AdminUsersPage() {
             </div>
             <div className="sm:col-span-4">
               <Select
-                label="Filter by role"
+                label="Role"
                 value={roleFilter}
                 onChange={(e) => setRoleFilter(e.target.value)}
               >
@@ -151,7 +136,6 @@ export default function AdminUsersPage() {
               </Select>
             </div>
           </div>
-        </Card>
 
         <DataTable
           columns={columns}

@@ -111,17 +111,12 @@ export default function ArtisanEarningsPage() {
   return (
     <ArtisanDashboardLayout
       title="Earnings & Payouts"
-      subtitle="Track completed job settlements, pending payouts, and your Nigerian bank payout account"
+      subtitle="Settlements, payouts, and bank account"
     >
       {!initialized ? (
         <LoadingState label="Loading earnings & payouts…" />
       ) : (
         <div className="space-y-6">
-          <Alert variant="info">
-            Settlement figures below are demonstration previews showing how completed service request
-            payouts and bank account verification appear once backend payout webhooks are connected.
-          </Alert>
-
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <StatCard
               label="Total Settled Earnings"

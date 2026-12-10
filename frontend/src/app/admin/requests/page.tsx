@@ -5,12 +5,10 @@ import Link from 'next/link';
 import { AdminDashboardLayout } from '@/components/layout';
 import {
   Alert,
-  Badge,
   Button,
   DataTable,
   LoadingState,
   Modal,
-  PageHeader,
   SearchBar,
   StatusBadge,
   Tabs,
@@ -113,19 +111,13 @@ export default function AdminRequestsPage() {
 
   return (
     <AdminDashboardLayout
-      title="Service Requests Oversight"
-      subtitle="Monitor platform service requests across all lifecycle stages including disputes"
+      title="Service Requests"
+      subtitle="Monitor requests and disputed jobs"
     >
       {!authorized ? (
         <LoadingState label="Verifying moderation permissions…" />
       ) : (
-        <div className="space-y-6">
-        <PageHeader
-          title="Service Requests"
-          description="Track customer-to-provider requests, budgets, and disputed jobs."
-          badge={<Badge variant="neutral">Demonstration oversight</Badge>}
-        />
-
+        <div className="space-y-5">
         {notice && (
           <Alert variant="warning" onClose={() => setNotice('')}>
             {notice}
@@ -133,7 +125,7 @@ export default function AdminRequestsPage() {
         )}
 
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <Tabs items={REQUEST_TABS} value={statusTab} onChange={setStatusTab} />
+          <Tabs variant="segmented" items={REQUEST_TABS} value={statusTab} onChange={setStatusTab} />
           <div className="w-full sm:max-w-xs">
             <SearchBar
               value={search}

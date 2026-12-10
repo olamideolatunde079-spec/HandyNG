@@ -5,14 +5,12 @@ import Link from 'next/link';
 import { AdminDashboardLayout } from '@/components/layout';
 import {
   Alert,
-  Badge,
   Button,
   ConfirmDialog,
   DataTable,
   ImageGallery,
   LoadingState,
   Modal,
-  PageHeader,
   SearchBar,
   Select,
   StatusBadge,
@@ -144,19 +142,13 @@ export default function AdminDisputesPage() {
 
   return (
     <AdminDashboardLayout
-      title="Disputes Resolution"
-      subtitle="Investigate customer-provider disagreements, review photo evidence, and determine settlement or refund outcomes"
+      title="Disputes"
+      subtitle="Review evidence and decide escrow outcomes"
     >
       {!authorized ? (
         <LoadingState label="Verifying moderation permissions…" />
       ) : (
-        <div className="space-y-6">
-          <PageHeader
-            title="Service Disputes Queue"
-            description="Review disputed requests, payment holds, and uploaded evidence before closing or issuing refunds."
-            badge={<Badge variant="neutral">Moderation &amp; Escrow</Badge>}
-          />
-
+        <div className="space-y-5">
           {notice && (
             <Alert variant="warning" onClose={() => setNotice('')}>
               {notice}
@@ -164,7 +156,7 @@ export default function AdminDisputesPage() {
           )}
 
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <Tabs items={DISPUTE_TABS} value={tab} onChange={setTab} />
+            <Tabs variant="segmented" items={DISPUTE_TABS} value={tab} onChange={setTab} />
             <div className="w-full sm:max-w-xs">
               <SearchBar
                 value={search}

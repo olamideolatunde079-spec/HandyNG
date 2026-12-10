@@ -47,7 +47,6 @@ export interface DashboardShellProps {
   portalBadgeSecondary?: string;
   notificationScope?: NotificationScope;
   notificationsHref?: string;
-  workspaceSwitcher?: ReactNode;
   navItems: DashboardNavItem[];
   bottomNavItems?: DashboardNavItem[];
   headerActions?: ReactNode;
@@ -68,7 +67,6 @@ export default function DashboardShell({
   portalBadgeSecondary,
   notificationScope = 'account',
   notificationsHref = '/dashboard/notifications',
-  workspaceSwitcher,
   navItems,
   bottomNavItems,
   headerActions,
@@ -135,8 +133,8 @@ export default function DashboardShell({
         ? 'Assigned Admin'
         : 'Super Admin'
       : profile?.role === 'artisan'
-        ? 'Account · Service Provider'
-        : 'HandyNG Account';
+        ? 'Service Provider'
+        : 'Member';
 
   const accountMenuItems: DropdownItem[] =
     portalTone === 'admin'
@@ -147,12 +145,12 @@ export default function DashboardShell({
             onClick: () => router.push('/admin'),
           },
           {
-            label: 'Platform Settings',
+            label: 'Settings',
             icon: <GridIcon size={15} />,
             onClick: () => router.push('/admin/settings'),
           },
           {
-            label: 'Public Marketplace',
+            label: 'Public Site',
             icon: <ExternalLinkIcon size={15} />,
             onClick: () => router.push('/'),
           },
@@ -165,12 +163,12 @@ export default function DashboardShell({
         ]
       : [
           {
-            label: 'Account Overview',
+            label: 'Overview',
             icon: <GridIcon size={15} />,
             onClick: () => router.push('/dashboard'),
           },
           {
-            label: 'My Profile',
+            label: 'Profile',
             icon: <UserIcon size={15} />,
             onClick: () => router.push('/dashboard/profile'),
           },
@@ -180,7 +178,7 @@ export default function DashboardShell({
             onClick: () => router.push('/dashboard/capabilities'),
           },
           {
-            label: 'Public Marketplace',
+            label: 'Public Site',
             icon: <ExternalLinkIcon size={15} />,
             onClick: () => router.push('/'),
           },
@@ -213,7 +211,7 @@ export default function DashboardShell({
         {/* Sidebar header */}
         <div
           className={`flex items-center border-b border-line py-3.5 ${
-            isMini ? 'justify-center px-2' : 'justify-between px-5'
+            isMini ? 'justify-center px-2' : 'justify-between px-4'
           }`}
         >
           {isMini ? (
@@ -222,13 +220,18 @@ export default function DashboardShell({
               onClick={() => setCollapsed(false)}
               aria-label="Expand sidebar"
               title="Expand sidebar"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-canvas text-ink hover:bg-brand-light hover:text-brand transition-colors"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-canvas text-ink hover:bg-brand-light hover:text-brand transition-colors"
             >
-              <PanelLeftIcon size={18} />
+              <PanelLeftIcon size={17} />
             </button>
           ) : (
             <>
-              <BrandLogo href="/" size="sm" />
+              <div className="min-w-0 flex items-center gap-2">
+                <BrandLogo href="/" size="sm" />
+                <span className="text-[11px] font-medium text-ink-muted truncate">
+                  {portalBadgeSecondary ?? portalLabel}
+                </span>
+              </div>
               {isMobileDrawer ? (
                 <button
                   type="button"
@@ -253,36 +256,13 @@ export default function DashboardShell({
           )}
         </div>
 
-        {/* Portal indicator & workspace switcher */}
-        {!isMini && (
-          <div className="px-5 pt-4 pb-1 space-y-2.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span
-                className={`inline-flex items-center rounded-lg px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${
-                  portalTone === 'admin'
-                    ? 'bg-ink text-white'
-                    : 'bg-brand-light text-brand border border-brand-border'
-                }`}
-              >
-                {portalLabel}
-              </span>
-              {portalBadgeSecondary && (
-                <span className="inline-flex items-center rounded-lg border border-line bg-canvas px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-ink-secondary">
-                  {portalBadgeSecondary}
-                </span>
-              )}
-            </div>
-            {workspaceSwitcher}
-          </div>
-        )}
-
         {/* Primary navigation */}
         <nav
           aria-label={`${portalLabel} navigation`}
-          className="flex-1 space-y-4 overflow-y-auto px-3 py-3"
+          className="flex-1 space-y-4 overflow-y-auto px-3 py-3.5"
         >
           {groupedSections.map((group, gIdx) => (
-            <div key={group.section ?? `group-${gIdx}`} className="space-y-1">
+            <div key={group.section ?? `group-${gIdx}`} className="space-y-0.5">
               {group.section && !isMini && (
                 <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                   {group.section}
@@ -296,8 +276,8 @@ export default function DashboardShell({
                     href={item.href}
                     title={isMini ? item.label : undefined}
                     aria-current={active ? 'page' : undefined}
-                    className={`flex min-h-[42px] items-center rounded-xl transition-colors ${
-                      isMini ? 'justify-center px-2 py-2.5' : 'gap-3 px-3.5 py-2.5'
+                    className={`flex min-h-[38px] items-center rounded-xl transition-colors ${
+                      isMini ? 'justify-center px-2 py-2' : 'gap-2.5 px-3 py-2'
                     } text-sm font-medium ${
                       active
                         ? 'bg-brand-light text-brand font-semibold'
@@ -318,10 +298,10 @@ export default function DashboardShell({
           {!isMini && (
             <Link
               href="/"
-              className="flex min-h-[38px] items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-ink-secondary hover:bg-canvas hover:text-ink transition-colors"
+              className="flex min-h-[36px] items-center gap-2.5 rounded-xl px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-canvas hover:text-ink transition-colors"
             >
               <ExternalLinkIcon size={15} className="text-ink-muted" />
-              <span className="truncate">View Public Marketplace</span>
+              <span className="truncate">Public Marketplace</span>
             </Link>
           )}
 

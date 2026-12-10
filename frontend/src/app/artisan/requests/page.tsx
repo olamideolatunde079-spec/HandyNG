@@ -237,8 +237,8 @@ export default function ArtisanRequestsPage() {
 
   return (
     <ArtisanDashboardLayout
-      title="Incoming Service Requests"
-      subtitle="Inspect client attachments, send itemized quotations, and upload completion evidence"
+      title="Incoming Requests"
+      subtitle="Client requests, quotations, and job updates"
       headerActions={
         <Link
           href="/artisan/services"

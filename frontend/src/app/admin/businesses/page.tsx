@@ -9,7 +9,6 @@ import {
   InitialsAvatar,
   LoadingState,
   Modal,
-  PageHeader,
   SearchBar,
   StatusBadge,
   Textarea,
@@ -166,17 +165,13 @@ export default function AdminBusinessesPage() {
 
   return (
     <AdminDashboardLayout
-      title="Businesses & Subscriptions"
-      subtitle="Verify business subscription payments, approve accounts to unlock posting, and monitor period quotas"
+      title="Businesses & Plans"
+      subtitle="Confirm plan payments and unlock business posting"
     >
       {!authorized || loading ? (
         <LoadingState label="Loading business subscriptions…" />
       ) : (
-        <div className="space-y-6">
-          <PageHeader
-            title="Registered Businesses & Paid Plans"
-            description="Confirm transfer references and approve business plans before owners can post advertisements."
-          />
+        <div className="space-y-5">
 
           {errorMsg && (
             <Alert variant="error" onClose={() => setErrorMsg('')}>

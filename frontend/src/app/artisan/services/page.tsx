@@ -475,7 +475,7 @@ export default function ArtisanServicesPage() {
   return (
     <ArtisanDashboardLayout
       title="My Services"
-      subtitle="List, edit, price, and add cover previews for the trades you offer"
+      subtitle="Manage the services and rates you offer"
       headerActions={
         <Button size="sm" onClick={() => setShowForm((v) => !v)}>
           {showForm ? 'Close Form' : 'Add Service'}

@@ -4,12 +4,9 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AdminDashboardLayout } from '@/components/layout';
 import {
-  Badge,
-  Card,
   DataTable,
   InitialsAvatar,
   LoadingState,
-  PageHeader,
   SearchBar,
   Select,
   StatusBadge,
@@ -113,20 +110,13 @@ export default function AdminArtisansPage() {
   return (
     <AdminDashboardLayout
       title="Service Providers"
-      subtitle="Browse and oversee registered service providers across HandyNG"
+      subtitle={`${artisans.length} registered providers`}
     >
       {!authorized ? (
         <LoadingState label="Verifying administrator permissions…" />
       ) : (
-        <div className="space-y-6">
-        <PageHeader
-          title="Artisan & Provider Directory"
-          description="Monitor verification statuses, ratings, and completed service jobs."
-          badge={<Badge variant="primary">{artisans.length} providers</Badge>}
-        />
-
-        <Card padding="md">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-end">
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
             <div className="sm:col-span-8">
               <SearchBar
                 value={search}
@@ -136,7 +126,7 @@ export default function AdminArtisansPage() {
             </div>
             <div className="sm:col-span-4">
               <Select
-                label="Verification status"
+                label="Verification"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as VerificationStatus | '')}
               >
@@ -147,7 +137,6 @@ export default function AdminArtisansPage() {
               </Select>
             </div>
           </div>
-        </Card>
 
         <DataTable
           columns={columns}

@@ -47,7 +47,7 @@ export default function AccountNotificationsPage() {
   return (
     <CustomerDashboardLayout
       title="Notifications"
-      subtitle="Updates on your service requests, quotations, payments, and reviews"
+      subtitle="Request, quote, and payment alerts"
       headerActions={
         unreadCount > 0 ? (
           <Button
@@ -66,11 +66,6 @@ export default function AccountNotificationsPage() {
         <LoadingState label="Loading notifications…" />
       ) : (
         <div className="space-y-5">
-          <Alert variant="info">
-            Sample account notifications below demonstrate how request, quote, and payment alerts
-            appear once real-time notification persistence is connected.
-          </Alert>
-
           {notice && (
             <Alert variant="info" onClose={() => setNotice('')}>
               {notice}
@@ -78,6 +73,7 @@ export default function AccountNotificationsPage() {
           )}
 
           <Tabs
+            variant="segmented"
             items={[
               { value: 'all', label: 'All Notifications', count: items.length },
               { value: 'unread', label: 'Unread', count: unreadCount },

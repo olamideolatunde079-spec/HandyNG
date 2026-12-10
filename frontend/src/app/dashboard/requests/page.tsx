@@ -328,8 +328,8 @@ export default function CustomerRequestsPage() {
 
   return (
     <CustomerDashboardLayout
-      title="My Service Requests"
-      subtitle="Track quotations, workflow milestones, payments, and completed jobs"
+      title="Service Requests"
+      subtitle="Quotations, progress, and payments"
       headerActions={
         <Link
           href="/artisans"

@@ -43,7 +43,7 @@ export default function CapabilityCard({
           <div className="flex items-center gap-3">
             {icon && (
               <div
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
                   isActive
                     ? 'border-brand-border bg-brand-light text-brand'
                     : 'border-line bg-canvas text-ink-secondary'
@@ -53,23 +53,23 @@ export default function CapabilityCard({
               </div>
             )}
             <div>
-              <h3 className="text-base font-semibold text-ink">{capability.title}</h3>
+              <h3 className="text-sm font-semibold text-ink">{capability.title}</h3>
               {capability.isDefault && (
-                <p className="text-[11px] font-medium text-brand">Core account capability</p>
+                <p className="text-[11px] font-medium text-brand">Core access</p>
               )}
             </div>
           </div>
           <StatusBadge status={status} size="sm" />
         </div>
 
-        <p className="mt-3 text-sm text-ink-secondary leading-relaxed">
+        <p className="mt-2.5 text-xs text-ink-secondary leading-relaxed">
           {capability.description}
         </p>
 
-        <ul className="mt-3 space-y-1.5">
-          {capability.highlights.map((item) => (
-            <li key={item} className="flex items-start gap-2 text-xs text-ink-secondary">
-              <CheckCircleIcon size={14} className="mt-0.5 shrink-0 text-brand" />
+        <ul className="mt-2.5 space-y-1">
+          {capability.highlights.slice(0, 2).map((item) => (
+            <li key={item} className="flex items-start gap-2 text-xs text-ink-muted">
+              <CheckCircleIcon size={13} className="mt-0.5 shrink-0 text-brand" />
               <span>{item}</span>
             </li>
           ))}

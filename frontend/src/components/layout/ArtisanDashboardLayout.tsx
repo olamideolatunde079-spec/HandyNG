@@ -17,59 +17,59 @@ import {
 const ARTISAN_SIDEBAR_NAV: DashboardNavItem[] = [
   {
     href: '/artisan/dashboard',
-    label: 'Provider Overview',
+    label: 'Overview',
     shortLabel: 'Home',
-    icon: <HomeIcon size={18} />,
+    icon: <HomeIcon size={17} />,
     exact: true,
     section: 'Provider Studio',
   },
   {
     href: '/artisan/requests',
-    label: 'Incoming Requests',
+    label: 'Requests',
     shortLabel: 'Requests',
-    icon: <ClipboardIcon size={18} />,
+    icon: <ClipboardIcon size={17} />,
     section: 'Provider Studio',
   },
   {
     href: '/artisan/services',
     label: 'My Services',
     shortLabel: 'Services',
-    icon: <BriefcaseIcon size={18} />,
+    icon: <BriefcaseIcon size={17} />,
     section: 'Provider Studio',
   },
   {
     href: '/artisan/earnings',
-    label: 'Earnings & Payouts',
+    label: 'Earnings',
     shortLabel: 'Earnings',
-    icon: <BanknoteIcon size={18} />,
+    icon: <BanknoteIcon size={17} />,
     section: 'Provider Studio',
   },
   {
     href: '/artisan/verification',
     label: 'Verification',
     shortLabel: 'Verify',
-    icon: <ShieldCheckIcon size={18} />,
+    icon: <ShieldCheckIcon size={17} />,
     section: 'Provider Studio',
   },
   {
     href: '/artisan/profile',
-    label: 'Provider Profile & Portfolio',
+    label: 'Profile & Portfolio',
     shortLabel: 'Profile',
-    icon: <UserIcon size={18} />,
+    icon: <UserIcon size={17} />,
     section: 'Provider Studio',
   },
   {
     href: '/artisan/notifications',
     label: 'Notifications',
     shortLabel: 'Alerts',
-    icon: <BellIcon size={18} />,
+    icon: <BellIcon size={17} />,
     section: 'Provider Studio',
   },
   {
     href: '/dashboard',
     label: 'Account Hub',
     shortLabel: 'Account',
-    icon: <GridIcon size={18} />,
+    icon: <GridIcon size={17} />,
     exact: true,
     section: 'Switch Workspace',
   },
@@ -99,19 +99,9 @@ export default function ArtisanDashboardLayout({
   const defaultAction = (
     <Link
       href="/artisan/services"
-      className="inline-flex min-h-[36px] items-center justify-center rounded-xl border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-canvas transition-colors"
+      className="inline-flex min-h-[36px] items-center justify-center rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition-colors whitespace-nowrap"
     >
       Manage Services
-    </Link>
-  );
-
-  const workspaceSwitcher = (
-    <Link
-      href="/dashboard"
-      className="flex items-center justify-between rounded-xl border border-line bg-canvas px-3 py-2 text-xs font-semibold text-ink hover:border-brand-border hover:text-brand transition-colors"
-    >
-      <span>Switch to Account Hub</span>
-      <span>&rarr;</span>
     </Link>
   );
 
@@ -123,7 +113,6 @@ export default function ArtisanDashboardLayout({
       portalTone="brand"
       notificationScope="provider"
       notificationsHref="/artisan/notifications"
-      workspaceSwitcher={workspaceSwitcher}
       navItems={ARTISAN_SIDEBAR_NAV}
       bottomNavItems={ARTISAN_BOTTOM_NAV}
       headerActions={headerActions ?? defaultAction}

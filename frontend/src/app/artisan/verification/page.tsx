@@ -135,13 +135,13 @@ export default function ArtisanVerificationPage() {
   return (
     <ArtisanDashboardLayout
       title="Identity Verification"
-      subtitle="Submit a government-issued ID, inspect document previews, and track submission history"
+      subtitle="Submit a government ID and track review"
       headerActions={
         <Link
           href="/artisan/profile"
           className="inline-flex min-h-[36px] items-center justify-center rounded-xl border border-line-strong bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-canvas transition-colors"
         >
-          Business Profile
+          Profile
         </Link>
       }
     >
@@ -151,19 +151,18 @@ export default function ArtisanVerificationPage() {
         <div className="mx-auto max-w-3xl space-y-6">
           <Card padding="md">
             <div className="flex items-start gap-4">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand border border-brand-border">
-                <ShieldCheckIcon size={20} />
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand border border-brand-border">
+                <ShieldCheckIcon size={18} />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-base font-semibold text-ink">Build customer confidence</h2>
+                  <h2 className="text-sm font-semibold text-ink">Verification Status</h2>
                   {status && (
                     <StatusBadge status={status} label={STATUS_LABELS[status]} size="sm" />
                   )}
                 </div>
-                <p className="mt-1.5 text-sm text-ink-secondary leading-relaxed">
-                  Submit a government-issued ID. Your document remains private and is only visible to
-                  HandyNG administrators reviewing your application.
+                <p className="mt-1 text-xs text-ink-secondary">
+                  Documents are private and reviewed only by HandyNG admins.
                 </p>
               </div>
             </div>

@@ -15,8 +15,8 @@ import {
   Modal,
   Select,
   StatusBadge,
+  Tabs,
   Textarea,
-  Timeline,
 } from '@/components/ui';
 import { ArtisanCard } from '@/components/discovery';
 import {
@@ -133,153 +133,127 @@ export default function HireWorkersPage() {
     }
   }
 
+  const [activeTab, setActiveTab] = useState<'vacancies' | 'artisans'>('vacancies');
+
   return (
     <CustomerDashboardLayout
       title="Hire Workers"
-      subtitle="Book verified local artisans for immediate jobs or submit a vacancy for admin publication"
+      subtitle="Book verified artisans or submit a job vacancy"
       headerActions={
         <Button size="sm" leftIcon={<PlusIcon size={15} />} onClick={() => setShowModal(true)}>
-          Request Vacancy Publication
+          Post Vacancy
         </Button>
       }
     >
       {!initialized ? (
         <LoadingState label="Loading hiring workspace…" />
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {feedbackNotice && (
             <Alert variant="warning" onClose={() => setFeedbackNotice('')}>
               {feedbackNotice}
             </Alert>
           )}
 
-          {/* Pathway 1: Verified Providers Directory */}
-          <Card padding="md" className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-light text-brand">
-                  <UsersIcon size={18} />
-                </span>
+          <Tabs
+            variant="segmented"
+            value={activeTab}
+            onChange={(val) => setActiveTab(val as 'vacancies' | 'artisans')}
+            items={[
+              { value: 'vacancies', label: 'Vacancy Requests', count: requests.length },
+              { value: 'artisans', label: 'Verified Tradespeople', count: artisans.length },
+            ]}
+          />
+
+          {activeTab === 'vacancies' && (
+            <Card padding="md" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
                 <div>
-                  <h2 className="text-base font-semibold text-ink">
-                    Need Skilled Tradespeople Immediately?
-                  </h2>
+                  <h2 className="text-base font-semibold text-ink">Vacancy Submissions</h2>
                   <p className="text-xs text-ink-muted">
-                    Reuse HandyNG&apos;s verified artisan directory to send a direct service request.
+                    Reviewed by admin before appearing on the public job board.
                   </p>
                 </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<BriefcaseIcon size={14} />}
+                  onClick={() => setShowModal(true)}
+                >
+                  Submit Vacancy
+                </Button>
               </div>
-              <Link
-                href="/artisans"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline"
-              >
-                <span>Open Full Directory</span>
-                <ArrowRightIcon size={14} />
-              </Link>
-            </div>
 
-            {loadingArtisans ? (
-              <LoadingState label="Loading verified providers…" />
-            ) : artisans.length > 0 ? (
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {artisans.slice(0, 2).map((artisan) => (
-                  <ArtisanCard key={artisan.id} artisan={artisan} />
+              <div className="space-y-3">
+                {requests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="flex flex-col gap-3 rounded-xl border border-line bg-canvas p-4 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-semibold text-ink">{req.title}</p>
+                        <StatusBadge status={req.status} size="sm" />
+                        <Badge variant="info" size="sm">
+                          {req.payment_status.replace(/_/g, ' ')}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-ink-secondary">
+                        {req.employer_name} &middot; {req.location} &middot; {req.employment_type}
+                      </p>
+                      <p className="text-xs text-ink-muted">
+                        Contact: {req.contact_phone}
+                        {req.expires_at ? ` · Closes ${new Date(req.expires_at).toLocaleDateString('en-NG')}` : ''}
+                      </p>
+                    </div>
+                    <span className="text-xs text-ink-muted shrink-0">
+                      {new Date(req.submitted_at).toLocaleDateString('en-NG', {
+                        month: 'short',
+                        day: 'numeric',
+                      })}
+                    </span>
+                  </div>
                 ))}
               </div>
-            ) : (
-              <p className="text-sm text-ink-secondary">
-                Visit the{' '}
-                <Link href="/artisans" className="font-semibold text-brand hover:underline">
-                  Artisan Directory
-                </Link>{' '}
-                to search verified service providers by trade and city.
-              </p>
-            )}
-          </Card>
+            </Card>
+          )}
 
-          {/* Pathway 2: Vacancy Publication Lifecycle & Queue */}
-          <Card padding="md" className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-base font-semibold text-ink">
-                    Vacancy Publication Queue
-                  </h2>
-                  <Badge variant="neutral" size="sm">
-                    Demonstration sample
-                  </Badge>
+          {activeTab === 'artisans' && (
+            <Card padding="md" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+                <div className="flex items-center gap-2">
+                  <UsersIcon size={17} className="text-brand" />
+                  <h2 className="text-base font-semibold text-ink">Verified Providers</h2>
                 </div>
-                <p className="mt-0.5 text-xs text-ink-muted">
-                  Submitted vacancies undergo HandyNG admin review and fee confirmation before appearing publicly.
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                leftIcon={<BriefcaseIcon size={15} />}
-                onClick={() => setShowModal(true)}
-              >
-                Submit Vacancy
-              </Button>
-            </div>
-
-            <Timeline
-              steps={[
-                {
-                  id: 'submit',
-                  label: '1. Submit Vacancy Request',
-                  description: 'Provide role details, direct contact number, and optional closing date.',
-                  state: 'completed',
-                },
-                {
-                  id: 'review',
-                  label: '2. Admin Review & Payment Check',
-                  description: 'HandyNG verifies employer contact details and confirms publication fee.',
-                  state: 'current',
-                },
-                {
-                  id: 'publish',
-                  label: '3. Published on Job Board',
-                  description: 'Visible to Taraba job seekers until filled or expiry date reached.',
-                  state: 'upcoming',
-                },
-              ]}
-            />
-
-            <div className="space-y-3 border-t border-line pt-4">
-              {requests.map((req) => (
-                <div
-                  key={req.id}
-                  className="flex flex-col gap-3 rounded-xl border border-line bg-canvas p-4 sm:flex-row sm:items-center sm:justify-between"
+                <Link
+                  href="/artisans"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline"
                 >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-semibold text-ink">{req.title}</p>
-                      <StatusBadge status={req.status} size="sm" />
-                      <Badge variant="info" size="sm">
-                        {req.payment_status.replace(/_/g, ' ')}
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-ink-secondary">
-                      {req.employer_name} &middot; {req.location} &middot; {req.employment_type}
-                    </p>
-                    <p className="text-xs text-ink-muted">
-                      Direct contact: {req.contact_phone}
-                      {req.expires_at ? ` · Closes ${new Date(req.expires_at).toLocaleDateString('en-NG')}` : ''}
-                    </p>
-                  </div>
-                  <span className="text-xs font-medium text-ink-muted shrink-0">
-                    Submitted{' '}
-                    {new Date(req.submitted_at).toLocaleDateString('en-NG', {
-                      month: 'short',
-                      day: 'numeric',
-                    })}
-                  </span>
+                  <span>Full Directory</span>
+                  <ArrowRightIcon size={14} />
+                </Link>
+              </div>
+
+              {loadingArtisans ? (
+                <LoadingState label="Loading verified providers…" />
+              ) : artisans.length > 0 ? (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {artisans.slice(0, 4).map((artisan) => (
+                    <ArtisanCard key={artisan.id} artisan={artisan} />
+                  ))}
                 </div>
-              ))}
-            </div>
-          </Card>
+              ) : (
+                <p className="text-sm text-ink-secondary">
+                  Visit the{' '}
+                  <Link href="/artisans" className="font-semibold text-brand hover:underline">
+                    Artisan Directory
+                  </Link>{' '}
+                  to search verified tradespeople.
+                </p>
+              )}
+            </Card>
+          )}
 
           <Modal
             open={showModal}
