@@ -30,37 +30,46 @@ import {
 } from '@/components/ui/Icons';
 import { getCustomerTransactions } from '@/services/payments';
 import { fetchNegotiationThread } from '@/services/quotations';
+import {
+  calculateServiceCommission,
+  fetchMonetizationConfig,
+  fetchMyPaymentTransactions,
+} from '@/services/monetization';
+import UnifiedPaymentModal from '@/components/payments/UnifiedPaymentModal';
 import type { PopulatedServiceRequest } from '@/services/requests';
-import type { PaymentTransaction, RequestFinalAgreement } from '@/types/marketplace';
+import type { MonetizationConfig, PaymentTransaction, RequestFinalAgreement } from '@/types/marketplace';
 import { formatFullName } from '@/lib/nameUtils';
 
 function downloadTextReceipt(tx: PaymentTransaction) {
   const lines = [
     'HANDYNG PAYMENT RECEIPT',
     '========================================',
+    `Invoice Number : ${tx.invoice_number || 'N/A'}`,
     `Receipt Number : ${tx.receipt_number}`,
     `Reference      : ${tx.reference}`,
     `Date           : ${new Date(tx.created_at).toLocaleString('en-NG')}`,
     `Item / Request : ${tx.request_title}`,
+    `Purpose        : ${tx.purpose ? tx.purpose.replace(/_/g, ' ').toUpperCase() : 'SERVICE PAYMENT'}`,
     `Customer       : ${tx.customer_name}`,
     `Provider       : ${tx.artisan_name ?? 'HandyNG Marketplace'}`,
     `Method         : ${tx.gateway_label}`,
     `Status         : ${tx.status.replace(/_/g, ' ').toUpperCase()}`,
     '----------------------------------------',
-    `Service Amount : ${formatNgn(tx.net_artisan_ngn || tx.amount_ngn)}`,
-    `Platform Fee   : ${formatNgn(tx.platform_fee_ngn)}`,
-    `Total Paid     : ${formatNgn(tx.amount_ngn)}`,
+    `Gross Amount   : ${formatNgn(tx.amount_ngn)}`,
+    tx.platform_fee_ngn > 0 ? `Platform Fee   : ${formatNgn(tx.platform_fee_ngn)} (${tx.commission_rate_percent ?? 5}%)` : '',
+    tx.net_artisan_ngn ? `Artisan Net    : ${formatNgn(tx.net_artisan_ngn)}` : '',
+    tx.refunded_amount_ngn ? `Refunded       : ${formatNgn(tx.refunded_amount_ngn)}` : '',
     '========================================',
     tx.is_demonstration
       ? 'NOTE: Demonstration receipt record.'
       : 'Connecting You to Trusted Hands — HandyNG',
-  ];
+  ].filter(Boolean);
 
   const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${tx.receipt_number}.txt`;
+  a.download = `${tx.receipt_number || tx.reference}.txt`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -79,7 +88,7 @@ function PaymentsPageContent() {
 
   const initialAmount = amountParam && !Number.isNaN(Number(amountParam)) ? Number(amountParam) : 0;
 
-  const [transactions] = useState<PaymentTransaction[]>(() => getCustomerTransactions());
+  const [transactions, setTransactions] = useState<PaymentTransaction[]>(() => getCustomerTransactions());
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selectedReceipt, setSelectedReceipt] = useState<PaymentTransaction | null>(null);
 
@@ -87,6 +96,27 @@ function PaymentsPageContent() {
   const [handoffAgreement, setHandoffAgreement] = useState<RequestFinalAgreement | null>(null);
   const [loadingHandoff, setLoadingHandoff] = useState(Boolean(requestIdParam));
   const [gatewayNotice, setGatewayNotice] = useState<string | null>(null);
+  const [showCheckoutModal, setShowCheckoutModal] = useState(false);
+  const [monetizationConfig, setMonetizationConfig] = useState<MonetizationConfig | null>(null);
+
+  useEffect(() => {
+    fetchMonetizationConfig().then(setMonetizationConfig).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    fetchMyPaymentTransactions(token)
+      .then((txs) => {
+        if (active && txs.length > 0) {
+          setTransactions(txs);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [token]);
 
   useEffect(() => {
     if (!initialized || !token || !requestIdParam) {
@@ -270,13 +300,10 @@ function PaymentsPageContent() {
                       </div>
                     )}
 
-                    <Alert variant="warning">
-                      <strong>Backend Payment Gateway Pending:</strong> Your final agreed price of{' '}
-                      <strong className="tabular-nums">{formatNgn(handoffAmount)}</strong> is locked
-                      and handed off for checkout. Live card, bank transfer, and USSD settlement
-                      requires connecting the backend checkout endpoint (
-                      <code className="font-mono text-[11px]">POST /api/v1/payments/checkout</code>
-                      ). No simulated charge has been executed.
+                    <Alert variant="info">
+                      <strong>Escrow & Payment Ready:</strong> Your final agreed price of{' '}
+                      <strong className="tabular-nums">{formatNgn(handoffAmount)}</strong> is locked.
+                      You can pay directly via Zenith Bank transfer with receipt reference, or card/USSD gateway invoice.
                     </Alert>
 
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -295,13 +322,9 @@ function PaymentsPageContent() {
                         type="button"
                         size="sm"
                         leftIcon={<CheckCircleIcon size={14} />}
-                        onClick={() =>
-                          setGatewayNotice(
-                            `Payment handoff (${handoffRef ?? 'Agreement'} · ${formatNgn(handoffAmount)}) is ready. Connect the backend payment gateway endpoint to process live charges.`
-                          )
-                        }
+                        onClick={() => setShowCheckoutModal(true)}
                       >
-                        Payment Handoff Ready ({formatNgn(handoffAmount)})
+                        Pay Now ({formatNgn(handoffAmount)})
                       </Button>
                     </div>
                   </>
@@ -313,19 +336,45 @@ function PaymentsPageContent() {
                   title={handoffTitle}
                   subtitle={handoffRef ? `Reference: ${handoffRef}` : 'Agreed Service Settlement'}
                   serviceAmountNgn={handoffAmount}
-                  platformFeeNgn={0}
+                  platformFeeNgn={calculateServiceCommission(handoffAmount, handoffRequest?.category?.name, monetizationConfig?.commission).commissionNgn}
+                  commissionRatePercent={calculateServiceCommission(handoffAmount, handoffRequest?.category?.name, monetizationConfig?.commission).ratePercent}
+                  netProviderAmountNgn={calculateServiceCommission(handoffAmount, handoffRequest?.category?.name, monetizationConfig?.commission).netArtisanNgn}
+                  feeLabel={`HandyNG Commission (${calculateServiceCommission(handoffAmount, handoffRequest?.category?.name, monetizationConfig?.commission).ratePercent}%)`}
                   status="awaiting_payment"
                   reference={handoffRef ?? undefined}
                 />
                 <Card padding="md" className="text-xs text-ink-secondary space-y-1.5">
-                  <p className="font-semibold text-ink">Verified Price Lock</p>
+                  <p className="font-semibold text-ink">Transparent Price &amp; Commission</p>
                   <p>
-                    Only mutually agreed and locked negotiation prices are handed off to payment.
-                    No unilateral price changes can occur once confirmed by both parties.
+                    Commissions are strictly calculated from the mutually agreed final price.
+                    Artisan receives net earnings upon verified completion.
                   </p>
                 </Card>
               </div>
             </div>
+          )}
+
+          {showCheckoutModal && (
+            <UnifiedPaymentModal
+              open={showCheckoutModal}
+              onClose={() => setShowCheckoutModal(false)}
+              token={token}
+              purpose="service_payment"
+              title={handoffTitle}
+              subtitle={handoffRef ? `Agreement Reference: ${handoffRef}` : 'Service Request Payment'}
+              categoryLabel={handoffRequest?.category?.name ?? 'Home Services'}
+              baseAmountNgn={handoffAmount}
+              referenceId={requestIdParam ?? undefined}
+              artisanId={handoffRequest?.artisan_id ?? undefined}
+              artisanName={artisanName}
+              allowDiscountCode={false}
+              onSuccess={(newTx) => {
+                setTransactions((prev) => [newTx, ...prev.filter((t) => t.id !== newTx.id)]);
+                setGatewayNotice(
+                  `Payment recorded! Reference: ${newTx.reference} (Invoice ${newTx.invoice_number ?? newTx.receipt_number}). HandyNG operations is verifying your settlement.`
+                );
+              }}
+            />
           )}
 
           {/* Transaction History */}

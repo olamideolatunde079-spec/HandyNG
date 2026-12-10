@@ -27,6 +27,7 @@ import {
   MegaphoneIcon,
   PlusIcon,
   StoreIcon,
+  TagIcon,
 } from '@/components/ui/Icons';
 import {
   BUSINESS_SUBSCRIPTION_PLANS,
@@ -36,6 +37,12 @@ import {
   saveBusinessProfile,
   subscribeBusinessPlan,
 } from '@/services/opportunities';
+import {
+  applyPromoDiscount,
+  DEFAULT_MONETIZATION_CONFIG,
+  fetchMonetizationConfig,
+} from '@/services/monetization';
+import type { MonetizationConfig } from '@/types/marketplace';
 import type {
   AdPlacementType,
   BusinessPlanId,
@@ -77,6 +84,16 @@ export default function BusinessAdvertisingPage() {
   const [paymentReference, setPaymentReference] = useState('');
   const [submittingSub, setSubmittingSub] = useState(false);
   const [subError, setSubError] = useState('');
+  const [monetizationConfig, setMonetizationConfig] = useState<MonetizationConfig>(
+    DEFAULT_MONETIZATION_CONFIG
+  );
+  const [couponCode, setCouponCode] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState('');
+  const [couponFeedback, setCouponFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    fetchMonetizationConfig().then(setMonetizationConfig).catch(() => {});
+  }, []);
 
   const [showAdModal, setShowAdModal] = useState(false);
   const [submittingAd, setSubmittingAd] = useState(false);
@@ -589,13 +606,102 @@ export default function BusinessAdvertisingPage() {
                 })}
               </div>
 
-              <div className="rounded-xl border border-line bg-canvas p-3 text-xs text-ink-secondary space-y-1">
-                <p className="font-semibold text-ink">
-                  {selectedPlan.name} · {formatNgn(selectedPlan.price_ngn)} ({selectedPlan.post_limit} ads / {selectedPlan.duration_label})
+              <div className="rounded-xl border border-line bg-canvas p-3.5 text-xs text-ink-secondary space-y-1.5">
+                <div className="flex justify-between items-center">
+                  <span className="font-semibold text-ink">
+                    {selectedPlan.name} ({selectedPlan.post_limit} ads / {selectedPlan.duration_label})
+                  </span>
+                  <span className="font-bold text-ink tabular-nums">
+                    {formatNgn(selectedPlan.price_ngn)}
+                  </span>
+                </div>
+                {appliedCoupon && (
+                  <div className="flex justify-between text-status-success font-medium">
+                    <span>Promo Discount ({appliedCoupon})</span>
+                    <span className="tabular-nums">
+                      -
+                      {formatNgn(
+                        applyPromoDiscount(
+                          selectedPlan.price_ngn,
+                          appliedCoupon,
+                          'business_advertising',
+                          monetizationConfig.discounts
+                        ).discountNgn
+                      )}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between border-t border-line pt-1 text-sm font-bold text-ink">
+                  <span>Total Payable</span>
+                  <span className="text-brand tabular-nums">
+                    {formatNgn(
+                      Math.max(
+                        0,
+                        selectedPlan.price_ngn -
+                          (appliedCoupon
+                            ? applyPromoDiscount(
+                                selectedPlan.price_ngn,
+                                appliedCoupon,
+                                'business_advertising',
+                                monetizationConfig.discounts
+                              ).discountNgn
+                            : 0)
+                      )
+                    )}
+                  </span>
+                </div>
+                <p className="text-ink-muted pt-0.5">
+                  Official Account: <span className="font-medium text-ink">Zenith Bank</span> · Acct:{' '}
+                  <span className="font-mono font-semibold text-ink">1017482910</span> · Name:{' '}
+                  <span className="font-medium text-ink">HandyNG Services Ltd</span>
                 </p>
-                <p className="text-ink-muted">
-                  Transfer to HandyNG Operations (0123456789 · Zenith Bank) and enter your transfer reference below for admin approval.
-                </p>
+              </div>
+
+              {/* Promo code input */}
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-ink">
+                  Promo / Launch Discount (Optional)
+                </label>
+                <div className="flex gap-2">
+                  <Input
+                    value={couponCode}
+                    onChange={(e) => setCouponCode(e.target.value)}
+                    placeholder="e.g. TARABA10"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    leftIcon={<TagIcon size={14} />}
+                    onClick={() => {
+                      if (!couponCode.trim()) return;
+                      const res = applyPromoDiscount(
+                        selectedPlan.price_ngn,
+                        couponCode.trim(),
+                        'business_advertising',
+                        monetizationConfig.discounts
+                      );
+                      if (res.valid) {
+                        setAppliedCoupon(couponCode.trim().toUpperCase());
+                        setCouponFeedback({ ok: true, text: res.message });
+                      } else {
+                        setAppliedCoupon('');
+                        setCouponFeedback({ ok: false, text: res.message });
+                      }
+                    }}
+                  >
+                    Apply
+                  </Button>
+                </div>
+                {couponFeedback && (
+                  <p
+                    className={`text-xs ${
+                      couponFeedback.ok ? 'text-status-success' : 'text-status-error'
+                    }`}
+                  >
+                    {couponFeedback.text}
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -631,7 +737,7 @@ export default function BusinessAdvertisingPage() {
                   <option value="POS / Deposit Slip">POS / Deposit Slip</option>
                 </Select>
                 <Input
-                  label="Transfer Reference"
+                  label="Transfer Reference / Receipt No."
                   required
                   value={paymentReference}
                   onChange={(e) => setPaymentReference(e.target.value)}
