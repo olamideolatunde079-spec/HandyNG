@@ -1682,6 +1682,25 @@ export function handleMockApiRequest(
     return ok(published);
   }
 
+  // ── Published Jobs (Ranked by Featured Tier) ──────────────────
+  if (path === '/jobs/published' && upperMethod === 'GET') {
+    const published = db.jobVacancies
+      .filter((j) => j.status === 'published')
+      .sort(
+        (a, b) =>
+          (b.is_featured ? 1 : 0) - (a.is_featured ? 1 : 0) ||
+          b.published_at.localeCompare(a.published_at)
+      );
+    return ok(published);
+  }
+
+  if (path.startsWith('/jobs/') && upperMethod === 'GET') {
+    const id = decodeURIComponent(path.slice('/jobs/'.length));
+    const job = db.jobVacancies.find((j) => j.id === id);
+    if (!job) return fail(404, 'NOT_FOUND', 'Job vacancy not found.');
+    return ok(job);
+  }
+
   // ── Business Workspace & Paid Subscriptions ──────────────────
   if (path === '/business/me') {
     const user = resolveUserFromAuth(authHeader);

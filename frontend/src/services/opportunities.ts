@@ -381,10 +381,35 @@ export function getPublishedJobs(): { items: JobVacancy[]; isDemonstration: bool
   };
 }
 
+export async function fetchPublishedJobs(): Promise<{ items: JobVacancy[]; isDemonstration: boolean }> {
+  try {
+    const res = await api.get<JobVacancy[]>('/api/v1/jobs/published');
+    if (Array.isArray(res.data)) {
+      return {
+        items: res.data,
+        isDemonstration: false,
+      };
+    }
+  } catch {
+    // Fallback to local store
+  }
+  return getPublishedJobs();
+}
+
 export function getPublishedJobById(id: string): JobVacancy | null {
   const db = getMockDb();
   const list = db.jobVacancies.length > 0 ? db.jobVacancies : DEMO_JOBS;
   return list.find((job) => job.id === id) ?? null;
+}
+
+export async function fetchPublishedJobById(id: string): Promise<JobVacancy | null> {
+  try {
+    const res = await api.get<JobVacancy>(`/api/v1/jobs/${encodeURIComponent(id)}`);
+    if (res.data) return res.data;
+  } catch {
+    // Fallback to local store
+  }
+  return getPublishedJobById(id);
 }
 
 export function getPublishedAdvertisements(): AdvertisementRequest[] {
